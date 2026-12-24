@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django / local
+*.sqlite3
+media/
+staticfiles/
+.env
+.env.*
+!.env.example
+
+# Generated workbooks and exports (never commit real or generated outputs)
+*.xlsx
+*.xlsm
+*.csv
+!tests/fixtures/**/*.xlsx
+!tests/fixtures/**/*.csv
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
