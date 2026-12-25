@@ -22,7 +22,7 @@ Buyer: the maintenance contractor (service / operations manager).
 
 ## 2. Users and roles
 
-1. Admin: users, system settings, asset class library, field catalogue.
+1. Admin: users, system settings, class tree, field library, value lists.
 2. Coordinator: contracts, sites, locations, work orders, rates, sheet templates; generates
    workbooks; imports and approves; raises and issues quotes.
 3. Viewer: read-only, runs reports.
@@ -35,7 +35,8 @@ Every create/change/approve is written to an audit log (who, when, before, after
 Each feature has a product name used in the UI, the user guide (section 12) and sales material.
 
 1. Contract Builder: clients, contracts, sites, locations (section 5).
-2. Class Library: subsystems, asset classes, task lists per frequency.
+2. Class Library: the class tree (default two levels: subsystem > asset class), task lists per
+   frequency.
 3. Work Order Rules: how assets map to client and contractor work orders (section 6).
 4. Sheet Designer: per-contract technician sheet templates (section 7).
 5. Round Generator: creates the maintenance round workbook (section 7).
@@ -72,27 +73,31 @@ audit entries.
   sheet template, severity scale (8a), multi-frequency rule (6), require client reference to
   issue quotes Y/N (8c).
 - Site: contract, name, code, address, access notes.
-- Location: site, building, level, area. Three fixed levels in v1; level and area may be blank.
-  Unique per (site, building, level, area).
-- Subsystem: name (e.g. Intruder Detection, Access Control, CCTV, Intercom, Fire). Global list.
-- AssetClass: subsystem, name, aliases (for import matching), requires_barcode Y/N,
-  billable Y/N, rate_variant_required Y/N.
+- Site also holds the names of its four location levels (5a.2).
+- Location: site, level 1, level 2, level 3, level 4. Level 1 required; levels 2-4 may be blank,
+  filled left to right (no gaps). Unique per (site, levels 1-4).
+- ClassGroup: parent (blank = top level), name, order. A user-defined tree of any depth (5a.1).
+  A top-level group is a subsystem. Unique name per parent. Global.
+- AssetClass: group (any ClassGroup), name, aliases (for import matching), requires_barcode Y/N,
+  container Y/N (5a.4), billable Y/N, rate_variant_required Y/N.
 - Frequency: code and months (1M, 3M, 6M, 12M, 60M...). Global list.
 - TaskList: asset class + frequency -> ordered tasks (text). One per pair.
-- WorkOrderRule: contract, site, subsystem, frequency, optional location scope (a list of
-  buildings, or building + level), client WO number, contractor WO number, valid from/to,
+- WorkOrderRule: contract, site, class group (any node of the tree; covers every class beneath
+  it), frequency, optional location scope (a list of level-1 values, or a level-1 + level-2
+  path), client WO number, contractor WO number, valid from/to,
   billable Y/N, billing mode (per_asset | fixed_per_round), fixed amount (fixed mode only).
 - Round: site, period label (e.g. "2027-H1"), frequencies due, planned start/end, status
   (planned, issued, returned, approved, closed), workbook versions issued.
-- Asset: site, location, asset class, description, manufacturer, model, serial, barcode,
-  rate variant, status (active, removed, replaced), replaced_by, system asset ref (SARA-issued,
-  never reused).
-- WorkbookCopy: round, copy number, assigned technician(s), allocation (subsystems, buildings or
+- Asset: site, location, asset class, parent (an asset of a container class, 5a.4), rate
+  variant, status (active, removed, replaced), replaced_by, system asset ref (SARA-issued, never
+  reused), field values (5a.3: one value per active field that applies to its class).
+- WorkbookCopy: round, copy number, assigned technician(s), allocation (subsystems, level-1 locations or
   asset list), version, status (issued, returned, imported, void).
 - CopyAsset: workbook copy, asset. In v1 an asset belongs to at most one live copy per round.
 - Return: workbook copy, uploaded file, uploaded by/at, status (staged, approved, rejected).
 - RoundResult: round, asset, source return, derived work order rule, frequency applied, result,
-  condition, notes, tech initials, date serviced. One per asset per round.
+  tech initials, date serviced, field values as returned (the service evidence, 5a.3). One per
+  asset per round.
 - Defect: asset (or location if asset unknown), round, description, severity (a level from the
   contract's scale), status (open, quoted, approved, rectified, closed), needs_inspection Y/N.
 - SeverityScale, SeverityLevel: 8a.
@@ -100,32 +105,72 @@ audit entries.
 - RateLine: contract, kind (service | remedial), asset class, frequency (service only),
   variant (blank or text), unit price, description.
 - Quote, QuoteLine: 8c.
-- SheetTemplate, TemplateField: section 7. TemplateField: template, key (a catalogue key or a
-  custom field), label, order, hidden, required, editable, value list (optional, 7a), subsystems
-  (blank = every sheet; custom fields only).
+- Field: key (slug, unique), label, type (text | number | date | yes/no | list), value list
+  (type list only), role (optional, 5a.3), applies to (class groups and/or classes; blank = every
+  class), unique Y/N (barcode-like fields), description, active. Global library (5a.3).
 - ValueListGroup: name, order. A folder for value lists; no behaviour. Global.
 - ValueList: group, key (slug, unique), name, active. Global (shared by every contract).
-- ValueListItem: list, value, order, retired_at (never deleted; see 7a).
-- CustomField: key (slug, unique, prefixed `x_`), label, type (text | number | date | list),
-  value list (type list only), description, active. Global library; a template picks which to
-  show.
-- AssetFieldValue: asset, custom field, value (stored as text, validated by the field's type),
-  source round result. The register's current value; one per asset and field.
-- RoundResultValue: round result, custom field, value. The service evidence; one per round result
-  and field.
-- Manufacturer: name, aliases. Picked from a list; aliases catch variant spellings on import.
+- ValueListItem: list, value, order, retired_at (never deleted; 7a).
+- SheetTemplate, TemplateField: section 7. TemplateField: template, column (a core column or a
+  Field), label override, order, hidden, required, read-only.
+- Manufacturer: name, aliases. The value list of the ready-made Manufacturer field; aliases catch
+  variant spellings on import.
 - Technician: initials, name. Global list (no login).
 - HelpTopic: section 12.
+
+## 5a. User-defined asset model
+
+Rule: the coordinator defines what assets are and what is recorded about them, without code.
+SARA fixes only the core columns its own logic computes on (5a.5).
+
+1. Class tree. ClassGroups form a tree of any depth; asset classes hang off any group. The
+   shipped default is two levels (subsystem > asset class). A top-level group is a subsystem:
+   the workbook has one sheet per subsystem (7.1). Work order rules, task-list reports and
+   allocation can name any group and cover every class beneath it. Where two classes on one
+   sheet share a name, the workbook shows the path below the subsystem (e.g. "Panels / Power
+   supply").
+2. Locations. Every location has four levels. Each site names its levels (shipped default:
+   Building, Level, Area, Room); a level with a blank name is unused on that site and its
+   column is left out of that site's workbooks. Workbook dropdowns for levels 2-4 depend on the
+   levels above them (7.2).
+3. Fields. Everything recorded about an asset beyond the core columns is a Field from the global
+   field library: key, label, type, optional Value List (7a), the classes it applies to, and an
+   optional role. Ready-made fields ship as ordinary fields that can be renamed, restricted to
+   classes or retired: Description, Manufacturer (list from the Manufacturer register, aliases
+   on import), Model, Serial, Barcode (role barcode, unique), Condition (Value List Condition:
+   Good, Fair, Poor) and Notes. A value returned in a workbook is kept twice: as service
+   evidence on that round's RoundResult, and as the asset's current value in the register. Values
+   are stored per record as typed JSON keyed by field key and validated against the field's type
+   on every write; a retired field keeps its stored values and history.
+   Roles: a fixed list SARA knows (barcode, manufacturer, model, serial, plus the roles reports
+   ask for) so logic and reports find a field whatever the coordinator calls it. One active field
+   per role.
+4. Containers (parent barcode). A class marked container (rack, cabinet, panel enclosure)
+   requires a barcode. Any asset may name a parent: an active container asset on the same site.
+   Every asset carries its own barcode; the parent link, not a shared barcode, ties a cabinet's
+   contents to it. Containers may nest (rack > sub-chassis); a cycle is refused. Searching the
+   register for a container's barcode shows the container and every asset inside it, at every
+   depth. A child at a different location from its parent, and removing a container that still
+   has active children, are exceptions on import (9).
+5. Core columns (fixed; the engine computes on them): asset ref and row checksum (hidden),
+   location levels, subsystem, asset class, parent barcode, rate variant (only where the class
+   requires one), result, tech initials, date serviced, defect description, defect severity.
+   A template can rename their labels and reorder them but not remove the ones the engine needs
+   (location level 1, subsystem, asset class, result).
+6. Reports state what they need: core columns and field roles. A report is offered for a
+   contract when every role it needs has an active field applying to that contract's classes;
+   otherwise it is listed as unavailable with the missing roles named (section 10).
 
 ## 6. Work Order Rules (no WO on the sheet)
 
 The technician never sees or picks a work order. For each RoundResult, SARA derives it:
 
-1. Candidate rules: same site, the asset class's subsystem, a frequency due in this round,
+1. Candidate rules: same site, a class group containing the asset's class, a frequency due in this round,
    valid on the service date.
 2. If a rule has a location scope, it matches only assets inside that scope.
 3. Exactly one rule must match. Overlapping rules are refused when the coordinator saves them
-   (same site + subsystem + frequency with intersecting scope and dates).
+   (same site + frequency + class groups where one contains the other, with intersecting
+   scope and dates).
 4. When several frequencies fall due in one round (e.g. 6M and 12M), the asset is serviced and
    billed once, under the highest-frequency task list due (12M covers 6M). Configurable per
    contract: "higher frequency supersedes" (default) or "bill each frequency".
@@ -134,66 +179,52 @@ The technician never sees or picks a work order. For each RoundResult, SARA deri
 
 ## 7. Sheet Designer and Round Generator
 
-Field catalogue (fixed keys; templates can rename labels, reorder, hide, mark required and set
-the input mode of 7a; extra columns come only from the custom field library of 7a): building, level, area, subsystem, asset_class, description, manufacturer,
-model, serial, barcode, rate_variant, result, condition, defect_description, defect_severity,
-notes, tech_initials, date_serviced.
+A sheet template (per contract, one active) lists the workbook's columns: core columns (5a.5)
+and Fields from the library, each with label override, order, hidden, required and read-only.
+A Field column appears on a subsystem sheet only if the Field applies to a class on that sheet.
+Columns are read back on import by the key in each sheet's hidden row 1, never by position.
 
 Hidden on every row: asset_ref (blank for new rows), row checksum.
 
-A Round is issued as one or more workbook copies. Generated with openpyxl, no macros, opens on
-a locked-down laptop. Several technicians and several days can work in a copy; tech_initials and
-date_serviced are per row.
+A Round is issued as one or more workbook copies. Generated with openpyxl, no macros, no VBA;
+target Excel is Microsoft 365. Several technicians and several days can work in a copy;
+tech_initials and date_serviced are per row.
 
 Allocated copies (v1): the coordinator splits the round's assets between copies by subsystem,
-building, or a picked asset list; each asset is in exactly one copy; each copy is stamped with
-its technician(s). A single-tech round is a round with one copy. Each copy is returned and
-imported on its own (section 9). Shared copies (every tech gets the whole round, overlaps
-resolved on import) are v1.1; the data model supports them from day one.
+location level 1, or a picked asset list; each asset is in exactly one copy; each copy is
+stamped with its technician(s). A single-tech round is a round with one copy. Each copy is
+returned and imported on its own (section 9). Shared copies (every tech gets the whole round,
+overlaps resolved on import) are v1.1; the data model supports them from day one.
 
-1. Sheet per subsystem, pre-filled with the site's active assets of that subsystem, sorted by
-   location, plus a block of blank rows for new finds.
-2. Dropdowns (data validation from a hidden Lists sheet): building, level, area (dependent on
-   building via named ranges), asset_class (filtered to the sheet's subsystem), manufacturer,
-   result, condition, severity, tech_initials.
+1. Sheet per subsystem (top-level class group), pre-filled with the site's active assets under
+   it, sorted by location, plus a block of blank rows for new finds.
+2. Dropdowns (data validation from the hidden Lists sheet): location level 1, levels 2-4
+   (each dependent on the levels above via named ranges), asset_class (classes under the sheet's
+   subsystem), parent barcode (the site's container barcodes; a value not in the list warns but
+   is allowed, so a container found in the same round can be named), result, tech_initials,
+   defect_severity, and every list-type Field (its Value List).
 3. Result values: Pass, Fail - defect raised, Not tested - no access, Not tested - other,
    Removed, New asset.
 4. Tasks tab: the task list for each asset class and frequency due, for the technician to read.
 5. Help tab: a one-page technician guide (how to fill in rows, add new assets, raise defects).
-6. Protection: header and key columns locked; only input cells editable; sheets can't be added
-   or renamed.
+6. Protection: header, key and read-only columns locked; only input cells editable; sheets can't
+   be added or renamed.
 7. Hidden Meta sheet: round id, copy number, workbook version, template version, generated
-   timestamp, checksum. A re-generated workbook supersedes older versions; importing an old version is
-   refused.
+   timestamp, checksum. A re-generated workbook supersedes older versions; importing an old
+   version is refused.
 
 Results are recorded per asset. Failed tasks are described in the defect text.
 
-### 7a. Columns, value lists and custom fields
+### 7a. Input modes and Value Lists
 
-1. Every template column has an input mode:
-   - read-only: pre-filled from the register, locked in the workbook;
-   - free text, number or date (Excel number and date validation);
-   - dropdown from a Value List.
-   Catalogue fields keep their meaning: building, level, area, subsystem, asset_class,
-   manufacturer, defect_severity, tech_initials and result take their dropdowns from the register,
-   the contract or section 7.3 and can never be given a Value List (a Value List copy would drift
-   from the register). The register attributes description, model, serial, barcode and
-   rate_variant are editable by default and may be set read-only; they, condition, notes and
-   defect_description may be given a Value List. condition defaults to the shipped Value List
-   "Condition" (Good, Fair, Poor).
-2. Value Lists are global and shared by every contract, filed in Value List Groups (folders, e.g.
-   a group "Assets"). A list item is never deleted: retiring it hides it from new workbooks, and
-   an import accepts any item that was not retired when the copy was generated.
-3. Custom fields (v1): a global library of extra columns (key, label, type, value list). A
-   template adds a custom field as a column, optionally only on chosen subsystem sheets. In the
-   workbook a custom column behaves like a catalogue column of the same input mode; row 1 holds
-   its key, so each sheet's columns are read from its own row 1 on import.
-4. Custom values are reportable: on approval of a return each value is kept as service evidence
-   (RoundResultValue) and becomes the asset's current value in the register (AssetFieldValue);
-   the Asset Register shows every active custom field as a column. Pre-filled rows show the
-   asset's current value; a read-only custom column is locked.
-5. A dropdown column reads a named range `SARA_VL_<list key>` on the hidden Lists sheet, built
-   from the list's items that are not retired, in item order.
+1. Every column has an input mode: read-only (pre-filled from the register, locked); free text,
+   number, date or yes/no (Excel validation); or dropdown. Core columns have fixed modes; a
+   Field's mode follows its type.
+2. Value Lists are global, shared by every contract, and filed in Value List Groups (folders
+   only, e.g. a group "Assets"). An item is never deleted: retiring it hides it from new
+   workbooks, and an import accepts any item not retired when the copy was generated.
+3. A dropdown reads a named range `SARA_VL_<list key>` on the hidden Lists sheet, built from the
+   list's items not retired, in item order.
 
 ## 8. Rate Card, Labour Card, Severity Scales, Quote Builder
 
@@ -256,8 +287,10 @@ Business Central (resource groups, work types, project-specific prices) handle i
    round stays open until every copy is imported or the coordinator closes it, and assets no
    copy reported are listed as not reported.
 2. Each row is parsed into a staging record and validated: required fields, dropdown values,
-   location exists (or flagged new location), barcode rules, manufacturer alias resolution,
-   duplicate barcodes (allowed on contents of a cabinet, flagged otherwise).
+   location exists (or flagged new location), field types and Value List items, barcode rules,
+   manufacturer alias resolution, duplicate values in a unique field (exception), parent
+   barcode resolves to a container in the register or on another row of the same return
+   (otherwise an exception).
 3. Diff shown before anything is written: new assets, changed attributes, removals, results,
    defects, exceptions (unmatched WO rule, unpriced, invalid rows, assets not reported).
 4. Coordinator fixes or accepts each exception, then approves. On approval: new assets get a
@@ -267,7 +300,8 @@ Business Central (resource groups, work types, project-specific prices) handle i
 
 ## 10. Reports
 
-1. Asset Register report: by site/location/subsystem, with status and last serviced date.
+1. Asset Register report: by site/location/class group, with status, last serviced date,
+   every active field as a column, and container search by barcode (5a.4).
 2. Assurance Report: per round and per period, assets due vs serviced vs not tested (with
    reason) vs not reported, coverage % per site and subsystem; can be grouped by attendance date
    and technician initials.
@@ -307,18 +341,17 @@ module's own menu, help and report entries through the registry below.
    its own models, migrations, services, views, templates, guide pages and `tests/`. Shared code
    lives only in `sara/core/`.
 2. Core (`sara/core`) owns the shared records every module needs: Client, Contract, Site,
-   Location, Subsystem, AssetClass, Frequency, Manufacturer, Technician, Asset, Round, Defect,
+   Location, AssetClass, Frequency, Manufacturer, Technician, Asset, Round, Defect,
    SeverityScale and SeverityLevel (8a: defects, workbook dropdowns and reports all use them),
-   ValueListGroup, ValueList, ValueListItem, CustomField and AssetFieldValue (7a: workbook
-   generation, import and the register all use them), users and roles, audit, HelpTopic, the Help Mode framework and the module registry. Core
+   ClassGroup, Field, ValueListGroup, ValueList, ValueListItem (5a, 7a: workbook generation,
+   import and the register all use them), users and roles, audit, HelpTopic, the Help Mode framework and the module registry. Core
    imports no module.
 3. v1 modules and what each owns:
    - class_library (Class Library): TaskList.
    - work_order_rules (Work Order Rules): WorkOrderRule and the derivation of section 6.
    - rounds (Sheet Designer, Round Generator): SheetTemplate (per contract, one active),
      TemplateField, WorkbookCopy, CopyAsset, workbook generation.
-   - returns (Return Review): Return, staging, validation, diff, approval, RoundResult,
-     RoundResultValue.
+   - returns (Return Review): Return, staging, validation, diff, approval, RoundResult.
    - pricing (Rate Card, Labour Card): RateLine, LabourClass, LabourRole, WorkType,
      ContractLabourRate.
    - quotes (Quote Builder): Quote, QuoteLine.
@@ -339,7 +372,8 @@ module's own menu, help and report entries through the registry below.
    being called by the publisher. The publisher never knows its subscribers.
 7. Registry: each module's AppConfig declares its menu entries, permissions, help pages and
    report providers, exception providers and data sources (section 10); core builds the menu, Help Mode index, report
-   list and the Return Review exception list from the registry.
+   list and the Return Review exception list from the registry. Each report provider declares the core
+   columns and field roles it needs (5a.6).
 8. Enforcement: the boundaries in 4 and 5 are written as import-linter contracts in the repo and
    checked by the test suite (section 11b); a forbidden import fails the build.
 9. One repository and one database. A module is extractable to its own installable package
@@ -408,11 +442,14 @@ pass before any commit to a stage branch and before every merge to main.
    another module's models directly makes `make check` fail.
 2. Round Generator: Accept: a workbook for a round with 2 frequencies due opens in Excel with
    all dropdowns and protection working, no macro warnings.
-2b. Columns, Value Lists, custom fields: Value List Groups, Value Lists and the custom field
-   library set up without code; a template with a read-only column, a Value List dropdown and a
-   custom column on one subsystem sheet only generates a workbook that opens in Excel with
-   those columns behaving as set.
-3. Return Review: Accept: custom-field values are stored as evidence and appear in the register; round trip of a filled workbook with new, changed, removed, deleted
+2b. User-defined asset model (5a, 7a): Accept: on a fresh install, without code, a coordinator
+   builds a three-level class tree, names a site's location levels, creates a Value List in a
+   group, a list Field restricted to one subsystem and a container class; demo data moves to the
+   new model with every Stage 1 and 2 test still meaningful; a generated workbook opens in Excel
+   with the site's level names, dependent level dropdowns, the Field only on its subsystem's
+   sheet and a parent-barcode dropdown of container barcodes.
+3. Return Review: Accept: field values are stored as evidence and as the register's current
+   value; a child naming a container added in the same return is linked to it; round trip of a filled workbook with new, changed, removed, deleted
    and invalid rows gives the correct diff, and approval updates the register; a round issued
    as two allocated copies imports each copy separately, and the Assurance Report splits by
    date and initials.
@@ -444,7 +481,16 @@ a module's tests use other modules only through their `api.py` and `events.py`.
 2026-12-25 (Caleb, Stage 2 review): every template column has an input mode (read-only, free
 text, number, date or Value List dropdown); Value Lists are shared across contracts and filed in
 Value List Groups, which are folders only; custom columns are in v1, and their values are both
-service evidence and the asset's current value in the register. Reports render as HTML; the v1
+service evidence and the asset's current value in the register.
+
+2026-12-25 (Caleb, end goal): SARA lets a maintenance contractor model any client's assets
+without code - the asset hierarchy, the fields each kind of asset carries, the value lists, the
+task lists and the work order rules - generates a macro-free Excel round workbook from that
+model, imports it back with validation, keeps the register and service evidence, and produces
+every report whose required fields the model contains, plus billing and defect quotes. Class
+tree of any depth, default two levels; four location levels named per site; manufacturer,
+model, serial and barcode are ordinary ready-made fields; every asset has its own barcode and
+racks/cabinets are container assets that children name as their parent (5a). Reports render as HTML; the v1
 reports are fixed, built on registered data sources so a Report Builder module can be added later
 without touching other modules (section 16).
 
@@ -452,6 +498,7 @@ without touching other modules (section 16).
 
 1. Which reports are v1: section 10 lists four reports and the billing export; Caleb has
    referred to three predefined reports.
+2. Barcode uniqueness scope: per site, per client, or the whole install.
 
 ## 16. Later (not v1)
 
