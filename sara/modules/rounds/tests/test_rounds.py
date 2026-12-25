@@ -10,7 +10,7 @@ from django.core.management.base import CommandError
 from openpyxl import load_workbook
 
 from sara.core.models import (
-    Asset, AssetClass, Location, Manufacturer, Round, SeverityLevel, SeverityScale, Site, Subsystem, Technician,
+    Asset, AssetClass, Location, Manufacturer, Round, SeverityLevel, SeverityScale, Site, ClassGroup, Technician,
 )
 from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
 from sara.modules.class_library import api as class_api
@@ -33,12 +33,12 @@ def world():
     contract = make_contract()
     severity(contract)
     site = make_site(contract, code="SX1")
-    ba = Location.objects.create(site=site, building="Block A", level="Ground", area="Main")
-    bb = Location.objects.create(site=site, building="Block B", level="L1", area="East")
-    cctv = AssetClass.objects.get_or_create(subsystem=Subsystem.objects.get(name="CCTV"), name="Cam")[0]
-    acs = AssetClass.objects.get_or_create(subsystem=Subsystem.objects.get(name="Access Control"), name="Rdr")[0]
-    a1 = make_asset(site, location=ba, asset_class=cctv, manufacturer=Manufacturer.objects.create(name="Acme"))
-    Asset.objects.filter(pk=a1.pk).update(description="=1+1")
+    ba = Location.objects.create(site=site, level1="Block A", level2="Ground", level3="Main")
+    bb = Location.objects.create(site=site, level1="Block B", level2="L1", level3="East")
+    cctv = AssetClass.objects.get_or_create(group=ClassGroup.objects.get(name="CCTV"), name="Cam")[0]
+    acs = AssetClass.objects.get_or_create(group=ClassGroup.objects.get(name="Access Control"), name="Rdr")[0]
+    Manufacturer.objects.create(name="Acme")
+    a1 = make_asset(site, location=ba, asset_class=cctv, values={"description": "=1+1", "manufacturer": "Acme"})
     a2 = make_asset(site, location=ba, asset_class=acs)
     a3 = make_asset(site, location=bb, asset_class=cctv)
     a4 = make_asset(site, location=bb, asset_class=acs)

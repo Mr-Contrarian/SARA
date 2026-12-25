@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from sara.core.models import (
-    Asset, AssetClass, Contract, Defect, Frequency, Location, Manufacturer, SeverityLevel, SeverityScale, Subsystem,
+    Asset, AssetClass, Contract, Defect, Frequency, Location, Manufacturer, SeverityLevel, SeverityScale, ClassGroup,
 )
 
 from .helpers import make_asset, make_contract, make_site
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_shipped_subsystems_and_frequencies():
-    assert set(Subsystem.objects.values_list("name", flat=True)) >= {
+    assert set(ClassGroup.objects.values_list("name", flat=True)) >= {
         "Intruder Detection", "Access Control", "CCTV", "Intercom", "Fire"}
     assert dict(Frequency.objects.values_list("code", "months")) == {"1M": 1, "3M": 3, "6M": 6, "12M": 12, "60M": 60}
 
@@ -38,10 +38,10 @@ def test_role_permissions():
 
 def test_location_blank_level_area_and_uniqueness():
     site = make_site()
-    Location.objects.create(site=site, building="A")
+    Location.objects.create(site=site, level1="A")
     with pytest.raises(IntegrityError), transaction.atomic():
-        Location.objects.create(site=site, building="A")
-    Location.objects.create(site=site, building="A", level="1")
+        Location.objects.create(site=site, level1="A")
+    Location.objects.create(site=site, level1="A", level2="1")
 
 
 def test_contract_dates_validated():
@@ -83,13 +83,13 @@ def test_asset_ref_kept_on_resave():
 def test_asset_location_must_match_site():
     other_site = make_site()
     asset = make_asset()
-    asset.location = Location.objects.create(site=other_site, building="Z")
+    asset.location = Location.objects.create(site=other_site, level1="Z")
     with pytest.raises(ValidationError):
         asset.full_clean()
 
 
 def test_asset_class_aliases_validated():
-    cls = AssetClass(subsystem=Subsystem.objects.first(), name="X", aliases="notalist")
+    cls = AssetClass(group=ClassGroup.objects.first(), name="X", aliases="notalist")
     with pytest.raises(ValidationError):
         cls.full_clean()
     Manufacturer(name="M", aliases=["a"]).full_clean()

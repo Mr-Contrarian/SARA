@@ -10,11 +10,11 @@ from django.utils import timezone
 
 from sara.core.models import (
     Asset,
+    ClassGroup,
     Frequency,
     Location,
     Round,
     SeverityScale,
-    Subsystem,
     Technician,
 )
 
@@ -94,12 +94,12 @@ def allocate(round_id: int, copies: list[dict]) -> list[int]:
 
     assets = list(
         Asset.objects.filter(site=rnd.site, status=Asset.Status.ACTIVE).select_related(
-            "location", "asset_class__subsystem"
+            "location", "asset_class__group"
         )
     )
     by_ref = {a.asset_ref: a for a in assets}
-    site_buildings = set(Location.objects.filter(site=rnd.site).values_list("building", flat=True))
-    known_subsystems = set(Subsystem.objects.values_list("name", flat=True))
+    site_buildings = set(Location.objects.filter(site=rnd.site).values_list("level1", flat=True))
+    known_subsystems = set(ClassGroup.objects.filter(parent__isnull=True).values_list("name", flat=True))
     known_techs = {t.initials: t for t in Technician.objects.all()}
 
     unknown = {"technician": set(), "subsystem": set(), "building": set(), "asset ref": set(), "by": set()}
@@ -124,7 +124,7 @@ def allocate(round_id: int, copies: list[dict]) -> list[int]:
             chosen = {a.pk for a in assets if a.asset_class.subsystem.name in values}
         elif by == "building":
             unknown["building"].update(v for v in values if v not in site_buildings)
-            chosen = {a.pk for a in assets if a.location.building in values}
+            chosen = {a.pk for a in assets if a.location.level1 in values}
         else:
             unknown["asset ref"].update(v for v in values if v not in by_ref)
             chosen = {by_ref[v].pk for v in values if v in by_ref}

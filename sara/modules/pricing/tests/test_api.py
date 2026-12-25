@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 
-from sara.core.models import AssetClass, Subsystem
+from sara.core.models import AssetClass, ClassGroup
 from sara.core.tests.helpers import freq, make_contract
 from sara.modules.pricing import api, events
 from sara.modules.pricing.models import ContractLabourRate, LabourClass, RateLine, WorkType
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def base():
     contract = make_contract()
-    cls = AssetClass.objects.create(subsystem=Subsystem.objects.get(name="CCTV"), name="Cam")
+    cls = AssetClass.objects.create(group=ClassGroup.objects.get(name="CCTV"), name="Cam")
     return contract, cls
 
 

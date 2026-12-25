@@ -13,7 +13,7 @@ from django.db import transaction
 
 from sara.core.models import (
     Asset, AssetClass, Client, Contract, Frequency, Location, Manufacturer, Site, SeverityLevel,
-    SeverityScale, Subsystem, Technician,
+    SeverityScale, ClassGroup, Technician,
 )
 from sara.modules.class_library import api as class_api
 from sara.modules.pricing import api as pricing_api
@@ -78,10 +78,10 @@ def generate(seed: int) -> dict:
 
     classes = {}
     for sub_name in SUBSYSTEMS:
-        sub = Subsystem.objects.get(name=sub_name)
+        sub = ClassGroup.objects.get(name=sub_name, parent__isnull=True)
         for name, barcode, variant_req, _ in CLASSES[sub_name]:
             classes[name] = AssetClass.objects.create(
-                subsystem=sub, name=name, aliases=[name.replace("Demo ", "")],
+                group=sub, name=name, aliases=[name.replace("Demo ", "")],
                 requires_barcode=barcode, rate_variant_required=variant_req,
             )
     for ac in classes.values():
@@ -92,7 +92,7 @@ def generate(seed: int) -> dict:
     for code, name, buildings in SITES:
         site = Site.objects.create(contract=contract, code=code, name=name, address="1 Example Street")
         sites[code] = (site, [
-            Location.objects.create(site=site, building=b, level=lvl, area="Main")
+            Location.objects.create(site=site, level1=b, level2=lvl, level3="Main")
             for b, levels in buildings.items() for lvl in levels
         ])
     assets_by_site = {}
@@ -101,11 +101,15 @@ def generate(seed: int) -> dict:
         for i in range(ASSETS_PER_SITE):
             ac = classes[names[(i + rng.randrange(len(names))) % len(names)]] if i >= len(names) else classes[names[i]]
             variant = VARIANTS[i % 2] if ac.rate_variant_required else ""
+            values = {
+                "description": f"{ac.name} {i + 1:02d}", "manufacturer": manufacturer.name,
+                "model": f"DM-{rng.randrange(100, 999)}", "serial": f"DS{seed:03d}{code[-1]}{i + 1:04d}",
+            }
+            if ac.requires_barcode:
+                values["barcode"] = f"DB{seed:03d}{code[-1]}{i + 1:04d}"
             Asset.objects.create(
                 site=site, location=locations[i % len(locations)], asset_class=ac,
-                description=f"{ac.name} {i + 1:02d}", manufacturer=manufacturer, model=f"DM-{rng.randrange(100, 999)}",
-                serial=f"DS{seed:03d}{code[-1]}{i + 1:04d}", rate_variant=variant,
-                barcode=f"DB{seed:03d}{code[-1]}{i + 1:04d}" if ac.requires_barcode else "",
+                values=values, rate_variant=variant,
             )
         assets_by_site[code] = list(Asset.objects.filter(site=site))
 
@@ -131,9 +135,9 @@ def generate(seed: int) -> dict:
 
     for code, (site, _) in sites.items():
         for sub_name in SUBSYSTEMS:
-            sub = Subsystem.objects.get(name=sub_name)
+            sub = ClassGroup.objects.get(name=sub_name, parent__isnull=True)
             for fcode in FREQUENCIES:
-                common = dict(contract_id=contract.pk, site_id=site.pk, subsystem_id=sub.pk,
+                common = dict(contract_id=contract.pk, site_id=site.pk, class_group_id=sub.pk,
                               frequency_id=freq[fcode].pk, valid_from=date(2026, 1, 1))
                 wo = f"{code}-{sub_name[:3].upper()}-{fcode}"
                 if code == "DEMO-S2" and sub_name == "CCTV" and fcode == "12M":
@@ -141,7 +145,7 @@ def generate(seed: int) -> dict:
                                           billing_mode="fixed_per_round", fixed_amount=Decimal("950.00"))
                 elif code == "DEMO-S1" and sub_name == "Intruder Detection" and fcode == "6M":
                     for building in ("Block A", "Block B"):
-                        rules_api.upsert_rule(**common, scope_buildings=[building],
+                        rules_api.upsert_rule(**common, scope_level1=[building],
                                               client_wo=f"C-{wo}-{building[-1]}", contractor_wo=f"K-{wo}-{building[-1]}")
                 else:
                     rules_api.upsert_rule(**common, client_wo="C-" + wo, contractor_wo="K-" + wo)
@@ -169,12 +173,12 @@ def dump() -> dict:
     if contract is None:
         return {}
     freq_code = dict(Frequency.objects.values_list("id", "code"))
-    sub_name = dict(Subsystem.objects.values_list("id", "name"))
+    sub_name = dict(ClassGroup.objects.values_list("id", "name"))
     site_code = dict(contract.sites.values_list("id", "code"))
     class_name = dict(AssetClass.objects.values_list("id", "name"))
 
     assets = list(Asset.objects.filter(site__contract=contract).select_related(
-        "site", "location", "asset_class", "manufacturer").order_by("asset_ref"))
+        "site", "location", "asset_class").order_by("asset_ref"))
     ref = {a.asset_ref: "A%06d" % n for n, a in enumerate(assets, start=1)}
     out = {
         "client": {"code": contract.client.code, "name": contract.client.name},
@@ -186,18 +190,19 @@ def dump() -> dict:
         },
         "sites": [{"code": s.code, "name": s.name} for s in contract.sites.order_by("code")],
         "locations": [
-            {"site": l.site.code, "building": l.building, "level": l.level, "area": l.area}
+            {"site": l.site.code, "building": l.level1, "level": l.level2, "area": l.level3}
             for l in Location.objects.filter(site__contract=contract).select_related("site")
         ],
         "classes": [
             {"name": c.name, "subsystem": c.subsystem.name, "requires_barcode": c.requires_barcode,
              "rate_variant_required": c.rate_variant_required, "aliases": c.aliases}
-            for c in AssetClass.objects.filter(name__startswith="Demo ").select_related("subsystem")
+            for c in AssetClass.objects.filter(name__startswith="Demo ").select_related("group")
         ],
         "assets": [
-            {"asset_ref": ref[a.asset_ref], "site": a.site.code, "building": a.location.building,
-             "level": a.location.level, "class": a.asset_class.name, "description": a.description,
-             "model": a.model, "serial": a.serial, "barcode": a.barcode, "rate_variant": a.rate_variant,
+            {"asset_ref": ref[a.asset_ref], "site": a.site.code, "building": a.location.level1,
+             "level": a.location.level2, "class": a.asset_class.name, "description": a.value("description"),
+             "model": a.value("model"), "serial": a.value("serial"), "barcode": a.value("barcode"),
+             "rate_variant": a.rate_variant,
              "status": a.status}
             for a in assets
         ],
@@ -212,9 +217,9 @@ def dump() -> dict:
             for r in pricing_api.list_rate_lines(contract.pk)
         ],
         "work_order_rules": [
-            {"site": site_code[r["site_id"]], "subsystem": sub_name[r["subsystem_id"]],
-             "frequency": freq_code[r["frequency_id"]], "scope_buildings": sorted(r["scope_buildings"]),
-             "scope_level": r["scope_level"], "client_wo": r["client_wo"], "contractor_wo": r["contractor_wo"],
+            {"site": site_code[r["site_id"]], "subsystem": sub_name[r["class_group_id"]],
+             "frequency": freq_code[r["frequency_id"]], "scope_buildings": sorted(r["scope_level1"]),
+             "scope_level": r["scope_level2"], "client_wo": r["client_wo"], "contractor_wo": r["contractor_wo"],
              "valid_from": str(r["valid_from"]), "valid_to": None if r["valid_to"] is None else str(r["valid_to"]),
              "billable": r["billable"], "billing_mode": r["billing_mode"],
              "fixed_amount": None if r["fixed_amount"] is None else str(r["fixed_amount"])}

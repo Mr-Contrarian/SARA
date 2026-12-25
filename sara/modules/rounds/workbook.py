@@ -16,7 +16,9 @@ from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from sara.core.models import AssetClass, Location, Manufacturer, SeverityLevel, Subsystem, Technician
+from sara.core.models import (
+    AssetClass, ClassGroup, Location, Manufacturer, SeverityLevel, Technician, ValueList,
+)
 from sara.modules.class_library.api import list_task_lists
 
 SARA_FORMAT = "1"
@@ -69,6 +71,12 @@ HELP_LINES = [
 ]
 
 
+def _conditions() -> list[str]:
+    """The condition dropdown: current items of Value List `condition` (spec 5a.3)."""
+    vl = ValueList.objects.filter(key="condition").first()
+    return vl.current_items() if vl else list(CONDITIONS)
+
+
 def sheet_title(subsystem_name: str) -> str:
     return "".join("-" if c in BAD_TITLE_CHARS else c for c in subsystem_name)[:31]
 
@@ -81,16 +89,16 @@ def row_checksum(asset_ref: str, attrs: dict) -> str:
 def asset_attrs(asset) -> dict:
     loc = asset.location
     return {
-        "building": loc.building,
-        "level": loc.level,
-        "area": loc.area,
+        "building": loc.level1,
+        "level": loc.level2,
+        "area": loc.level3,
         "subsystem": asset.asset_class.subsystem.name,
         "asset_class": asset.asset_class.name,
-        "description": asset.description,
-        "manufacturer": asset.manufacturer.name if asset.manufacturer_id else "",
-        "model": asset.model,
-        "serial": asset.serial,
-        "barcode": asset.barcode,
+        "description": str(asset.value("description")),
+        "manufacturer": str(asset.value("manufacturer")),
+        "model": str(asset.value("model")),
+        "serial": str(asset.value("serial")),
+        "barcode": str(asset.value("barcode")),
         "rate_variant": asset.rate_variant,
     }
 
@@ -118,9 +126,9 @@ def _applied_frequencies(rnd, contract):
 
 def _site_lists(site):
     locs = list(Location.objects.filter(site=site))
-    buildings = sorted({loc.building for loc in locs})
-    level_pairs = sorted({(loc.building, loc.level) for loc in locs if loc.level})
-    area_pairs = sorted({(loc.building, loc.area) for loc in locs if loc.area})
+    buildings = sorted({loc.level1 for loc in locs})
+    level_pairs = sorted({(loc.level1, loc.level2) for loc in locs if loc.level2})
+    area_pairs = sorted({(loc.level1, loc.level3) for loc in locs if loc.level3})
     return buildings, level_pairs, area_pairs
 
 
@@ -132,7 +140,7 @@ def build(copy, template, version: int, generated_at: datetime):
 
     # -- the copy's assets, grouped by subsystem sheet ------------------------------------------
     assets = [ca.asset for ca in copy.copy_assets.select_related(
-        "asset__location", "asset__asset_class__subsystem", "asset__manufacturer")]
+        "asset__location", "asset__asset_class__group")]
     by_sub: dict[str, list] = {}
     for a in assets:
         by_sub.setdefault(a.asset_class.subsystem.name, []).append((a, asset_attrs(a)))
@@ -160,15 +168,19 @@ def build(copy, template, version: int, generated_at: datetime):
         ("SARA_AreaVal", [p[1] for p in area_pairs]),
     ]
     for i, name in enumerate(sub_names, start=1):
-        sub = Subsystem.objects.filter(name=name).first()
-        classes = list(AssetClass.objects.filter(subsystem=sub).order_by("name").values_list("name", flat=True)) if sub else []
+        sub = ClassGroup.objects.filter(name=name, parent__isnull=True).first()
+        classes = (
+            list(AssetClass.objects.filter(group_id__in={sub.pk} | sub.descendant_ids())
+                 .order_by("name").values_list("name", flat=True))
+            if sub else []
+        )
         list_cols.append((f"SARA_Classes_{i}", classes))
     list_cols += [
         ("SARA_Manufacturers", list(Manufacturer.objects.order_by("name").values_list("name", flat=True))),
         ("SARA_Technicians", sorted(Technician.objects.values_list("initials", flat=True))),
         ("SARA_Severities", severities),
         ("SARA_Results", list(RESULTS)),
-        ("SARA_Conditions", list(CONDITIONS)),
+        ("SARA_Conditions", _conditions()),
     ]
 
     wb = Workbook()

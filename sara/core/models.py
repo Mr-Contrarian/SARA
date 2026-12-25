@@ -3,6 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import connection, models
+from django.utils import timezone
 
 
 class Timestamped(models.Model):
@@ -70,6 +71,10 @@ class Site(Timestamped):
     code = models.CharField(max_length=40)
     address = models.TextField(blank=True)
     access_notes = models.TextField(blank=True)
+    level1_name = models.CharField(max_length=60, default="Building")
+    level2_name = models.CharField(max_length=60, blank=True, default="Level")
+    level3_name = models.CharField(max_length=60, blank=True, default="Area")
+    level4_name = models.CharField(max_length=60, blank=True, default="Room")
 
     class Meta:
         ordering = ["contract_id", "code"]
@@ -77,35 +82,100 @@ class Site(Timestamped):
     def __str__(self):
         return f"{self.code} {self.name}"
 
+    def level_names(self):
+        """The four location level names; a blank name means the level is unused on this site."""
+        return [self.level1_name, self.level2_name, self.level3_name, self.level4_name]
+
+    def clean(self):
+        if not (self.level1_name or "").strip():
+            raise ValidationError({"level1_name": "The first location level must have a name."})
+
 
 class Location(Timestamped):
-    """Three fixed levels in v1 (spec 5). level and area may be blank, never NULL."""
+    """Four levels (spec 5). Level 1 is required; levels 2-4 are filled left to right, never NULL."""
 
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="locations")
-    building = models.CharField(max_length=100)
-    level = models.CharField(max_length=100, blank=True, default="")
-    area = models.CharField(max_length=100, blank=True, default="")
+    level1 = models.CharField(max_length=100)
+    level2 = models.CharField(max_length=100, blank=True, default="")
+    level3 = models.CharField(max_length=100, blank=True, default="")
+    level4 = models.CharField(max_length=100, blank=True, default="")
 
     class Meta:
-        ordering = ["site_id", "building", "level", "area"]
+        ordering = ["site_id", "level1", "level2", "level3", "level4"]
         constraints = [
             models.UniqueConstraint(
-                fields=["site", "building", "level", "area"], name="uniq_location_per_site"
+                fields=["site", "level1", "level2", "level3", "level4"], name="uniq_location_per_site"
             )
         ]
 
     def __str__(self):
-        return " / ".join(p for p in (self.building, self.level, self.area) if p)
+        return " / ".join(self.path())
+
+    def path(self):
+        """The filled levels, level 1 first."""
+        return tuple(p for p in (self.level1, self.level2, self.level3, self.level4) if p)
+
+    def clean(self):
+        blank_seen = False
+        for i, value in enumerate([self.level1, self.level2, self.level3, self.level4], start=1):
+            if not value:
+                blank_seen = True
+            elif blank_seen:
+                raise ValidationError(
+                    f"Location levels are filled left to right with no gaps (level {i} follows a blank level)."
+                )
 
 
-class Subsystem(Timestamped):
-    name = models.CharField(max_length=100, unique=True)
+class ClassGroup(Timestamped):
+    """A node of the class tree (spec 5a.1). A top-level group is a subsystem."""
+
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
+    )
+    name = models.CharField(max_length=100)
+    order = models.IntegerField(default=0)
 
     class Meta:
-        ordering = ["name"]
+        ordering = ["order", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"], condition=models.Q(parent__isnull=True), name="uniq_group_name_top_level"
+            ),
+            models.UniqueConstraint(fields=["parent", "name"], name="uniq_group_name_per_parent"),
+        ]
 
     def __str__(self):
         return self.name
+
+    def ancestors(self):
+        """Parents from the root down to this group's parent."""
+        out, seen, node = [], {self.pk}, self.parent
+        while node is not None and node.pk not in seen:
+            out.append(node)
+            seen.add(node.pk)
+            node = node.parent
+        return out[::-1]
+
+    @property
+    def root(self):
+        chain = self.ancestors()
+        return chain[0] if chain else self
+
+    def descendant_ids(self):
+        """Ids of every group below this one, not itself."""
+        found, frontier = set(), [self.pk]
+        while frontier:
+            kids = set(ClassGroup.objects.filter(parent_id__in=frontier).values_list("pk", flat=True)) - found
+            found |= kids
+            frontier = list(kids)
+        return found
+
+    def path(self):
+        return " / ".join([g.name for g in self.ancestors()] + [self.name])
+
+    def clean(self):
+        if self.parent_id and self.pk and (self.parent_id == self.pk or self.parent_id in self.descendant_ids()):
+            raise ValidationError({"parent": "That parent would make a loop in the class tree."})
 
 
 class Frequency(Timestamped):
@@ -121,22 +191,28 @@ class Frequency(Timestamped):
 
 
 class AssetClass(Timestamped):
-    subsystem = models.ForeignKey(Subsystem, on_delete=models.PROTECT, related_name="asset_classes")
+    group = models.ForeignKey(ClassGroup, on_delete=models.PROTECT, related_name="asset_classes")
     name = models.CharField(max_length=150)
     aliases = models.JSONField(default=list, blank=True, help_text="Alternative names, a JSON list of text.")
     requires_barcode = models.BooleanField(default=False)
+    container = models.BooleanField(
+        default=False, help_text="Racks, cabinets and enclosures that hold other assets. A container needs a barcode."
+    )
     billable = models.BooleanField(default=True)
     rate_variant_required = models.BooleanField(default=False)
 
     class Meta:
-        ordering = ["subsystem__name", "name"]
+        ordering = ["group__name", "name"]
         verbose_name_plural = "asset classes"
-        constraints = [
-            models.UniqueConstraint(fields=["subsystem", "name"], name="uniq_class_per_subsystem")
-        ]
+        constraints = [models.UniqueConstraint(fields=["group", "name"], name="uniq_class_per_group")]
 
     def __str__(self):
         return self.name
+
+    @property
+    def subsystem(self):
+        """The top-level group of this class (read-only)."""
+        return self.group.root
 
     def clean(self):
         _check_text_list(self.aliases, "aliases")
@@ -172,6 +248,126 @@ def _check_text_list(value, field):
         raise ValidationError({field: "Must be a list of text values."})
 
 
+class ValueListGroup(Timestamped):
+    """A folder for value lists; no behaviour (spec 7a.2)."""
+
+    name = models.CharField(max_length=100, unique=True)
+    order = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+KEY_VALIDATOR = RegexValidator(
+    r"^[a-z0-9]+(?:[-_][a-z0-9]+)*$", "Use lower-case letters and digits, joined by single - or _."
+)
+
+
+class ValueList(Timestamped):
+    group = models.ForeignKey(ValueListGroup, on_delete=models.PROTECT, related_name="lists")
+    key = models.CharField(max_length=60, unique=True, validators=[KEY_VALIDATOR])
+    name = models.CharField(max_length=100)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["group__order", "group__name", "name"]
+
+    def __str__(self):
+        return self.name
+
+    def current_items(self, at=None):
+        """Item values, in order, that were not retired at `at` (now when None)."""
+        at = at or timezone.now()
+        return [
+            i.value for i in self.items.order_by("order", "id")
+            if i.retired_at is None or i.retired_at > at
+        ]
+
+
+class ValueListItem(Timestamped):
+    value_list = models.ForeignKey(ValueList, on_delete=models.CASCADE, related_name="items")
+    value = models.CharField(max_length=200)
+    order = models.IntegerField(default=0)
+    retired_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["value_list_id", "order", "id"]
+        constraints = [models.UniqueConstraint(fields=["value_list", "value"], name="uniq_item_per_list")]
+
+    def __str__(self):
+        return self.value
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Items are never deleted. Set retired_at to retire the item.")
+
+
+class Field(Timestamped):
+    """A recorded attribute of assets, from the global field library (spec 5a.3)."""
+
+    class Type(models.TextChoices):
+        TEXT = "text", "Text"
+        NUMBER = "number", "Number"
+        DATE = "date", "Date"
+        YESNO = "yesno", "Yes / no"
+        LIST = "list", "List"
+
+    class Role(models.TextChoices):
+        NONE = "", "(no role)"
+        DESCRIPTION = "description", "Description"
+        MANUFACTURER = "manufacturer", "Manufacturer"
+        MODEL = "model", "Model"
+        SERIAL = "serial", "Serial"
+        BARCODE = "barcode", "Barcode"
+        CONDITION = "condition", "Condition"
+        NOTES = "notes", "Notes"
+
+    key = models.CharField(max_length=60, unique=True, validators=[KEY_VALIDATOR])
+    label = models.CharField(max_length=100)
+    type = models.CharField(max_length=10, choices=Type.choices, default=Type.TEXT)
+    value_list = models.ForeignKey(ValueList, null=True, blank=True, on_delete=models.PROTECT, related_name="fields")
+    role = models.CharField(max_length=20, choices=Role.choices, blank=True, default="")
+    applies_to_groups = models.ManyToManyField(ClassGroup, blank=True, related_name="fields")
+    applies_to_classes = models.ManyToManyField(AssetClass, blank=True, related_name="fields")
+    unique = models.BooleanField(default=False, help_text="No two active assets of one client may share a value.")
+    active = models.BooleanField(default=True)
+    order = models.IntegerField(default=0)
+    help_text = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["order", "key"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["role"], condition=models.Q(active=True) & ~models.Q(role=""), name="one_active_field_per_role"
+            )
+        ]
+
+    def __str__(self):
+        return self.label
+
+    def clean(self):
+        is_list = self.type == self.Type.LIST
+        if is_list and not self.value_list_id and self.role != self.Role.MANUFACTURER:
+            raise ValidationError({"value_list": "A list field needs a value list."})
+        if not is_list and self.value_list_id:
+            raise ValidationError({"value_list": "Only list fields have a value list."})
+
+    def applies_to(self, asset_class):
+        """True when unrestricted, or the class is named, or its group or any ancestor is named."""
+        if not self.pk:
+            return True
+        group_ids = set(self.applies_to_groups.values_list("pk", flat=True))
+        class_ids = set(self.applies_to_classes.values_list("pk", flat=True))
+        if not group_ids and not class_ids:
+            return True
+        if asset_class.pk in class_ids:
+            return True
+        chain = {g.pk for g in asset_class.group.ancestors()} | {asset_class.group_id}
+        return bool(chain & group_ids)
+
+
 ASSET_REF_SEQUENCE = "core_asset_ref_seq"
 asset_ref_validator = RegexValidator(r"^A\d{6}$", "Asset ref is the letter A and 6 digits.")
 
@@ -192,13 +388,11 @@ class Asset(Timestamped):
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="assets")
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="assets")
     asset_class = models.ForeignKey(AssetClass, on_delete=models.PROTECT, related_name="assets")
-    description = models.CharField(max_length=300, blank=True)
-    manufacturer = models.ForeignKey(
-        Manufacturer, null=True, blank=True, on_delete=models.SET_NULL, related_name="assets"
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="children",
+        help_text="The container this asset is in.",
     )
-    model = models.CharField(max_length=150, blank=True)
-    serial = models.CharField(max_length=150, blank=True)
-    barcode = models.CharField(max_length=150, blank=True)
+    values = models.JSONField(default=dict, blank=True, help_text="Field values keyed by field key.")
     rate_variant = models.CharField(max_length=100, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     replaced_by = models.ForeignKey(
@@ -212,11 +406,57 @@ class Asset(Timestamped):
         ordering = ["asset_ref"]
 
     def __str__(self):
-        return f"{self.asset_ref} {self.description}".strip()
+        return f"{self.asset_ref} {self.value('description')}".strip()
+
+    def value(self, role):
+        """The value of the active field with this role, or "" when unset."""
+        from .fields import field_for_role
+
+        field = field_for_role(role)
+        if field is None:
+            return ""
+        v = (self.values or {}).get(field.key, "")
+        return "" if v is None else v
+
+    def _chain_reaches_self(self, node):
+        """True when walking up from `node` through parents reaches this asset."""
+        seen = set()
+        while node is not None and node.pk not in seen:
+            if self.pk is not None and node.pk == self.pk:
+                return True
+            seen.add(node.pk)
+            node = node.parent
+        return False
 
     def clean(self):
+        from .fields import active_field_keys, clean_values
+
         if self.location_id and self.site_id and self.location.site_id != self.site_id:
             raise ValidationError({"location": "The location belongs to a different site."})
+        if not (self.asset_class_id and self.site_id):
+            return
+        active = active_field_keys()
+        stored = dict(self.values or {})
+        checked = {k: v for k, v in stored.items() if k in active}
+        kept = {k: v for k, v in stored.items() if k not in active}  # retired fields keep their values
+        self.values = {
+            **kept,
+            **clean_values(self.asset_class, checked, client_id=self.site.contract.client_id, asset_id=self.pk),
+        }
+        if self.asset_class.container and not str(self.value("barcode")).strip():
+            raise ValidationError("A container needs a barcode.")
+        if self.parent_id:
+            parent, problem = self.parent, None
+            if parent.status != self.Status.ACTIVE:
+                problem = "The parent is not active."
+            elif not parent.asset_class.container:
+                problem = "The parent is not a container."
+            elif parent.site_id != self.site_id:
+                problem = "The parent is on another site."
+            elif self._chain_reaches_self(parent):
+                problem = "That parent would make a loop."
+            if problem:
+                raise ValidationError({"parent": problem})
 
     def save(self, *args, **kwargs):
         if not self.asset_ref:

@@ -1,7 +1,7 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from sara.core.models import AssetClass, Subsystem
+from sara.core.models import AssetClass, ClassGroup
 from sara.core.tests.helpers import freq
 from sara.modules.class_library import api, events
 from sara.modules.class_library.models import TaskList
@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def cls():
-    return AssetClass.objects.create(subsystem=Subsystem.objects.get(name="Fire"), name="Test panel")
+    return AssetClass.objects.create(group=ClassGroup.objects.get(name="Fire"), name="Test panel")
 
 
 def test_set_get_and_replace(cls):

@@ -1,0 +1,21 @@
+# Fields And Value Lists
+
+## Overview
+
+Fields decide what is recorded about an asset. Description, manufacturer, model, serial, barcode, condition and notes come ready-made; you add others, such as a lens size or a battery date, under Fields in the admin. Value lists hold the choices offered by list fields. Both are set up once and used by every asset form.
+
+## Value lists
+
+A value list has a key, a name and ordered items. Lists are kept in groups so a long set stays tidy. The ready-made list Condition holds Good, Fair and Poor. Items are never deleted: set "retired at" on an item instead. A retired item is no longer offered or accepted on new entries, but assets that already hold it, and any date before it was retired, still accept it.
+
+## Fields
+
+A field has a key (lower case, digits and dashes), a label, a type, an order and help text. The types are text, number, date, yes or no, and list. A list field needs a value list; the exception is the manufacturer role, whose choices are the Manufacturer register. A role links a field to a built-in meaning, such as barcode, and only one active field may hold each role. Tick "unique" to refuse a value already used by another active asset of the same client; other clients may repeat it.
+
+Choose "applies to groups" and "applies to classes" to limit a field. Leave both empty and it applies to every class. A field set on a group also applies to every class in the groups below it. Untick "active" to retire a field: the stored values are kept but no longer shown or checked.
+
+## Worked example
+
+Add a number field with key lens-mm, label Lens (mm), applying to the group Cameras. On a camera, entering 2.80 is stored as 2.8, and entering abc is refused with "Lens (mm): not a number". On an access reader the field is not shown at all. Typing a lens size on a reader through any other route is refused with "lens-mm does not apply to" the class name.
+
+Values are checked the same way whether they are typed in the asset form or arrive from a returned workbook.
