@@ -305,7 +305,8 @@ generated or imported workbook. Every check below runs with one command (`make c
 pass before any commit to a stage branch and before every merge to main.
 
 1. Unit tests per module, in the module's own `tests/` (pytest + pytest-django), against a real
-   Postgres test database.
+   Postgres test database. Tests obey the module boundaries of 11a.4-5
+   like production code (the import-linter contracts do not exempt `tests`).
 2. Interface tests: every function in each module's `api.py` and every event in `events.py` has
    tests pinning its inputs and outputs. A module may change its internals freely; a change to
    its interface tests is an interface change and is called out in the commit message.
@@ -382,6 +383,11 @@ model from day one; built by a dedicated build agent, Oracle.
 2026-12-25 (Caleb): separation of responsibilities - each module owns its code, data and tests,
 and a new module (e.g. sales scope -> install handover -> service) is added without touching
 workbook generation or import logic (section 11a); automated regression testing (section 11b).
+
+2026-12-25 (Caleb, Stage 1 review): asset refs come from a sequence and are never reused, even
+after a demo reset; the demo dump renumbers refs in creation order so golden files stay stable
+(DP-S1-a confirmed). Tests are held to the same module boundaries as production code (11a.4-5):
+a module's tests use other modules only through their `api.py` and `events.py`.
 
 ## 15. Open questions
 
