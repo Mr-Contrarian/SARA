@@ -134,8 +134,8 @@ The technician never sees or picks a work order. For each RoundResult, SARA deri
 
 ## 7. Sheet Designer and Round Generator
 
-Field catalogue (fixed keys; templates can rename labels, reorder, hide, mark required, but can
-never add keys): building, level, area, subsystem, asset_class, description, manufacturer,
+Field catalogue (fixed keys; templates can rename labels, reorder, hide, mark required and set
+the input mode of 7a; extra columns come only from the custom field library of 7a): building, level, area, subsystem, asset_class, description, manufacturer,
 model, serial, barcode, rate_variant, result, condition, defect_description, defect_severity,
 notes, tech_initials, date_serviced.
 
