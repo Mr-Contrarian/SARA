@@ -1,0 +1,97 @@
+"""Public interface of Rate Card and Labour Card."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from .models import ContractLabourRate, LabourClass, LabourRole, RateLine, WorkType
+
+
+def set_rate_line(
+    *, contract_id: int, kind: str, asset_class_id: int, unit_price: Decimal, frequency_id: int | None = None,
+    variant: str = "", description: str = "",
+) -> int:
+    """Create or update the rate line keyed by contract, kind, class, frequency and variant."""
+    key = dict(contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
+               frequency_id=frequency_id, variant=variant)
+    obj = RateLine.objects.filter(**key).first() or RateLine(**key)
+    obj.unit_price, obj.description = unit_price, description
+    obj.full_clean()
+    obj.save()
+    return obj.pk
+
+
+def find_rate(
+    contract_id: int, kind: str, asset_class_id: int, frequency_id: int | None, variant: str = ""
+) -> Decimal | None:
+    """The unit price for the exact key, or None (no rate is an exception, never zero: spec 8)."""
+    line = RateLine.objects.filter(
+        contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
+        frequency_id=frequency_id, variant=variant,
+    ).first()
+    return line.unit_price if line else None
+
+
+def list_rate_lines(contract_id: int) -> list[dict]:
+    return [
+        {"kind": r.kind, "asset_class_id": r.asset_class_id, "frequency_id": r.frequency_id,
+         "variant": r.variant, "unit_price": r.unit_price, "description": r.description}
+        for r in RateLine.objects.filter(contract_id=contract_id)
+    ]
+
+
+def set_labour_role(
+    *, class_name: str, role_name: str, default_rate: Decimal, min_charge_hours: Decimal = Decimal("0"),
+    cost_rate: Decimal | None = None,
+) -> int:
+    """Create or update a labour role (and its class). Returns the role id."""
+    klass, _ = LabourClass.objects.get_or_create(name=class_name)
+    role, _ = LabourRole.objects.get_or_create(
+        labour_class=klass, name=role_name, defaults={"default_rate": default_rate}
+    )
+    role.default_rate, role.min_charge_hours, role.cost_rate = default_rate, min_charge_hours, cost_rate
+    role.full_clean()
+    role.save()
+    return role.pk
+
+
+def set_work_type(*, name: str, multiplier: Decimal) -> int:
+    obj, _ = WorkType.objects.get_or_create(name=name, defaults={"multiplier": multiplier})
+    if obj.multiplier != multiplier:
+        obj.multiplier = multiplier
+        obj.save()
+    return obj.pk
+
+
+def set_contract_labour_rate(
+    *, contract_id: int, role_id: int, work_type_id: int | None = None,
+    explicit_rate: Decimal | None = None, rate_override: Decimal | None = None,
+) -> int:
+    key = dict(contract_id=contract_id, role_id=role_id, work_type_id=work_type_id)
+    obj = ContractLabourRate.objects.filter(**key).first() or ContractLabourRate(**key)
+    obj.explicit_rate, obj.rate_override = explicit_rate, rate_override
+    obj.full_clean()
+    obj.save()
+    return obj.pk
+
+
+def list_labour(contract_id: int) -> dict:
+    """Labour roles and the contract's labour rates, as plain dicts with names."""
+    roles = [
+        {"class": r.labour_class.name, "role": r.name, "default_rate": r.default_rate,
+         "min_charge_hours": r.min_charge_hours, "cost_rate": r.cost_rate}
+        for r in LabourRole.objects.select_related("labour_class")
+    ]
+    rates = [
+        {"class": c.role.labour_class.name, "role": c.role.name,
+         "work_type": c.work_type.name if c.work_type else None,
+         "explicit_rate": c.explicit_rate, "rate_override": c.rate_override}
+        for c in ContractLabourRate.objects.filter(contract_id=contract_id).select_related(
+            "role__labour_class", "work_type")
+    ]
+    return {"roles": roles, "contract_rates": rates}
+
+
+def delete_labour_class(class_name: str) -> int:
+    """Delete a labour class with its roles and their contract rates. Returns how many classes went."""
+    deleted, _ = LabourClass.objects.filter(name=class_name).delete()
+    return 1 if deleted else 0

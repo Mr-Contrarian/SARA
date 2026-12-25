@@ -1,0 +1,6 @@
+[run]
+source = sara
+omit =
+    */migrations/*
+    */tests/*
+    */__init__.py

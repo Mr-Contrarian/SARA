@@ -1,0 +1,6 @@
+{% extends "sara/base.html" %}
+{% block title %}User guide - SARA{% endblock %}
+{% block content %}
+<h1>User guide</h1>
+<ul>{% for p in pages %}<li><a href="{% url 'help_page' p.page %}">{{ p.title }}</a></li>{% endfor %}</ul>
+{% endblock %}

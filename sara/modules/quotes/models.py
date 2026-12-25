@@ -1,0 +1,55 @@
+from django.db import models
+
+from sara.core.models import Timestamped
+
+
+class Quote(Timestamped):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        ISSUED = "issued", "Issued"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        EXPIRED = "expired", "Expired"
+
+    contract = models.ForeignKey("core.Contract", on_delete=models.CASCADE, related_name="quotes")
+    number = models.CharField(max_length=40)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    client_ref = models.CharField(max_length=100, blank=True)
+    issued_on = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["contract_id", "number"]
+        constraints = [models.UniqueConstraint(fields=["contract", "number"], name="uniq_quote_number")]
+
+    def __str__(self):
+        return f"Quote {self.number}"
+
+
+class QuoteLine(Timestamped):
+    class Kind(models.TextChoices):
+        REMEDIAL = "remedial", "Remedial"
+        LABOUR = "labour", "Labour"
+        PART = "part", "Part"
+
+    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    defect = models.ForeignKey("core.Defect", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    rate_line = models.ForeignKey(
+        "pricing.RateLine", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    labour_role = models.ForeignKey(
+        "pricing.LabourRole", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    work_type = models.ForeignKey(
+        "pricing.WorkType", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    hours = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    qty = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    description = models.CharField(max_length=300, blank=True)
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        ordering = ["quote_id", "id"]
+
+    def __str__(self):
+        return f"{self.kind}: {self.description}"
