@@ -2,4 +2,20 @@
 
 ## Overview
 
-Round Generator is not built yet. It arrives in stage 2. This page will describe the screens when they ship.
+A round is one visit cycle for one site: a period label such as 2027-H1, the frequencies being serviced, and planned start and end dates. The Round Generator splits the site's active assets into workbook copies, one Excel file per copy, which the technicians fill in offline on their laptops. Open Rounds from the Setup page to see every round with its site, period and status. Rounds are created in the admin (Round) for now. A round starts as planned and becomes issued the first time any of its workbooks is generated.
+
+## Copies
+
+A copy is one workbook handed to one or more technicians. The round page lists each copy with its number, technicians, asset count, version and status, and a Download link once the workbook exists. Every active asset of the site must be in exactly one copy, so no asset is missed and no asset is serviced twice. A copy that has been imported or voided can no longer be generated again.
+
+## Allocating assets
+
+Choose the number of copies, then for each copy enter the technicians' initials separated by commas and how the assets are chosen. "All assets" takes everything; "Subsystem" and "Building" take the names you list; "Asset refs" takes the listed refs such as A000123. Saving replaces any earlier allocation for the round. The allocation is refused, and nothing is saved, when an asset would be in no copy, when it would be in more than one copy, when a technician, subsystem, building or asset ref is not known, or when the round has already been issued. The message names the assets or names at fault so you can correct the form and save again.
+
+## Generating workbooks
+
+The Generate button builds the workbook for every live copy. Each workbook has one sheet per subsystem, a Tasks sheet listing the checks for each asset class and applied frequency, and a Help sheet for the technician. The contract must have a severity scale first, because the defect severity list comes from it. If the contract has no sheet template, the default template with all fields is created and used. Workbooks have no macros. Download names look like DEMO-S1_2027-H1_copy1_v1.xlsx.
+
+## Regenerating
+
+Generating a copy again produces version 2, 3 and so on. Only the latest version should be used. Older files stay on disk but the copy points to the newest. A returned workbook that was built from an older version is a matter for Return Review, not for this screen.

@@ -1,0 +1,29 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Allocate {{ round }} - SARA{% endblock %}
+{% block content %}
+<p><a href="{% url 'rounds:round_detail' round.pk %}">Back to the round</a></p>
+<h1>Allocate {{ round.site.code }} {{ round.period_label }} {% help_icon "round-generator.allocating-assets" %}</h1>
+{% if errors %}<ul class="errorlist">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+<form method="get" action="">
+  <label>Number of copies <input type="number" name="copies" value="{{ count }}" min="1" max="50"></label>
+  <button type="submit">Set</button>
+</form>
+<form method="post" action="">
+  {% csrf_token %}
+  <input type="hidden" name="copies" value="{{ count }}">
+  {% for r in rows %}
+  <fieldset data-copy="{{ r.n }}">
+    <legend>Copy {{ r.n }}</legend>
+    <p><label>Technicians (initials, comma-separated)
+      <input type="text" name="copy-{{ r.n }}-technicians" value="{{ r.technicians }}"></label></p>
+    <p><label>Split by
+      <select name="copy-{{ r.n }}-by">
+        {% for value, label in choices %}<option value="{{ value }}" {% if r.by == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label></p>
+    <p><label>Values (comma-separated; ignored for All assets)
+      <input type="text" name="copy-{{ r.n }}-values" value="{{ r.values }}"></label></p>
+  </fieldset>
+  {% endfor %}
+  <button type="submit">Save allocation</button>
+</form>
+{% endblock %}
