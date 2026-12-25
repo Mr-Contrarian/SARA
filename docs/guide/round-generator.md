@@ -16,6 +16,10 @@ Choose the number of copies, then for each copy enter the technicians' initials 
 
 The Generate button builds the workbook for every live copy. Each workbook has one sheet per subsystem, a Tasks sheet listing the checks for each asset class and applied frequency, and a Help sheet for the technician. The contract must have a severity scale first, because the defect severity list comes from it. If the contract has no sheet template, the default template with all fields is created and used. Workbooks have no macros. Download names look like DEMO-S1_2027-H1_copy1_v1.xlsx.
 
+## Parent barcode and filters
+
+Each subsystem sheet has a parent barcode column naming the cabinet, rack or panel an asset sits in. It is pre-filled from the register, and its dropdown lists the containers on the site. A barcode that is not listed is accepted with a warning, so a container missing from the register can still be recorded. Row 2 of every sheet has filter buttons over all columns and data rows, so a technician can show one location or look up a container's barcode. Sorting is allowed. Which columns appear is set in the sheet template, see the Sheet Designer guide.
+
 ## Regenerating
 
 Generating a copy again produces version 2, 3 and so on. Only the latest version should be used. Older files stay on disk but the copy points to the newest. A returned workbook that was built from an older version is a matter for Return Review, not for this screen.
