@@ -18,7 +18,9 @@ column, AutoFilter, `SARA_VL_` lists) are Stage 2b-2, not this stage.
 2. `make check` passes on every commit. Every module and core stays at 85% coverage or more.
 3. Module boundaries (spec 11a.4-5) apply to production code and tests alike.
 4. Data migrations must carry an existing Stage 2 database forward with no data lost (section 7).
-   Reverse migrations are not required.
+   Reverse migrations are not required. Never change an existing migration's operations or
+   dependencies; the only edit allowed to an existing migration is adding `run_before` (needed
+   when a new core migration renames a model that a module's first migration points at).
 
 ## 2. Class tree (core)
 
@@ -80,7 +82,8 @@ column, AutoFilter, `SARA_VL_` lists) are Stage 2b-2, not this stage.
      - key not an active field: "unknown field <key>";
      - field does not apply to the class: "<key> does not apply to <class name>";
      - text: stored stripped;
-     - number: `Decimal`, stored as `str(Decimal)` normalised (no exponent): "<label>: not a number";
+     - number: `Decimal`, stored as text with trailing zeros removed and no exponent ("13.80" ->
+       "13.8", "1E+1" -> "10"): "<label>: not a number";
      - date: a `date` or "YYYY-MM-DD", stored as "YYYY-MM-DD": "<label>: not a date (YYYY-MM-DD)";
      - yesno: True/False, or "yes"/"no"/"y"/"n"/"true"/"false" any case, stored as JSON true/false:
        "<label>: not yes or no";
