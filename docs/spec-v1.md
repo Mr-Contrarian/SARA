@@ -340,8 +340,9 @@ Report Builder module (section 16) reuses the same sources without changing any 
 
 ## 11. Platform and non-functional
 
-- Django + Postgres + openpyxl; server-rendered UI (Django admin for setup screens in early
-  stages, purpose-built screens for generate/import/approve/reports).
+- Django + Postgres + openpyxl; server-rendered UI. One app shell (11c) holds every user
+  screen. Setup screens start on the Django admin and move into the shell before v1 (stage 4b);
+  in v1 the Django admin is a system-administrator tool only, not part of the product UI.
 - Packaged as Docker Compose; one company per install, hosted by the contractor on their own
   server or cloud tenancy. Runs with no internet access; no telemetry.
 - Backups: documented Postgres dump/restore; workbooks stored with each round.
@@ -397,6 +398,23 @@ module's own menu, help and report entries through the registry below.
 9. One repository and one database. A module is extractable to its own installable package
    later because of rules 1-5; separate repositories are not used in v1 (they add version
    pinning between modules without adding isolation the contracts do not already give).
+
+## 11c. App shell and navigation
+
+1. One base layout for every user screen: header (product name, install's company name, user
+   menu with Help Mode toggle and sign out), a left menu, the page, and a footer with the
+   version. No internet-loaded scripts, fonts or stylesheets; everything ships in the install.
+2. The left menu is built by core from the registry (11a rule 7), never hard-coded. Each menu
+   entry a module declares names a section; core shows sections in a fixed order (Setup,
+   Contracts, Rounds, Returns, Quotes, Reports, Admin), entries within a section in the order
+   declared, and hides entries the user lacks the permission for. A new module adds menu
+   entries without editing core or any other module.
+3. The menu groups by job, not by database table. Setup: class tree, fields, value lists,
+   manufacturers, severity scales. Contracts: clients, contracts, sites and locations, work
+   order rules, rate card, labour card, sheet templates. The exact entries follow each stage.
+4. Stage 3 builds the shell and puts Return Review and the existing Rounds screens in it.
+   Stage 4b moves every setup screen out of the Django admin into purpose-built forms in the
+   shell (asset screen, class tree, field library, value lists first).
 
 ## 11b. Automated regression testing
 
@@ -474,6 +492,9 @@ pass before any commit to a stage branch and before every merge to main.
 4. Rate Card, Labour Card, Quote Builder, reports: Accept: Billing Report totals (per-asset and
    lump sum) match a hand calculation on demo data; unpriced items show as exceptions; a quote
    with a needs_inspection defect excludes it; labour lines follow the 8b lookup order.
+4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
+   done from shell screens without opening the Django admin; the left menu shows only the
+   shell; a module added in a test registers a menu entry that appears in its section.
 5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline.
 
 ## 14. Decisions log
@@ -516,6 +537,10 @@ the asset's own (5a.4); suggestions are never applied without the coordinator; c
 not restrict which classes they hold; technicians filter workbook sheets by location (7.6). Reports render as HTML; the v1
 reports are fixed, built on registered data sources so a Report Builder module can be added later
 without touching other modules (section 16).
+
+2026-12-26 (Caleb): v1 ships one app shell with a left menu built from the module registry and
+grouped by job (11c). The shell comes with Stage 3; setup screens leave the Django admin in a
+new stage 4b; the admin stays for system administrators only.
 
 ## 15. Open questions
 
