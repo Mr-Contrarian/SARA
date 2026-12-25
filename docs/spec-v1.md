@@ -249,6 +249,87 @@ All reports export to Excel and PDF.
 - Backups: documented Postgres dump/restore; workbooks stored with each round.
 - Demo data: a generator for fictional clients, sites and assets. No real data in the repo.
 
+## 11a. Module architecture (separation of responsibilities)
+
+Rule: every module (a "blade") owns its own code, data and tests. A new module, for example a
+future Handover module that turns a sold install scope into service assets and work order rules,
+is added without changing any line of another module's logic (workbook generation and import
+included). The only shared edits allowed are registering the module (one settings line) and the
+module's own menu, help and report entries through the registry below.
+
+1. Layout: one Python package per module under `sara/modules/<module>/`, each a Django app with
+   its own models, migrations, services, views, templates, guide pages and `tests/`. Shared code
+   lives only in `sara/core/`.
+2. Core (`sara/core`) owns the shared records every module needs: Client, Contract, Site,
+   Location, Subsystem, AssetClass, Frequency, Manufacturer, Technician, Asset, Defect, users,
+   audit, the Help Mode framework and the module registry. Core imports no module.
+3. v1 modules and what each owns:
+   - class_library: TaskList.
+   - work_order_rules: WorkOrderRule and the derivation of section 6.
+   - rounds (Sheet Designer, Round Generator): SheetTemplate, TemplateField, Round,
+     WorkbookCopy, CopyAsset, workbook generation.
+   - returns (Return Review): Return, staging, validation, diff, approval, RoundResult.
+   - pricing (Rate Card, Labour Card, Severity Scales): RateLine, labour and severity models.
+   - quotes (Quote Builder): Quote, QuoteLine.
+   - reports (Assurance, Defect, Billing Reports, Billing Export): read-only; owns no tables.
+4. Public interface: each module exposes `api.py` (query and command functions with typed
+   inputs and outputs) and `events.py` (the events it publishes). Another module may use only
+   those two files, never its models, services or templates. Cross-module foreign keys point
+   only at core models.
+5. Allowed dependencies (one direction, no cycles): every module -> core;
+   returns -> rounds, work_order_rules; quotes -> pricing; reports -> any module's api.py.
+   Workbook generation (rounds) and import (returns) depend on no pricing, quoting or report
+   code.
+6. Events: a module that must react to another (for example Handover creating assets when a
+   job is handed over, or reports refreshing when a round is approved) subscribes to published
+   events (`round_approved`, `asset_created`, `asset_removed`, `defect_raised`, ...) instead of
+   being called by the publisher. The publisher never knows its subscribers.
+7. Registry: each module's AppConfig declares its menu entries, permissions, help pages and
+   report providers; core builds the menu, Help Mode index and report list from the registry.
+8. Enforcement: the boundaries in 4 and 5 are written as import-linter contracts in the repo and
+   checked by the test suite (section 11b); a forbidden import fails the build.
+9. One repository and one database. A module is extractable to its own installable package
+   later because of rules 1-5; separate repositories are not used in v1 (they add version
+   pinning between modules without adding isolation the contracts do not already give).
+
+## 11b. Automated regression testing
+
+Rule: a change in one module cannot silently change another module's behaviour or any
+generated or imported workbook. Every check below runs with one command (`make check`) and must
+pass before any commit to a stage branch and before every merge to main.
+
+1. Unit tests per module, in the module's own `tests/` (pytest + pytest-django), against a real
+   Postgres test database.
+2. Interface tests: every function in each module's `api.py` and every event in `events.py` has
+   tests pinning its inputs and outputs. A module may change its internals freely; a change to
+   its interface tests is an interface change and is called out in the commit message.
+3. Golden-file tests (the main regression net):
+   - Workbook generation: a fixed demo seed generates rounds whose workbooks are normalised to
+     JSON (sheets, cell values, data validations, protection, hidden rows/sheets, column
+     widths, the Meta sheet minus timestamp and checksum) and compared with committed golden
+     files.
+   - Workbook import: committed filled workbooks (fictional, covering new, changed, removed,
+     deleted, invalid rows and two allocated copies) produce a diff and results compared with
+     golden JSON.
+   - Pricing and reports: Billing Report totals, quote lines and exception lists for the demo
+     data compared with golden JSON whose figures were checked by hand once.
+   - Golden files change only through an explicit `--update-golden` run; the resulting diff is
+     part of the commit and needs Caleb's approval at merge.
+4. End-to-end scenario: one test runs the whole cycle on demo data (set up contract -> generate
+   a round in two copies -> fill both programmatically -> import -> approve -> reports -> quote)
+   and checks the hand-calculated totals.
+5. Architecture and housekeeping checks: import-linter contracts (11a.8), `manage.py check`,
+   `makemigrations --check` (no missing migrations), the Help Mode key check (section 12),
+   pinned requirements.
+6. Property tests (Hypothesis) for the rule engines where hand cases miss edges: work order
+   rule overlap and derivation, multi-frequency billing, labour time-band lookup.
+7. Every fixed bug gets a test that fails before the fix, named after the bug.
+8. Coverage report per module (pytest-cov); a module below 85% line coverage fails `make check`.
+9. Where it runs: locally in the build VM before each commit; on every push to the private
+   GitHub repo through GitHub Actions with a Postgres service; and independently by the
+   supervisor's grader on the host at each stage's acceptance. Opening the generated workbook in
+   real Excel stays a manual acceptance step per stage (openpyxl cannot prove Excel opens it).
+
 ## 12. Help Mode and user guide
 
 - The user guide is Markdown in the repo (docs/guide/), one page per feature in section 3, with
@@ -264,9 +345,12 @@ All reports export to Excel and PDF.
 
 ## 13. Build stages and acceptance
 
-1. Skeleton: models, admin setup screens, demo generator, help framework, tests. Accept: a
-   fictional client with 2 sites, 3 subsystems, classes, task lists, rates and WO rules set up
-   without code; Help Mode opens the right guide section on at least one screen.
+1. Skeleton: core and module packages (11a), models, admin setup screens, demo generator, help
+   framework, module registry, `make check` with every check in 11b that applies so far
+   (import-linter contracts, golden-file harness, CI workflow). Accept: a fictional client
+   with 2 sites, 3 subsystems, classes, task lists, rates and WO rules set up without code; Help
+   Mode opens the right guide section on at least one screen; a test module that imports
+   another module's models directly makes `make check` fail.
 2. Round Generator: Accept: a workbook for a round with 2 frequencies due opens in Excel with
    all dropdowns and protection working, no macro warnings.
 3. Return Review: Accept: round trip of a filled workbook with new, changed, removed, deleted
@@ -288,6 +372,10 @@ bands and contract overrides, including explicit per-band rates; per-asset and f
 billing (lump sums per round, not per visit); named features (section 3, accepted); Help Mode
 in v1; allocated workbook copies per technician in v1, shared copies in v1.1, multi-copy data
 model from day one; built by a dedicated build agent, Oracle.
+
+2026-12-25 (Caleb): separation of responsibilities - each module owns its code, data and tests,
+and a new module (e.g. sales scope -> install handover -> service) is added without touching
+workbook generation or import logic (section 11a); automated regression testing (section 11b).
 
 ## 15. Open questions
 
