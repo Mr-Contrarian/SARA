@@ -79,7 +79,8 @@ audit entries.
 - ClassGroup: parent (blank = top level), name, order. A user-defined tree of any depth (5a.1).
   A top-level group is a subsystem. Unique name per parent. Global.
 - AssetClass: group (any ClassGroup), name, aliases (for import matching), requires_barcode Y/N,
-  container Y/N (5a.4), billable Y/N, rate_variant_required Y/N.
+  container Y/N (5a.4), holds (optional: class groups/classes a container of this class may
+  hold; blank = any; limits suggestions and is checked on import), billable Y/N, rate_variant_required Y/N.
 - Frequency: code and months (1M, 3M, 6M, 12M, 60M...). Global list.
 - TaskList: asset class + frequency -> ordered tasks (text). One per pair.
 - WorkOrderRule: contract, site, class group (any node of the tree; covers every class beneath
@@ -137,7 +138,7 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    field library: key, label, type, optional Value List (7a), the classes it applies to, and an
    optional role. Ready-made fields ship as ordinary fields that can be renamed, restricted to
    classes or retired: Description, Manufacturer (list from the Manufacturer register, aliases
-   on import), Model, Serial, Barcode (role barcode, unique), Condition (Value List Condition:
+   on import), Model, Serial, Barcode (role barcode, unique per client), Condition (Value List Condition:
    Good, Fair, Poor) and Notes. A value returned in a workbook is kept twice: as service
    evidence on that round's RoundResult, and as the asset's current value in the register. Values
    are stored per record as typed JSON keyed by field key and validated against the field's type
@@ -152,6 +153,19 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    register for a container's barcode shows the container and every asset inside it, at every
    depth. A child at a different location from its parent, and removing a container that still
    has active children, are exceptions on import (9).
+   Suggested parent: for an asset with no parent, SARA suggests containers by location. It
+   looks for active container assets on the same site whose location equals the asset's full
+   location path; if there are none it drops the deepest filled level and looks for containers
+   at exactly that shorter path, and so on up to level 1. The first level with any container
+   gives the suggestions (all of them, sorted by barcode); none at level 1 means no suggestion.
+   Example: perimeter cabinet at Building > Zone 3 (level 3) and its contents at
+   Building > Zone 3 > EC Cabinet 3 (level 4): no container at level 4, so the level-3 cabinet
+   is suggested. A comms-room rack and its contents share the full path, so the rack is found at
+   the first step. A suggestion is never applied on its own: the coordinator accepts it (one at
+   a time, or in bulk where each asset has exactly one suggestion) on the asset screen, on a
+   register bulk action, and for new assets in Return Review. The workbook itself offers the
+   site's container barcodes in the parent dropdown (7.2); per-row suggestions need logic Excel
+   can't run without macros.
 5. Core columns (fixed; the engine computes on them): asset ref and row checksum (hidden),
    location levels, subsystem, asset class, parent barcode, rate variant (only where the class
    requires one), result, tech initials, date serviced, defect description, defect severity.
@@ -490,15 +504,17 @@ model, imports it back with validation, keeps the register and service evidence,
 every report whose required fields the model contains, plus billing and defect quotes. Class
 tree of any depth, default two levels; four location levels named per site; manufacturer,
 model, serial and barcode are ordinary ready-made fields; every asset has its own barcode and
-racks/cabinets are container assets that children name as their parent (5a). Reports render as HTML; the v1
+racks/cabinets are container assets that children name as their parent (5a).
+
+2026-12-25 (Caleb): barcodes are unique per client; the four reports and the billing export of
+section 10 stay in v1; SARA suggests parent containers by location, walking up the levels from
+the asset's own (5a.4). Reports render as HTML; the v1
 reports are fixed, built on registered data sources so a Report Builder module can be added later
 without touching other modules (section 16).
 
 ## 15. Open questions
 
-1. Which reports are v1: section 10 lists four reports and the billing export; Caleb has
-   referred to three predefined reports.
-2. Barcode uniqueness scope: per site, per client, or the whole install.
+None open.
 
 ## 16. Later (not v1)
 
