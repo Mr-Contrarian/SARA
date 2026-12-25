@@ -100,7 +100,19 @@ audit entries.
 - RateLine: contract, kind (service | remedial), asset class, frequency (service only),
   variant (blank or text), unit price, description.
 - Quote, QuoteLine: 8c.
-- SheetTemplate, TemplateField: section 7.
+- SheetTemplate, TemplateField: section 7. TemplateField: template, key (a catalogue key or a
+  custom field), label, order, hidden, required, editable, value list (optional, 7a), subsystems
+  (blank = every sheet; custom fields only).
+- ValueListGroup: name, order. A folder for value lists; no behaviour. Global.
+- ValueList: group, key (slug, unique), name, active. Global (shared by every contract).
+- ValueListItem: list, value, order, retired_at (never deleted; see 7a).
+- CustomField: key (slug, unique, prefixed `x_`), label, type (text | number | date | list),
+  value list (type list only), description, active. Global library; a template picks which to
+  show.
+- AssetFieldValue: asset, custom field, value (stored as text, validated by the field's type),
+  source round result. The register's current value; one per asset and field.
+- RoundResultValue: round result, custom field, value. The service evidence; one per round result
+  and field.
 - Manufacturer: name, aliases. Picked from a list; aliases catch variant spellings on import.
 - Technician: initials, name. Global list (no login).
 - HelpTopic: section 12.
@@ -155,6 +167,33 @@ resolved on import) are v1.1; the data model supports them from day one.
    refused.
 
 Results are recorded per asset. Failed tasks are described in the defect text.
+
+### 7a. Columns, value lists and custom fields
+
+1. Every template column has an input mode:
+   - read-only: pre-filled from the register, locked in the workbook;
+   - free text, number or date (Excel number and date validation);
+   - dropdown from a Value List.
+   Catalogue fields keep their meaning: building, level, area, subsystem, asset_class,
+   manufacturer, defect_severity, tech_initials and result take their dropdowns from the register,
+   the contract or section 7.3 and can never be given a Value List (a Value List copy would drift
+   from the register). The register attributes description, model, serial, barcode and
+   rate_variant are editable by default and may be set read-only; they, condition, notes and
+   defect_description may be given a Value List. condition defaults to the shipped Value List
+   "Condition" (Good, Fair, Poor).
+2. Value Lists are global and shared by every contract, filed in Value List Groups (folders, e.g.
+   a group "Assets"). A list item is never deleted: retiring it hides it from new workbooks, and
+   an import accepts any item that was not retired when the copy was generated.
+3. Custom fields (v1): a global library of extra columns (key, label, type, value list). A
+   template adds a custom field as a column, optionally only on chosen subsystem sheets. In the
+   workbook a custom column behaves like a catalogue column of the same input mode; row 1 holds
+   its key, so each sheet's columns are read from its own row 1 on import.
+4. Custom values are reportable: on approval of a return each value is kept as service evidence
+   (RoundResultValue) and becomes the asset's current value in the register (AssetFieldValue);
+   the Asset Register shows every active custom field as a column. Pre-filled rows show the
+   asset's current value; a read-only custom column is locked.
+5. A dropdown column reads a named range `SARA_VL_<list key>` on the hidden Lists sheet, built
+   from the list's items that are not retired, in item order.
 
 ## 8. Rate Card, Labour Card, Severity Scales, Quote Builder
 
@@ -238,7 +277,14 @@ Business Central (resource groups, work types, project-specific prices) handle i
 5. Billing Export: CSV of billing lines for ERP import (contract no., client WO, contractor WO,
    asset ref, class, frequency, qty, unit price, total; lump sums as one line per rule).
 
-All reports export to Excel and PDF.
+All reports export to Excel and PDF. Reports render as server-side HTML pages (Django
+templates, no internet-loaded scripts or fonts); PDF is produced from the same HTML and Excel
+from the same data.
+
+Report data sources: each report is built on named data sources that modules publish through
+their `api.py` and declare in the registry (11a.7), each returning rows with typed, labelled
+columns (custom fields included). The v1 reports are fixed layouts over these sources; a later
+Report Builder module (section 16) reuses the same sources without changing any other module.
 
 ## 11. Platform and non-functional
 
@@ -263,14 +309,16 @@ module's own menu, help and report entries through the registry below.
 2. Core (`sara/core`) owns the shared records every module needs: Client, Contract, Site,
    Location, Subsystem, AssetClass, Frequency, Manufacturer, Technician, Asset, Round, Defect,
    SeverityScale and SeverityLevel (8a: defects, workbook dropdowns and reports all use them),
-   users and roles, audit, HelpTopic, the Help Mode framework and the module registry. Core
+   ValueListGroup, ValueList, ValueListItem, CustomField and AssetFieldValue (7a: workbook
+   generation, import and the register all use them), users and roles, audit, HelpTopic, the Help Mode framework and the module registry. Core
    imports no module.
 3. v1 modules and what each owns:
    - class_library (Class Library): TaskList.
    - work_order_rules (Work Order Rules): WorkOrderRule and the derivation of section 6.
    - rounds (Sheet Designer, Round Generator): SheetTemplate (per contract, one active),
      TemplateField, WorkbookCopy, CopyAsset, workbook generation.
-   - returns (Return Review): Return, staging, validation, diff, approval, RoundResult.
+   - returns (Return Review): Return, staging, validation, diff, approval, RoundResult,
+     RoundResultValue.
    - pricing (Rate Card, Labour Card): RateLine, LabourClass, LabourRole, WorkType,
      ContractLabourRate.
    - quotes (Quote Builder): Quote, QuoteLine.
@@ -290,7 +338,7 @@ module's own menu, help and report entries through the registry below.
    events (`round_approved`, `asset_created`, `asset_removed`, `defect_raised`, ...) instead of
    being called by the publisher. The publisher never knows its subscribers.
 7. Registry: each module's AppConfig declares its menu entries, permissions, help pages and
-   report providers and exception providers; core builds the menu, Help Mode index, report
+   report providers, exception providers and data sources (section 10); core builds the menu, Help Mode index, report
    list and the Return Review exception list from the registry.
 8. Enforcement: the boundaries in 4 and 5 are written as import-linter contracts in the repo and
    checked by the test suite (section 11b); a forbidden import fails the build.
@@ -360,7 +408,11 @@ pass before any commit to a stage branch and before every merge to main.
    another module's models directly makes `make check` fail.
 2. Round Generator: Accept: a workbook for a round with 2 frequencies due opens in Excel with
    all dropdowns and protection working, no macro warnings.
-3. Return Review: Accept: round trip of a filled workbook with new, changed, removed, deleted
+2b. Columns, Value Lists, custom fields: Value List Groups, Value Lists and the custom field
+   library set up without code; a template with a read-only column, a Value List dropdown and a
+   custom column on one subsystem sheet only generates a workbook that opens in Excel with
+   those columns behaving as set.
+3. Return Review: Accept: custom-field values are stored as evidence and appear in the register; round trip of a filled workbook with new, changed, removed, deleted
    and invalid rows gives the correct diff, and approval updates the register; a round issued
    as two allocated copies imports each copy separately, and the Assurance Report splits by
    date and initials.
@@ -389,6 +441,20 @@ after a demo reset; the demo dump renumbers refs in creation order so golden fil
 (DP-S1-a confirmed). Tests are held to the same module boundaries as production code (11a.4-5):
 a module's tests use other modules only through their `api.py` and `events.py`.
 
+2026-12-25 (Caleb, Stage 2 review): every template column has an input mode (read-only, free
+text, number, date or Value List dropdown); Value Lists are shared across contracts and filed in
+Value List Groups, which are folders only; custom columns are in v1, and their values are both
+service evidence and the asset's current value in the register. Reports render as HTML; the v1
+reports are fixed, built on registered data sources so a Report Builder module can be added later
+without touching other modules (section 16).
+
 ## 15. Open questions
 
-None open.
+1. Which reports are v1: section 10 lists four reports and the billing export; Caleb has
+   referred to three predefined reports.
+
+## 16. Later (not v1)
+
+- Shared workbook copies (v1.1, section 7).
+- Report Builder module: user-defined reports over the registered data sources (section 10).
+- Handover module: sold install scope -> service assets and work order rules (11a).
