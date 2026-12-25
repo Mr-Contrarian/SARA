@@ -79,8 +79,7 @@ audit entries.
 - ClassGroup: parent (blank = top level), name, order. A user-defined tree of any depth (5a.1).
   A top-level group is a subsystem. Unique name per parent. Global.
 - AssetClass: group (any ClassGroup), name, aliases (for import matching), requires_barcode Y/N,
-  container Y/N (5a.4), holds (optional: class groups/classes a container of this class may
-  hold; blank = any; limits suggestions and is checked on import), billable Y/N, rate_variant_required Y/N.
+  container Y/N (5a.4), billable Y/N, rate_variant_required Y/N.
 - Frequency: code and months (1M, 3M, 6M, 12M, 60M...). Global list.
 - TaskList: asset class + frequency -> ordered tasks (text). One per pair.
 - WorkOrderRule: contract, site, class group (any node of the tree; covers every class beneath
@@ -164,8 +163,10 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    the first step. A suggestion is never applied on its own: the coordinator accepts it (one at
    a time, or in bulk where each asset has exactly one suggestion) on the asset screen, on a
    register bulk action, and for new assets in Return Review. The workbook itself offers the
-   site's container barcodes in the parent dropdown (7.2); per-row suggestions need logic Excel
-   can't run without macros.
+   site's container barcodes in the parent dropdown (7.2), and the technician can filter the
+   sheet by location (7.6) to find a container's barcode; per-row suggestions need logic Excel
+   can't run without macros. Containers do not restrict what they hold (aging sites mix
+   everything).
 5. Core columns (fixed; the engine computes on them): asset ref and row checksum (hidden),
    location levels, subsystem, asset class, parent barcode, rate variant (only where the class
    requires one), result, tech initials, date serviced, defect description, defect severity.
@@ -222,7 +223,10 @@ overlaps resolved on import) are v1.1; the data model supports them from day one
 4. Tasks tab: the task list for each asset class and frequency due, for the technician to read.
 5. Help tab: a one-page technician guide (how to fill in rows, add new assets, raise defects).
 6. Protection: header, key and read-only columns locked; only input cells editable; sheets can't
-   be added or renamed.
+   be added or renamed. Every subsystem sheet has an AutoFilter on its label row (row 2) over all
+   rows, and sheet protection allows filtering (not sorting, inserting or deleting rows), so a
+   technician can filter by location and copy a container's barcode. Slicers are not used:
+   they need Excel tables and openpyxl cannot write slicers.
 7. Hidden Meta sheet: round id, copy number, workbook version, template version, generated
    timestamp, checksum. A re-generated workbook supersedes older versions; importing an old
    version is refused.
@@ -508,7 +512,8 @@ racks/cabinets are container assets that children name as their parent (5a).
 
 2026-12-25 (Caleb): barcodes are unique per client; the four reports and the billing export of
 section 10 stay in v1; SARA suggests parent containers by location, walking up the levels from
-the asset's own (5a.4). Reports render as HTML; the v1
+the asset's own (5a.4); suggestions are never applied without the coordinator; containers do
+not restrict which classes they hold; technicians filter workbook sheets by location (7.6). Reports render as HTML; the v1
 reports are fixed, built on registered data sources so a Report Builder module can be added later
 without touching other modules (section 16).
 
