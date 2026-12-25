@@ -28,7 +28,7 @@ def snapshot(instance):
     data = {}
     for field in instance._meta.concrete_fields:
         data[field.attname] = field.value_from_object(instance)
-    return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
+    return json.loads(json.dumps(data, cls=DjangoJSONEncoder, default=str))  # FileField -> its name
 
 
 def _current_user():

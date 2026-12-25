@@ -1,0 +1,1282 @@
+{
+  "assets": [
+    {
+      "asset_ref": "A000001",
+      "barcode": "DB00110001",
+      "building": "Block A",
+      "class": "Demo Alarm Panel",
+      "description": "Demo Alarm Panel 01",
+      "level": "Ground",
+      "model": "DM-237",
+      "rate_variant": "Small",
+      "serial": "DS00110001",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000002",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 02",
+      "level": "Level 1",
+      "model": "DM-682",
+      "rate_variant": "",
+      "serial": "DS00110002",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000003",
+      "barcode": "DB00110003",
+      "building": "Block B",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 03",
+      "level": "Ground",
+      "model": "DM-967",
+      "rate_variant": "Small",
+      "serial": "DS00110003",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000004",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 04",
+      "level": "Ground",
+      "model": "DM-921",
+      "rate_variant": "",
+      "serial": "DS00110004",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000005",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 05",
+      "level": "Level 1",
+      "model": "DM-882",
+      "rate_variant": "",
+      "serial": "DS00110005",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000006",
+      "barcode": "DB00110006",
+      "building": "Block B",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 06",
+      "level": "Ground",
+      "model": "DM-164",
+      "rate_variant": "Large",
+      "serial": "DS00110006",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000007",
+      "barcode": "DB00110007",
+      "building": "Block A",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 07",
+      "level": "Ground",
+      "model": "DM-220",
+      "rate_variant": "Small",
+      "serial": "DS00110007",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000008",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 08",
+      "level": "Level 1",
+      "model": "DM-879",
+      "rate_variant": "",
+      "serial": "DS00110008",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000009",
+      "barcode": "DB00110009",
+      "building": "Block B",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 09",
+      "level": "Ground",
+      "model": "DM-583",
+      "rate_variant": "Small",
+      "serial": "DS00110009",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000010",
+      "barcode": "DB00110010",
+      "building": "Block A",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 10",
+      "level": "Ground",
+      "model": "DM-488",
+      "rate_variant": "Large",
+      "serial": "DS00110010",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000011",
+      "barcode": "DB00110011",
+      "building": "Block A",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 11",
+      "level": "Level 1",
+      "model": "DM-196",
+      "rate_variant": "Small",
+      "serial": "DS00110011",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000012",
+      "barcode": "DB00110012",
+      "building": "Block B",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 12",
+      "level": "Ground",
+      "model": "DM-129",
+      "rate_variant": "Large",
+      "serial": "DS00110012",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000013",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 13",
+      "level": "Ground",
+      "model": "DM-543",
+      "rate_variant": "",
+      "serial": "DS00110013",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000014",
+      "barcode": "DB00110014",
+      "building": "Block A",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 14",
+      "level": "Level 1",
+      "model": "DM-880",
+      "rate_variant": "Large",
+      "serial": "DS00110014",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000015",
+      "barcode": "DB00110015",
+      "building": "Block B",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 15",
+      "level": "Ground",
+      "model": "DM-812",
+      "rate_variant": "Small",
+      "serial": "DS00110015",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000016",
+      "barcode": "DB00110016",
+      "building": "Block A",
+      "class": "Demo Alarm Panel",
+      "description": "Demo Alarm Panel 16",
+      "level": "Ground",
+      "model": "DM-372",
+      "rate_variant": "Large",
+      "serial": "DS00110016",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000017",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 17",
+      "level": "Level 1",
+      "model": "DM-921",
+      "rate_variant": "",
+      "serial": "DS00110017",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000018",
+      "barcode": "DB00110018",
+      "building": "Block B",
+      "class": "Demo Alarm Panel",
+      "description": "Demo Alarm Panel 18",
+      "level": "Ground",
+      "model": "DM-705",
+      "rate_variant": "Large",
+      "serial": "DS00110018",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000019",
+      "barcode": "DB00110019",
+      "building": "Block A",
+      "class": "Demo Alarm Panel",
+      "description": "Demo Alarm Panel 19",
+      "level": "Ground",
+      "model": "DM-425",
+      "rate_variant": "Small",
+      "serial": "DS00110019",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000020",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 20",
+      "level": "Level 1",
+      "model": "DM-122",
+      "rate_variant": "",
+      "serial": "DS00110020",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000021",
+      "barcode": "DB00110021",
+      "building": "Block B",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 21",
+      "level": "Ground",
+      "model": "DM-765",
+      "rate_variant": "Small",
+      "serial": "DS00110021",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000022",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 22",
+      "level": "Ground",
+      "model": "DM-109",
+      "rate_variant": "",
+      "serial": "DS00110022",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000023",
+      "barcode": "",
+      "building": "Block A",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 23",
+      "level": "Level 1",
+      "model": "DM-802",
+      "rate_variant": "",
+      "serial": "DS00110023",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000024",
+      "barcode": "DB00110024",
+      "building": "Block B",
+      "class": "Demo Alarm Panel",
+      "description": "Demo Alarm Panel 24",
+      "level": "Ground",
+      "model": "DM-532",
+      "rate_variant": "Large",
+      "serial": "DS00110024",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000025",
+      "barcode": "DB00120001",
+      "building": "Admin",
+      "class": "Demo Alarm Panel",
+      "description": "Demo Alarm Panel 01",
+      "level": "Ground",
+      "model": "DM-843",
+      "rate_variant": "Small",
+      "serial": "DS00120001",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000026",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 02",
+      "level": "Ground",
+      "model": "DM-129",
+      "rate_variant": "",
+      "serial": "DS00120002",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000027",
+      "barcode": "DB00120003",
+      "building": "Workshop",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 03",
+      "level": "Mezzanine",
+      "model": "DM-640",
+      "rate_variant": "Small",
+      "serial": "DS00120003",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000028",
+      "barcode": "",
+      "building": "Admin",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 04",
+      "level": "Ground",
+      "model": "DM-327",
+      "rate_variant": "",
+      "serial": "DS00120004",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000029",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 05",
+      "level": "Ground",
+      "model": "DM-882",
+      "rate_variant": "",
+      "serial": "DS00120005",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000030",
+      "barcode": "DB00120006",
+      "building": "Workshop",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 06",
+      "level": "Mezzanine",
+      "model": "DM-548",
+      "rate_variant": "Large",
+      "serial": "DS00120006",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000031",
+      "barcode": "",
+      "building": "Admin",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 07",
+      "level": "Ground",
+      "model": "DM-666",
+      "rate_variant": "",
+      "serial": "DS00120007",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000032",
+      "barcode": "DB00120008",
+      "building": "Workshop",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 08",
+      "level": "Ground",
+      "model": "DM-453",
+      "rate_variant": "Large",
+      "serial": "DS00120008",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000033",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 09",
+      "level": "Mezzanine",
+      "model": "DM-793",
+      "rate_variant": "",
+      "serial": "DS00120009",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000034",
+      "barcode": "",
+      "building": "Admin",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 10",
+      "level": "Ground",
+      "model": "DM-879",
+      "rate_variant": "",
+      "serial": "DS00120010",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000035",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 11",
+      "level": "Ground",
+      "model": "DM-396",
+      "rate_variant": "",
+      "serial": "DS00120011",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000036",
+      "barcode": "DB00120012",
+      "building": "Workshop",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 12",
+      "level": "Mezzanine",
+      "model": "DM-526",
+      "rate_variant": "Large",
+      "serial": "DS00120012",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000037",
+      "barcode": "",
+      "building": "Admin",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 13",
+      "level": "Ground",
+      "model": "DM-757",
+      "rate_variant": "",
+      "serial": "DS00120013",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000038",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 14",
+      "level": "Ground",
+      "model": "DM-290",
+      "rate_variant": "",
+      "serial": "DS00120014",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000039",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 15",
+      "level": "Mezzanine",
+      "model": "DM-841",
+      "rate_variant": "",
+      "serial": "DS00120015",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000040",
+      "barcode": "DB00120016",
+      "building": "Admin",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 16",
+      "level": "Ground",
+      "model": "DM-223",
+      "rate_variant": "Large",
+      "serial": "DS00120016",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000041",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 17",
+      "level": "Ground",
+      "model": "DM-440",
+      "rate_variant": "",
+      "serial": "DS00120017",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000042",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 18",
+      "level": "Mezzanine",
+      "model": "DM-828",
+      "rate_variant": "",
+      "serial": "DS00120018",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000043",
+      "barcode": "",
+      "building": "Admin",
+      "class": "Demo PIR Detector",
+      "description": "Demo PIR Detector 19",
+      "level": "Ground",
+      "model": "DM-532",
+      "rate_variant": "",
+      "serial": "DS00120019",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000044",
+      "barcode": "DB00120020",
+      "building": "Workshop",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 20",
+      "level": "Ground",
+      "model": "DM-949",
+      "rate_variant": "Large",
+      "serial": "DS00120020",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000045",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Card Reader",
+      "description": "Demo Card Reader 21",
+      "level": "Mezzanine",
+      "model": "DM-294",
+      "rate_variant": "",
+      "serial": "DS00120021",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000046",
+      "barcode": "DB00120022",
+      "building": "Admin",
+      "class": "Demo Recorder",
+      "description": "Demo Recorder 22",
+      "level": "Ground",
+      "model": "DM-390",
+      "rate_variant": "Large",
+      "serial": "DS00120022",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000047",
+      "barcode": "DB00120023",
+      "building": "Workshop",
+      "class": "Demo Door Controller",
+      "description": "Demo Door Controller 23",
+      "level": "Ground",
+      "model": "DM-611",
+      "rate_variant": "Small",
+      "serial": "DS00120023",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000048",
+      "barcode": "",
+      "building": "Workshop",
+      "class": "Demo Fixed Camera",
+      "description": "Demo Fixed Camera 24",
+      "level": "Mezzanine",
+      "model": "DM-502",
+      "rate_variant": "",
+      "serial": "DS00120024",
+      "site": "DEMO-S2",
+      "status": "active"
+    }
+  ],
+  "classes": [
+    {
+      "aliases": [
+        "Card Reader"
+      ],
+      "name": "Demo Card Reader",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "Access Control"
+    },
+    {
+      "aliases": [
+        "Door Controller"
+      ],
+      "name": "Demo Door Controller",
+      "rate_variant_required": true,
+      "requires_barcode": true,
+      "subsystem": "Access Control"
+    },
+    {
+      "aliases": [
+        "Fixed Camera"
+      ],
+      "name": "Demo Fixed Camera",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "CCTV"
+    },
+    {
+      "aliases": [
+        "Recorder"
+      ],
+      "name": "Demo Recorder",
+      "rate_variant_required": true,
+      "requires_barcode": true,
+      "subsystem": "CCTV"
+    },
+    {
+      "aliases": [
+        "Alarm Panel"
+      ],
+      "name": "Demo Alarm Panel",
+      "rate_variant_required": true,
+      "requires_barcode": true,
+      "subsystem": "Intruder Detection"
+    },
+    {
+      "aliases": [
+        "PIR Detector"
+      ],
+      "name": "Demo PIR Detector",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "Intruder Detection"
+    }
+  ],
+  "client": {
+    "code": "DEMO",
+    "name": "Demo Example Client"
+  },
+  "contract": {
+    "end_date": "2028-12-31",
+    "gst_setting": "exclusive",
+    "multi_frequency_rule": "supersede",
+    "name": "Demo Maintenance Contract",
+    "number": "DEMO-001",
+    "parts_markup_pct": "15.00",
+    "require_client_ref": true,
+    "start_date": "2026-01-01",
+    "status": "active"
+  },
+  "labour": {
+    "contract_rates": [
+      {
+        "class": "Demo Service",
+        "explicit_rate": null,
+        "rate_override": "130.00",
+        "role": "Senior Technician",
+        "work_type": null
+      }
+    ],
+    "roles": [
+      {
+        "class": "Demo Service",
+        "cost_rate": null,
+        "default_rate": "120.00",
+        "min_charge_hours": "1.00",
+        "role": "Senior Technician"
+      },
+      {
+        "class": "Demo Service",
+        "cost_rate": null,
+        "default_rate": "95.00",
+        "min_charge_hours": "1.00",
+        "role": "Technician"
+      }
+    ]
+  },
+  "locations": [
+    {
+      "area": "Main",
+      "building": "Admin",
+      "level": "Ground",
+      "site": "DEMO-S2"
+    },
+    {
+      "area": "Main",
+      "building": "Block A",
+      "level": "Ground",
+      "site": "DEMO-S1"
+    },
+    {
+      "area": "Main",
+      "building": "Block A",
+      "level": "Level 1",
+      "site": "DEMO-S1"
+    },
+    {
+      "area": "Main",
+      "building": "Block B",
+      "level": "Ground",
+      "site": "DEMO-S1"
+    },
+    {
+      "area": "Main",
+      "building": "Workshop",
+      "level": "Ground",
+      "site": "DEMO-S2"
+    },
+    {
+      "area": "Main",
+      "building": "Workshop",
+      "level": "Mezzanine",
+      "site": "DEMO-S2"
+    }
+  ],
+  "rate_lines": [
+    {
+      "class": "Demo Alarm Panel",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "108.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "96.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "64.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "76.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Card Reader",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "33.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Card Reader",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "22.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Card Reader",
+      "description": "Replace device",
+      "frequency": null,
+      "kind": "remedial",
+      "unit_price": "85.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Door Controller",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "72.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Door Controller",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "84.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Door Controller",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "48.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Door Controller",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "60.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "39.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "26.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "description": "Replace device",
+      "frequency": null,
+      "kind": "remedial",
+      "unit_price": "85.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo PIR Detector",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "27.75",
+      "variant": ""
+    },
+    {
+      "class": "Demo PIR Detector",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "18.50",
+      "variant": ""
+    },
+    {
+      "class": "Demo PIR Detector",
+      "description": "Replace device",
+      "frequency": null,
+      "kind": "remedial",
+      "unit_price": "85.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Recorder",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "108.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Recorder",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "120.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Recorder",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "72.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Recorder",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "84.00",
+      "variant": "Large"
+    }
+  ],
+  "severity_scale": {
+    "levels": [
+      {
+        "colour": "#c0392b",
+        "name": "Critical",
+        "order": 1,
+        "target_response_hours": null
+      },
+      {
+        "colour": "#e67e22",
+        "name": "Non-critical",
+        "order": 2,
+        "target_response_hours": null
+      },
+      {
+        "colour": "#2980b9",
+        "name": "Recommendation",
+        "order": 3,
+        "target_response_hours": null
+      }
+    ],
+    "name": "Demo severity scale",
+    "source_preset": "Critical / Non-critical / Recommendation"
+  },
+  "sites": [
+    {
+      "code": "DEMO-S1",
+      "name": "Demo Harbour Centre"
+    },
+    {
+      "code": "DEMO-S2",
+      "name": "Demo Riverside Campus"
+    }
+  ],
+  "task_lists": [
+    {
+      "class": "Demo Alarm Panel",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Card Reader",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Card Reader",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Door Controller",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Door Controller",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo PIR Detector",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo PIR Detector",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Recorder",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Recorder",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    }
+  ],
+  "technicians": [
+    {
+      "initials": "DT1",
+      "name": "Demo Technician One"
+    },
+    {
+      "initials": "DT2",
+      "name": "Demo Technician Two"
+    }
+  ],
+  "work_order_rules": [
+    {
+      "billable": true,
+      "billing_mode": "fixed_per_round",
+      "client_wo": "C-DEMO-S2-CCT-12M",
+      "contractor_wo": "K-DEMO-S2-CCT-12M",
+      "fixed_amount": "950.00",
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "CCTV",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-ACC-12M",
+      "contractor_wo": "K-DEMO-S1-ACC-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Access Control",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-ACC-6M",
+      "contractor_wo": "K-DEMO-S1-ACC-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Access Control",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-CCT-12M",
+      "contractor_wo": "K-DEMO-S1-CCT-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "CCTV",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-CCT-6M",
+      "contractor_wo": "K-DEMO-S1-CCT-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "CCTV",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-INT-12M",
+      "contractor_wo": "K-DEMO-S1-INT-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Intruder Detection",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-INT-6M-A",
+      "contractor_wo": "K-DEMO-S1-INT-6M-A",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [
+        "Block A"
+      ],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Intruder Detection",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-INT-6M-B",
+      "contractor_wo": "K-DEMO-S1-INT-6M-B",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [
+        "Block B"
+      ],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Intruder Detection",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-ACC-12M",
+      "contractor_wo": "K-DEMO-S2-ACC-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Access Control",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-ACC-6M",
+      "contractor_wo": "K-DEMO-S2-ACC-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Access Control",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-CCT-6M",
+      "contractor_wo": "K-DEMO-S2-CCT-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "CCTV",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-INT-12M",
+      "contractor_wo": "K-DEMO-S2-INT-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Intruder Detection",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-INT-6M",
+      "contractor_wo": "K-DEMO-S2-INT-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Intruder Detection",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    }
+  ]
+}

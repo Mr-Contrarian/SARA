@@ -19,6 +19,13 @@ def template_dirs():
     return [d for d in dirs if d.exists()]
 
 
+def _rel(path):
+    try:
+        return path.relative_to(settings.BASE_DIR)
+    except ValueError:
+        return path
+
+
 def problems():
     found = []
     keys = guide.all_keys()
@@ -36,7 +43,7 @@ def problems():
         for path in sorted(directory.rglob("*.html")):
             for m in ICON.finditer(path.read_text(encoding="utf-8")):
                 if m.group(2) not in keys:
-                    found.append(f"{path.relative_to(settings.BASE_DIR)}: help key '{m.group(2)}' has no guide heading")
+                    found.append(f"{_rel(path)}: help key '{m.group(2)}' has no guide heading")
     for entry in registry.modules():
         for page in entry["help_pages"]:
             if page not in guide.GUIDE_PAGES or guide.read_page(page) is None:

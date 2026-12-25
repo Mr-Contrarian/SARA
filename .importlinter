@@ -1,0 +1,133 @@
+[importlinter]
+root_packages =
+    sara
+include_external_packages = False
+
+[importlinter:contract:core-imports-no-module]
+name = Core imports no module and not demo
+type = forbidden
+source_modules =
+    sara.core
+forbidden_modules =
+    sara.modules
+    sara.demo
+
+[importlinter:contract:modules-not-demo]
+name = Modules never import demo
+type = forbidden
+source_modules =
+    sara.modules
+forbidden_modules =
+    sara.demo
+
+[importlinter:contract:modules-use-api-only]
+name = Cross-module imports go through api or events only
+type = forbidden
+source_modules =
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.reports
+forbidden_modules =
+    sara.modules.class_library.models
+    sara.modules.class_library.admin
+    sara.modules.work_order_rules.models
+    sara.modules.work_order_rules.admin
+    sara.modules.work_order_rules.overlap
+    sara.modules.rounds.models
+    sara.modules.rounds.admin
+    sara.modules.returns.models
+    sara.modules.returns.admin
+    sara.modules.pricing.models
+    sara.modules.pricing.admin
+    sara.modules.quotes.models
+    sara.modules.quotes.admin
+allow_indirect_imports = True
+ignored_imports =
+    sara.modules.class_library.** -> sara.modules.class_library.**
+    sara.modules.work_order_rules.** -> sara.modules.work_order_rules.**
+    sara.modules.rounds.** -> sara.modules.rounds.**
+    sara.modules.returns.** -> sara.modules.returns.**
+    sara.modules.pricing.** -> sara.modules.pricing.**
+    sara.modules.quotes.** -> sara.modules.quotes.**
+    sara.**.tests.** -> sara.**
+
+[importlinter:contract:rounds-allowed-deps]
+name = Rounds imports nothing from pricing, quotes, reports
+type = forbidden
+source_modules =
+    sara.modules.rounds
+forbidden_modules =
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.reports
+
+[importlinter:contract:returns-allowed-deps]
+name = Returns imports nothing from pricing, quotes, reports
+type = forbidden
+source_modules =
+    sara.modules.returns
+forbidden_modules =
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.reports
+
+[importlinter:contract:other-allowed-deps]
+name = Class library, rules, pricing import no other module; quotes only pricing
+type = forbidden
+source_modules =
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.pricing
+forbidden_modules =
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.quotes
+    sara.modules.reports
+
+[importlinter:contract:quotes-deps]
+name = Quotes imports only pricing
+type = forbidden
+source_modules =
+    sara.modules.quotes
+forbidden_modules =
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.reports
+
+[importlinter:contract:module-isolation-rules]
+name = Rounds depends only on class_library, returns on rounds and rules
+type = forbidden
+source_modules =
+    sara.modules.rounds
+forbidden_modules =
+    sara.modules.work_order_rules
+    sara.modules.returns
+
+[importlinter:contract:demo-via-api]
+name = Demo imports only core and module api or events
+type = forbidden
+allow_indirect_imports = True
+ignored_imports =
+    sara.demo.tests.** -> sara.**
+source_modules =
+    sara.demo
+forbidden_modules =
+    sara.modules.class_library.models
+    sara.modules.class_library.admin
+    sara.modules.work_order_rules.models
+    sara.modules.work_order_rules.admin
+    sara.modules.work_order_rules.overlap
+    sara.modules.rounds.models
+    sara.modules.rounds.admin
+    sara.modules.returns.models
+    sara.modules.returns.admin
+    sara.modules.pricing.models
+    sara.modules.pricing.admin
+    sara.modules.quotes.models
+    sara.modules.quotes.admin

@@ -89,3 +89,9 @@ def list_labour(contract_id: int) -> dict:
             "role__labour_class", "work_type")
     ]
     return {"roles": roles, "contract_rates": rates}
+
+
+def delete_labour_class(class_name: str) -> int:
+    """Delete a labour class with its roles and their contract rates. Returns how many classes went."""
+    deleted, _ = LabourClass.objects.filter(name=class_name).delete()
+    return 1 if deleted else 0
