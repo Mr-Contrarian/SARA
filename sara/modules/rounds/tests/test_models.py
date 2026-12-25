@@ -8,9 +8,18 @@ from sara.modules.rounds.models import CopyAsset, SheetTemplate, TemplateField, 
 pytestmark = pytest.mark.django_db
 
 
-def test_catalogue_keys_fixed():
-    keys = api.catalogue_keys()
-    assert "result" in keys and "asset_class" in keys and len(keys) == len(set(keys)) == 18
+def test_column_keys_are_core_then_active_fields():
+    from sara.core.models import Field
+
+    from sara.modules.rounds.models import CORE_KEYS
+
+    assert len(CORE_KEYS) == 13
+    before = api.column_keys()
+    assert before[:13] == CORE_KEYS
+    Field.objects.create(key="zz_colour", label="Colour", type=Field.Type.TEXT, order=999)
+    Field.objects.create(key="zz_old", label="Old", type=Field.Type.TEXT, active=False)
+    after = api.column_keys()
+    assert after[:13] == CORE_KEYS and after[13:] == before[13:] + ["zz_colour"]
 
 
 def test_one_active_template_per_contract():
@@ -57,7 +66,7 @@ def test_create_copy_api_returns_id_and_rejects_duplicate_number():
 
 # ---- stage 2: hidden-key rule and copy file fields -------------------------------------------
 
-LOCKED = ["building", "subsystem", "asset_class", "result"]
+LOCKED = ["level1", "subsystem", "asset_class", "result"]
 
 
 @pytest.mark.parametrize("key", LOCKED)
@@ -90,7 +99,7 @@ def test_active_template_missing_a_locked_key_row_counts_as_hidden():
     from django.core.exceptions import ValidationError
 
     tpl = SheetTemplate.objects.create(contract=make_contract(), name="t", active=True)
-    for key in ("building", "subsystem", "asset_class"):
+    for key in ("level1", "subsystem", "asset_class"):
         TemplateField.objects.create(template=tpl, key=key, label=key)
     with pytest.raises(ValidationError, match="'result' cannot be hidden"):
         tpl.full_clean()

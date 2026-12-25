@@ -10,7 +10,7 @@ A copy is one workbook handed to one or more technicians. The round page lists e
 
 ## Allocating assets
 
-Choose the number of copies, then for each copy enter the technicians' initials separated by commas and how the assets are chosen. "All assets" takes everything; "Subsystem" and "Building" take the names you list; "Asset refs" takes the listed refs such as A000123. Saving replaces any earlier allocation for the round. The allocation is refused, and nothing is saved, when an asset would be in no copy, when it would be in more than one copy, when a technician, subsystem, building or asset ref is not known, or when the round has already been issued. The message names the assets or names at fault so you can correct the form and save again.
+Choose the number of copies, then for each copy enter the technicians' initials separated by commas and how the assets are chosen. "All assets" takes everything; "Subsystem" and "Level 1" take the names you list ("Building" is still accepted for "Level 1"); "Asset refs" takes the listed refs such as A000123. Saving replaces any earlier allocation for the round. The allocation is refused, and nothing is saved, when an asset would be in no copy, when it would be in more than one copy, when a technician, subsystem, level 1 name or asset ref is not known, or when the round has already been issued. The message names the assets or names at fault so you can correct the form and save again.
 
 ## Generating workbooks
 

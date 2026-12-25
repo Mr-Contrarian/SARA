@@ -12,8 +12,8 @@ from decimal import Decimal
 from django.db import transaction
 
 from sara.core.models import (
-    Asset, AssetClass, Client, Contract, Frequency, Location, Manufacturer, Site, SeverityLevel,
-    SeverityScale, ClassGroup, Technician,
+    Asset, AssetClass, Client, Contract, Field, Frequency, Location, Manufacturer, Site, SeverityLevel,
+    SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
 )
 from sara.modules.class_library import api as class_api
 from sara.modules.pricing import api as pricing_api
@@ -25,6 +25,12 @@ FREQUENCIES = ["6M", "12M"]
 SUBSYSTEMS = ["Intruder Detection", "Access Control", "CCTV"]
 VARIANTS = ["Small", "Large"]
 ASSETS_PER_SITE = 24
+LIST_GROUP = "Demo"
+LIST_KEY = "demo_cable_type"
+CABLE_TYPES = ["Cat6", "Fibre", "Coax"]
+CABLE_FIELD = "demo_cable_type"
+BATTERY_FIELD = "demo_battery_date"
+DEMO_FIELD_KEYS = (CABLE_FIELD, BATTERY_FIELD)
 
 # subsystem -> [(class name, requires_barcode, variant_required, base price)]
 CLASSES = {
@@ -52,11 +58,30 @@ def reset() -> None:
     # Assets protect their locations and classes, so they go first.
     Asset.objects.filter(site__contract__client__code=CLIENT_CODE).delete()
     Client.objects.filter(code=CLIENT_CODE).delete()
+    # Fields protect their value list, and the list protects its group.
+    Field.objects.filter(key__in=DEMO_FIELD_KEYS).delete()
+    ValueList.objects.filter(key=LIST_KEY).delete()
+    ValueListGroup.objects.filter(name=LIST_GROUP, lists__isnull=True).delete()
     AssetClass.objects.filter(name__startswith="Demo ").delete()
     Technician.objects.filter(initials__startswith="DT").delete()
     Manufacturer.objects.filter(name__startswith="Demo ").delete()
     # Labour tables belong to the pricing module; removed through its api.
     pricing_api.delete_labour_class("Demo Service")
+
+
+def _assign_parents(site) -> None:
+    """Every non-container asset goes in the container at its own location with the lowest barcode."""
+    assets = list(Asset.objects.filter(site=site, status=Asset.Status.ACTIVE).select_related("asset_class"))
+    containers: dict[int, list] = {}
+    for a in assets:
+        if a.asset_class.container:
+            containers.setdefault(a.location_id, []).append(a)
+    for a in assets:
+        if a.asset_class.container or a.location_id not in containers:
+            continue
+        a.parent = min(containers[a.location_id], key=lambda c: str(c.value("barcode")))
+        a.full_clean()
+        a.save()
 
 
 @transaction.atomic
@@ -83,14 +108,25 @@ def generate(seed: int) -> dict:
             classes[name] = AssetClass.objects.create(
                 group=sub, name=name, aliases=[name.replace("Demo ", "")],
                 requires_barcode=barcode, rate_variant_required=variant_req,
+                container=barcode,  # the three barcode classes are the containers
             )
+    group = ValueListGroup.objects.get_or_create(name=LIST_GROUP)[0]
+    cable_list = ValueList.objects.create(group=group, key=LIST_KEY, name="Demo cable type")
+    for order, item in enumerate(CABLE_TYPES, start=1):
+        ValueListItem.objects.create(value_list=cable_list, value=item, order=order)
+    cable = Field.objects.create(
+        key=CABLE_FIELD, label="Cable type", type=Field.Type.LIST, value_list=cable_list, order=100)
+    cable.applies_to_groups.add(ClassGroup.objects.get(name="CCTV", parent__isnull=True))
+    battery = Field.objects.create(key=BATTERY_FIELD, label="Battery date", type=Field.Type.DATE, order=101)
+    battery.applies_to_groups.add(ClassGroup.objects.get(name="Intruder Detection", parent__isnull=True))
     for ac in classes.values():
         for code in FREQUENCIES:
             class_api.set_task_list(ac.pk, freq[code].pk, TASKS[code])
 
     sites = {}
     for code, name, buildings in SITES:
-        site = Site.objects.create(contract=contract, code=code, name=name, address="1 Example Street")
+        site = Site.objects.create(
+            contract=contract, code=code, name=name, address="1 Example Street", level4_name="")
         sites[code] = (site, [
             Location.objects.create(site=site, level1=b, level2=lvl, level3="Main")
             for b, levels in buildings.items() for lvl in levels
@@ -107,10 +143,17 @@ def generate(seed: int) -> dict:
             }
             if ac.requires_barcode:
                 values["barcode"] = f"DB{seed:03d}{code[-1]}{i + 1:04d}"
-            Asset.objects.create(
+            if ac.group.name == "CCTV":
+                values[CABLE_FIELD] = CABLE_TYPES[i % 3]
+            if ac.group.name == "Intruder Detection" and not ac.container:
+                values[BATTERY_FIELD] = f"2025-{i % 12 + 1:02d}-01"
+            asset = Asset(
                 site=site, location=locations[i % len(locations)], asset_class=ac,
                 values=values, rate_variant=variant,
             )
+            asset.full_clean()
+            asset.save()
+        _assign_parents(site)
         assets_by_site[code] = list(Asset.objects.filter(site=site))
 
     used = {(a.asset_class_id, a.rate_variant) for items in assets_by_site.values() for a in items}
@@ -188,14 +231,28 @@ def dump() -> dict:
             "parts_markup_pct": str(contract.parts_markup_pct), "gst_setting": contract.gst_setting,
             "multi_frequency_rule": contract.multi_frequency_rule, "require_client_ref": contract.require_client_ref,
         },
-        "sites": [{"code": s.code, "name": s.name} for s in contract.sites.order_by("code")],
+        "sites": [
+            {"code": s.code, "name": s.name, "level_names": list(s.level_names())}
+            for s in contract.sites.order_by("code")
+        ],
+        "value_lists": [
+            {"key": v.key, "name": v.name, "group": v.group.name, "items": v.current_items()}
+            for v in ValueList.objects.filter(key=LIST_KEY).select_related("group")
+        ],
+        "fields": [
+            {"key": f.key, "label": f.label, "type": f.type, "order": f.order,
+             "value_list": f.value_list.key if f.value_list else None,
+             "applies_to_groups": sorted(f.applies_to_groups.values_list("name", flat=True))}
+            for f in Field.objects.filter(key__in=DEMO_FIELD_KEYS).order_by("order")
+        ],
         "locations": [
             {"site": l.site.code, "building": l.level1, "level": l.level2, "area": l.level3}
             for l in Location.objects.filter(site__contract=contract).select_related("site")
         ],
         "classes": [
             {"name": c.name, "subsystem": c.subsystem.name, "requires_barcode": c.requires_barcode,
-             "rate_variant_required": c.rate_variant_required, "aliases": c.aliases}
+             "rate_variant_required": c.rate_variant_required, "container": c.container,
+             "aliases": c.aliases}
             for c in AssetClass.objects.filter(name__startswith="Demo ").select_related("group")
         ],
         "assets": [
@@ -203,6 +260,9 @@ def dump() -> dict:
              "level": a.location.level2, "class": a.asset_class.name, "description": a.value("description"),
              "model": a.value("model"), "serial": a.value("serial"), "barcode": a.value("barcode"),
              "rate_variant": a.rate_variant,
+             "cable_type": (a.values or {}).get(CABLE_FIELD),
+             "battery_date": (a.values or {}).get(BATTERY_FIELD),
+             "parent_barcode": a.parent.value("barcode") if a.parent_id else None,
              "status": a.status}
             for a in assets
         ],

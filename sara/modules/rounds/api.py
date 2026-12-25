@@ -11,6 +11,7 @@ from django.utils import timezone
 from sara.core.models import (
     Asset,
     ClassGroup,
+    Field,
     Frequency,
     Location,
     Round,
@@ -19,16 +20,21 @@ from sara.core.models import (
 )
 
 from . import workbook
-from .models import CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
+from .models import CORE_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
 
-ALLOCATE_BY = ("all", "subsystem", "building", "assets")
+ALLOCATE_BY = ("all", "subsystem", "level1", "assets")
+BY_SYNONYMS = {"building": "level1"}
 REQUIRED_KEYS = ("result", "tech_initials", "date_serviced")
 
 
-def catalogue_keys() -> list[str]:
-    """The fixed field catalogue of spec 7: the only keys a template field may use."""
-    return [key for key, _ in TemplateField.Key.choices]
+def _active_field_keys() -> list[str]:
+    return list(Field.objects.filter(active=True).order_by("order", "key").values_list("key", flat=True))
+
+
+def column_keys() -> list[str]:
+    """The 13 core column keys in default order, then the key of every active Field (order, key)."""
+    return list(CORE_KEYS) + _active_field_keys()
 
 
 def create_copy(round_id: int, copy_number: int) -> int:
@@ -44,15 +50,17 @@ def create_copy(round_id: int, copy_number: int) -> int:
 
 @transaction.atomic
 def default_template(contract_id: int) -> int:
-    """The contract's active SheetTemplate id; creates 'Default' v1 with all 18 keys when none exists."""
+    """The contract's active SheetTemplate id; creates 'Default' v1 when none exists.
+
+    Columns: core keys 1-7, every active Field, core keys 8-13. Labels blank, none read-only.
+    """
     existing = SheetTemplate.objects.filter(contract_id=contract_id, active=True).first()
     if existing:
         return existing.pk
     tpl = SheetTemplate.objects.create(contract_id=contract_id, name="Default", version=1, active=True)
-    for order, (key, label) in enumerate(TemplateField.Key.choices, start=1):
-        TemplateField.objects.create(
-            template=tpl, key=key, label=label, order=order, required=key in REQUIRED_KEYS
-        )
+    keys = list(CORE_KEYS[:7]) + _active_field_keys() + list(CORE_KEYS[7:])
+    for order, key in enumerate(keys, start=1):
+        TemplateField.objects.create(template=tpl, key=key, label="", order=order, required=key in REQUIRED_KEYS)
     return tpl.pk
 
 
@@ -85,7 +93,8 @@ def _clean_list(values) -> list[str]:
 def allocate(round_id: int, copies: list[dict]) -> list[int]:
     """Split the site's active assets over workbook copies. Replaces any existing copies.
 
-    Each dict: {"technicians": [initials], "by": "all"|"subsystem"|"building"|"assets", "values": [...]}.
+    Each dict: {"technicians": [initials], "by": "all"|"subsystem"|"level1"|"assets", "values": [...]}.
+    "building" is accepted for "level1" and stored as "level1".
     Raises ValidationError for gaps, overlaps, unknown names and rounds that are no longer planned.
     """
     rnd = Round.objects.select_related("site").get(pk=round_id)
@@ -102,10 +111,11 @@ def allocate(round_id: int, copies: list[dict]) -> list[int]:
     known_subsystems = set(ClassGroup.objects.filter(parent__isnull=True).values_list("name", flat=True))
     known_techs = {t.initials: t for t in Technician.objects.all()}
 
-    unknown = {"technician": set(), "subsystem": set(), "building": set(), "asset ref": set(), "by": set()}
+    unknown = {"technician": set(), "subsystem": set(), "level 1": set(), "asset ref": set(), "by": set()}
     plan = []  # (technician objects, chosen asset ids, by, values)
     for spec in copies:
         by = spec.get("by", "all")
+        by = BY_SYNONYMS.get(by, by) if isinstance(by, str) else by
         values = [] if by == "all" else _clean_list(spec.get("values"))
         techs = []
         for ini in _clean_list(spec.get("technicians")):
@@ -122,15 +132,15 @@ def allocate(round_id: int, copies: list[dict]) -> list[int]:
         elif by == "subsystem":
             unknown["subsystem"].update(v for v in values if v not in known_subsystems)
             chosen = {a.pk for a in assets if a.asset_class.subsystem.name in values}
-        elif by == "building":
-            unknown["building"].update(v for v in values if v not in site_buildings)
+        elif by == "level1":
+            unknown["level 1"].update(v for v in values if v not in site_buildings)
             chosen = {a.pk for a in assets if a.location.level1 in values}
         else:
             unknown["asset ref"].update(v for v in values if v not in by_ref)
             chosen = {by_ref[v].pk for v in values if v in by_ref}
         plan.append((techs, chosen, by, values))
 
-    problems = [f"unknown {what}: {', '.join(sorted(vals))}" for what, vals in unknown.items() if vals]
+    problems = [f"unknown {what}: {', '.join(sorted(vals))}" for what, vals in unknown.items() if vals]  # "unknown level 1: X"
     if problems:
         raise ValidationError(problems)
 

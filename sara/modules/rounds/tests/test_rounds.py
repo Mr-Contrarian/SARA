@@ -62,8 +62,8 @@ def _media_path():
 
 def two_copies(rid):
     return api.allocate(rid, [
-        {"technicians": ["AA"], "by": "building", "values": ["Block A"]},
-        {"technicians": ["BB"], "by": "building", "values": ["Block B"]},
+        {"technicians": ["AA"], "by": "level1", "values": ["Block A"]},
+        {"technicians": ["BB"], "by": "level1", "values": ["Block B"]},
     ])
 
 
@@ -74,7 +74,11 @@ def test_default_template_created_once_with_all_keys(world):
     assert api.default_template(world["contract"].pk) == tid
     tpl = SheetTemplate.objects.get(pk=tid)
     assert tpl.active and tpl.version == 1 and tpl.name == "Default"
-    assert [f.key for f in tpl.fields.order_by("order")] == api.catalogue_keys()
+    from sara.modules.rounds.models import CORE_KEYS
+
+    fields = api.column_keys()[13:]
+    assert [f.key for f in tpl.fields.order_by("order")] == CORE_KEYS[:7] + fields + CORE_KEYS[7:]
+    assert all(f.label == "" and not f.read_only for f in tpl.fields.all())
     required = {f.key for f in tpl.fields.filter(required=True)}
     assert required == {"result", "tech_initials", "date_serviced"}
 
@@ -113,7 +117,7 @@ def test_allocate_by_subsystem_and_asset_refs(world):
 
 def test_allocate_reports_gaps(world):
     with pytest.raises(ValidationError) as e:
-        api.allocate(world["rid"], [{"technicians": ["AA"], "by": "building", "values": ["Block A"]}])
+        api.allocate(world["rid"], [{"technicians": ["AA"], "by": "level1", "values": ["Block A"]}])
     assert "Assets not in any copy: " in e.value.messages[0]
     assert world["assets"][2].asset_ref in e.value.messages[0]
     assert not WorkbookCopy.objects.filter(round_id=world["rid"]).exists()
@@ -123,7 +127,7 @@ def test_allocate_reports_overlaps(world):
     with pytest.raises(ValidationError) as e:
         api.allocate(world["rid"], [
             {"technicians": ["AA"], "by": "all"},
-            {"technicians": ["BB"], "by": "building", "values": ["Block A"]},
+            {"technicians": ["BB"], "by": "level1", "values": ["Block A"]},
         ])
     assert "Assets in more than one copy: " in " ".join(e.value.messages)
 
@@ -131,13 +135,13 @@ def test_allocate_reports_overlaps(world):
 def test_allocate_reports_unknown_names(world):
     with pytest.raises(ValidationError) as e:
         api.allocate(world["rid"], [
-            {"technicians": ["ZZ"], "by": "building", "values": ["Nope"]},
+            {"technicians": ["ZZ"], "by": "level1", "values": ["Nope"]},
             {"technicians": [], "by": "subsystem", "values": ["Nope2"]},
             {"technicians": [], "by": "assets", "values": ["A999999"]},
             {"technicians": [], "by": "weird"},
         ])
     text = " | ".join(e.value.messages)
-    for expected in ("unknown technician: ZZ", "unknown building: Nope", "unknown subsystem: Nope2",
+    for expected in ("unknown technician: ZZ", "unknown level 1: Nope", "unknown subsystem: Nope2",
                      "unknown asset ref: A999999", "unknown by: weird"):
         assert expected in text
 
@@ -187,7 +191,7 @@ def test_generate_refuses_void_imported_and_missing_severity(world):
 def test_generate_refuses_template_missing_locked_key(world):
     (cid,) = api.allocate(world["rid"], [{"technicians": ["AA"], "by": "all"}])
     tpl = SheetTemplate.objects.create(contract=world["contract"], name="t", active=True)
-    TemplateField.objects.create(template=tpl, key="building", label="B")
+    TemplateField.objects.create(template=tpl, key="level1", label="B")
     with pytest.raises(ValidationError, match="'result' cannot be hidden"):
         api.generate(cid)
 
@@ -203,7 +207,7 @@ def test_workbook_structure_and_contents(world):
     assert wb.sheetnames == ["Access Control", "CCTV", "Tasks", "Help", "Lists", "Meta"]
     assert wb["Lists"].sheet_state == "veryHidden" and wb["Meta"].sheet_state == "veryHidden"
     meta = {r[0].value: r[1].value for r in wb["Meta"].iter_rows(min_col=1, max_col=2)}
-    assert meta["sara_format"] == "1" and meta["site_code"] == "SX1" and meta["technicians"] == "AA"
+    assert meta["sara_format"] == "2" and meta["site_code"] == "SX1" and meta["technicians"] == "AA"
     assert meta["frequencies"] == "6M,12M" and meta["copy_number"] == "1" and meta["workbook_version"] == "1"
     ws = wb["CCTV"]
     assert ws.row_dimensions[1].hidden and ws.column_dimensions["A"].hidden
@@ -247,10 +251,19 @@ def test_workbook_validations_and_lists(world):
     wb = read(cid)
     ws = wb["CCTV"]
     dvs = {str(dv.sqref).split(":")[0][0]: dv for dv in ws.data_validations.dataValidation}
-    assert len(ws.data_validations.dataValidation) == 10
-    formulas = {dv.formula1 for dv in dvs.values()}
-    assert {"SARA_Buildings", "SARA_Results", "SARA_Severities", "SARA_Technicians"} <= formulas
-    assert all(dv.showErrorMessage and dv.errorStyle == "stop" for dv in dvs.values())
+    formulas = {dv.formula1 for dv in ws.data_validations.dataValidation}
+    assert {"SARA_L1", "SARA_Results", "SARA_Severities", "SARA_Technicians", "SARA_Containers"} <= formulas
+    parent = next(dv for dv in ws.data_validations.dataValidation if dv.formula1 == "SARA_Containers")
+    assert parent.errorStyle == "warning"
+    assert all(dv.showErrorMessage and dv.errorStyle == "stop"
+               for dv in ws.data_validations.dataValidation if dv is not parent)
+    # filter over the header row and every data row; first data row is formatted as a date
+    keys = {c.value: c.column_letter for c in ws[1] if c.value}
+    last = ws.max_row
+    assert ws.auto_filter.ref == f"A2:{ws.cell(row=2, column=ws.max_column).column_letter}{last}"
+    assert ws.protection.autoFilter is False and ws.protection.sort and ws.protection.insertRows
+    assert ws[f"{keys['date_serviced']}3"].number_format == "yyyy-mm-dd"
+    assert "parent_barcode" in keys and "level1" in keys
     assert "SARA_Results" in wb.defined_names
     ref = wb.defined_names["SARA_Results"].attr_text
     cells = wb["Lists"][ref.split("!")[1].replace("$", "")]
@@ -340,13 +353,13 @@ def test_allocate_screen_saves_and_shows_errors(client, world):
     url = f"/rounds/{world['rid']}/allocate/"
     assert client.get(url + "?copies=2").content.count(b"<fieldset") == 2
     assert client.get(url + "?copies=zzz").content.count(b"<fieldset") == 1
-    bad = client.post(url, {"copies": "1", "copy-1-technicians": "AA", "copy-1-by": "building", "copy-1-values": "Block A"})
+    bad = client.post(url, {"copies": "1", "copy-1-technicians": "AA", "copy-1-by": "level1", "copy-1-values": "Block A"})
     assert bad.status_code == 200 and b"Assets not in any copy" in bad.content
     assert client.post(url, {"copies": "x"}).content.count(b"whole number") == 1
     ok = client.post(url, {
         "copies": "2",
-        "copy-1-technicians": "AA", "copy-1-by": "building", "copy-1-values": "Block A",
-        "copy-2-technicians": "BB", "copy-2-by": "building", "copy-2-values": "Block B",
+        "copy-1-technicians": "AA", "copy-1-by": "level1", "copy-1-values": "Block A",
+        "copy-2-technicians": "BB", "copy-2-by": "level1", "copy-2-values": "Block B",
     })
     assert ok.status_code == 302
     shown = client.get(url).content.decode()
