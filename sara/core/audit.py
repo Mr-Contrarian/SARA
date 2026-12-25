@@ -1,0 +1,86 @@
+"""Audit log (spec 2): every create, update and delete of a core or module model writes one AuditEntry.
+
+Many-to-many changes are not audited in stage 1 (only concrete column values are).
+"""
+import contextvars
+import json
+
+from django.apps import apps
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models.signals import post_delete, post_save, pre_save
+
+current_request = contextvars.ContextVar("sara_current_request", default=None)
+
+EXCLUDED = {"core.AuditEntry", "core.HelpTopic"}
+
+
+def audited_models():
+    out = set()
+    for model in apps.get_models():
+        label = model._meta.label
+        in_scope = model._meta.app_label == "core" or model.__module__.startswith("sara.modules.")
+        if in_scope and label not in EXCLUDED:
+            out.add(model)
+    return out
+
+
+def snapshot(instance):
+    data = {}
+    for field in instance._meta.concrete_fields:
+        data[field.attname] = field.value_from_object(instance)
+    return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
+
+
+def _current_user():
+    request = current_request.get()
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "is_authenticated", False):
+        return user
+    return None
+
+
+def _write(action, instance, before, after):
+    from .models import AuditEntry
+
+    AuditEntry.objects.create(
+        user=_current_user(),
+        action=action,
+        model=instance._meta.label,
+        object_id=str(instance.pk),
+        before=before,
+        after=after,
+    )
+
+
+def _in_scope(sender):
+    # Historical models inside migrations are different classes and are skipped on purpose.
+    return sender in audited_models()
+
+
+def _pre_save(sender, instance, raw=False, **kwargs):
+    if raw or not _in_scope(sender):
+        return
+    previous = None
+    if instance.pk is not None:
+        previous = sender._base_manager.filter(pk=instance.pk).first()
+    instance._audit_before = snapshot(previous) if previous is not None else None
+
+
+def _post_save(sender, instance, created, raw=False, **kwargs):
+    if raw or not _in_scope(sender):
+        return
+    before = getattr(instance, "_audit_before", None)
+    instance._audit_before = None
+    _write("update" if before is not None else "create", instance, before, snapshot(instance))
+
+
+def _post_delete(sender, instance, **kwargs):
+    if not _in_scope(sender):
+        return
+    _write("delete", instance, snapshot(instance), None)
+
+
+def connect():
+    pre_save.connect(_pre_save, dispatch_uid="sara_audit_pre_save")
+    post_save.connect(_post_save, dispatch_uid="sara_audit_post_save")
+    post_delete.connect(_post_delete, dispatch_uid="sara_audit_post_delete")

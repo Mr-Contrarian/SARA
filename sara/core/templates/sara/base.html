@@ -1,0 +1,35 @@
+{% load static help %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}SARA{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'core/sara.css' %}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{% url 'setup_home' %}">SARA</a>
+  <nav>
+    <a href="{% url 'setup_home' %}">Setup</a>
+    <a href="{% url 'help_index' %}">User guide</a>
+    <a href="{% url 'admin:index' %}">Admin</a>
+  </nav>
+  {% if user.is_authenticated %}
+  <details class="profile-menu">
+    <summary>{{ user.get_username }}</summary>
+    <form method="post" action="{% url 'help_mode_toggle' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button type="submit" id="help-mode-toggle">Help Mode: {% if user.profile.help_mode %}on (turn off){% else %}off (turn on){% endif %}</button>
+    </form>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
+  </details>
+  {% endif %}
+</header>
+<main>{% block content %}{% endblock %}</main>
+<aside id="help-panel" hidden>
+  <button type="button" id="help-panel-close">Close</button>
+  <div id="help-panel-body"></div>
+</aside>
+<script src="{% static 'core/help.js' %}"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #1a1a1a; }
+.topbar { display: flex; gap: 1.5rem; align-items: center; padding: .6rem 1rem; background: #1f3a4d; color: #fff; }
+.topbar a { color: #fff; text-decoration: none; }
+.brand { font-weight: bold; font-size: 1.2rem; }
+.profile-menu { margin-left: auto; position: relative; }
+.profile-menu form { margin: .3rem 0; }
+main { padding: 1rem 2rem; max-width: 60rem; }
+.help-icon { display: inline-block; width: 1.3em; height: 1.3em; line-height: 1.3em; text-align: center; border-radius: 50%; background: #e8a317; color: #000; font-size: .8em; text-decoration: none; }
+#help-panel { position: fixed; top: 0; right: 0; width: 28rem; max-width: 90vw; height: 100vh; overflow: auto; background: #fff; border-left: 3px solid #1f3a4d; padding: 1rem; box-shadow: -4px 0 12px rgba(0,0,0,.2); }
+#help-panel[hidden] { display: none; }
+.guide-highlight { background: #fff3c4; }
