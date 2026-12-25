@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 from django.core.management import call_command
 
-from sara.core.models import Asset, AuditEntry, Client, Contract
-from sara.modules.pricing.models import RateLine
-from sara.modules.work_order_rules.models import WorkOrderRule
+from sara.core.models import Asset, AuditEntry, Client, Contract, Frequency
+from sara.modules.class_library import api as class_api
+from sara.modules.pricing import api as pricing_api
+from sara.modules.work_order_rules import api as rules_api
 
 pytestmark = pytest.mark.django_db
 GOLDEN = Path(__file__).resolve().parents[3] / "tests" / "golden" / "demo_seed1.json"
@@ -20,8 +21,15 @@ def run(*args):
     return out.getvalue()
 
 
+def demo_contract():
+    return Contract.objects.get(client__code="DEMO")
+
+
 def counts():
-    return (Client.objects.count(), Asset.objects.count(), RateLine.objects.count(), WorkOrderRule.objects.count())
+    contract = Contract.objects.filter(client__code="DEMO").first()
+    rate_lines = len(pricing_api.list_rate_lines(contract.pk)) if contract else 0
+    rules = len(rules_api.list_rules(contract.pk)) if contract else 0
+    return (Client.objects.count(), Asset.objects.count(), rate_lines, rules)
 
 
 def test_demo_meets_brief_shape():
@@ -39,29 +47,33 @@ def test_demo_meets_brief_shape():
     per_subsystem = Counter(c.subsystem.name for c in classes)
     assert len(per_subsystem) == 3 and min(per_subsystem.values()) >= 2
     assert any(c.rate_variant_required for c in classes)
-    modes = {r.billing_mode for r in WorkOrderRule.objects.all()}
-    assert modes == {"fixed_per_round", "per_asset"}
-    assert any(r.scope_buildings for r in WorkOrderRule.objects.all())
+    rules = rules_api.list_rules(contract.pk)
+    assert {r["billing_mode"] for r in rules} == {"fixed_per_round", "per_asset"}
+    assert any(r["scope_buildings"] for r in rules)
     assert contract.severity_scale.source_preset.is_preset
     assert contract.labour_rates.count() == 1
 
 
 def test_every_class_frequency_in_use_has_task_list_rate_and_rule():
-    from sara.modules.class_library.models import TaskList
-
     run("sara_demo", "--seed", "1")
-    contract = Contract.objects.get(client__code="DEMO")
+    contract = demo_contract()
+    freq_ids = {f.code: f.pk for f in Frequency.objects.filter(code__in=("6M", "12M"))}
     used = {(a.asset_class_id, a.rate_variant) for a in Asset.objects.all()}
+    rate_keys = {
+        (r["asset_class_id"], r["frequency_id"], r["variant"])
+        for r in pricing_api.list_rate_lines(contract.pk) if r["kind"] == "service"
+    }
     for code in ("6M", "12M"):
         for class_id, variant in used:
-            assert RateLine.objects.filter(contract=contract, kind="service", asset_class_id=class_id,
-                                           frequency__code=code, variant=variant).exists()
+            assert (class_id, freq_ids[code], variant) in rate_keys
+    task_lists = class_api.list_task_lists([c for c, _ in used])
     for class_id in {c for c, _ in used}:
-        assert TaskList.objects.filter(asset_class_id=class_id).count() == 2
+        assert len([t for t in task_lists if t["asset_class_id"] == class_id]) == 2
+    rule_keys = {(r["site_id"], r["subsystem_id"], r["frequency_id"]) for r in rules_api.list_rules(contract.pk)}
     for site in contract.sites.all():
         for sub in {a.asset_class.subsystem for a in site.assets.all()}:
             for code in ("6M", "12M"):
-                assert WorkOrderRule.objects.filter(site=site, subsystem=sub, frequency__code=code).exists()
+                assert (site.pk, sub.pk, freq_ids[code]) in rule_keys
 
 
 def test_rerun_changes_nothing():

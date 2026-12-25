@@ -53,7 +53,6 @@ ignored_imports =
     sara.modules.returns.** -> sara.modules.returns.**
     sara.modules.pricing.** -> sara.modules.pricing.**
     sara.modules.quotes.** -> sara.modules.quotes.**
-    sara.**.tests.** -> sara.**
 
 [importlinter:contract:rounds-allowed-deps]
 name = Rounds imports nothing from pricing, quotes, reports
@@ -113,8 +112,6 @@ forbidden_modules =
 name = Demo imports only core and module api or events
 type = forbidden
 allow_indirect_imports = True
-ignored_imports =
-    sara.demo.tests.** -> sara.**
 source_modules =
     sara.demo
 forbidden_modules =

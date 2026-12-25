@@ -73,3 +73,22 @@ def test_linter_fails_on_a_throwaway_boundary_violation():
     assert broken.returncode != 0
     assert "_boundary_probe" in broken.stdout
     assert not probe.exists()
+
+
+@pytest.mark.parametrize("probe_dir", [("modules", "quotes", "tests"), ("demo", "tests")])
+def test_linter_fails_when_a_test_file_imports_another_modules_models(probe_dir):
+    """Spec 11b.1: tests obey the module boundaries; the contracts do not exempt `tests`."""
+    import subprocess
+    import sys
+
+    repo = ROOT.parent
+    linter = Path(sys.executable).parent / "lint-imports"
+    probe = ROOT.joinpath(*probe_dir) / "test_boundary_probe.py"
+    probe.write_text("from sara.modules.pricing.models import RateLine\n", encoding="utf-8")
+    try:
+        broken = subprocess.run([str(linter)], cwd=repo, capture_output=True, text=True)
+    finally:
+        probe.unlink()
+    assert broken.returncode != 0
+    assert "test_boundary_probe" in broken.stdout
+    assert not probe.exists()

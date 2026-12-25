@@ -39,3 +39,17 @@ def test_copy_numbers_and_assets_unique():
         CopyAsset.objects.create(copy=copy, asset=asset)
     with pytest.raises(IntegrityError), transaction.atomic():
         WorkbookCopy.objects.create(round=rnd, copy_number=1)
+
+
+def test_create_copy_api_returns_id_and_rejects_duplicate_number():
+    from django.core.exceptions import ValidationError
+
+    from sara.core.models import Round
+
+    asset = make_asset()
+    rnd = Round.objects.create(site=asset.site, period_label="R2")
+    copy_id = api.create_copy(rnd.pk, 1)
+    copy = WorkbookCopy.objects.get(pk=copy_id)
+    assert (copy.round_id, copy.copy_number, copy.status, copy.version) == (rnd.pk, 1, "issued", 1)
+    with pytest.raises(ValidationError):
+        api.create_copy(rnd.pk, 1)
