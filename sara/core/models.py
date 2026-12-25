@@ -331,7 +331,7 @@ class HelpTopic(Timestamped):
         return self.key
 
 
-class AuditEntry(models.Model):
+class AuditEntry(Timestamped):
     class Action(models.TextChoices):
         CREATE = "create", "Create"
         UPDATE = "update", "Update"

@@ -77,3 +77,11 @@ def test_snapshot_is_json_safe_for_dates_and_decimals():
     make_contract()
     after = entries("core.Contract").get().after
     assert after["start_date"] == "2026-01-01" and float(after["parts_markup_pct"]) == 0
+
+
+def test_audit_entry_has_created_and_updated_timestamps():
+    Client.objects.create(name="Ts test", code="TSX")
+    entry = AuditEntry.objects.get(model="core.Client", action="create")
+    assert entry.created_at is not None and entry.updated_at is not None
+    assert entry.created_at <= entry.updated_at
+    assert abs((entry.created_at - entry.at).total_seconds()) < 5
