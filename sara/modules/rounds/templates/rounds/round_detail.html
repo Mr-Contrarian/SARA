@@ -1,0 +1,33 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}{{ round }} - SARA{% endblock %}
+{% block content %}
+<p><a href="{% url 'rounds:round_list' %}">All rounds</a></p>
+<h1>{{ round.site.code }} {{ round.period_label }}</h1>
+{% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p>Status: {{ round.get_status_display }}. Frequencies: {{ frequencies|default:"none" }}.</p>
+<section data-section="Copies">
+  <h2>Copies {% help_icon "round-generator.copies" %}</h2>
+  <table>
+    <thead><tr><th>Copy</th><th>Technicians</th><th>Assets</th><th>Version</th><th>Status</th><th>Workbook</th></tr></thead>
+    <tbody>
+    {% for c in copies %}
+      <tr>
+        <td>{{ c.obj.copy_number }}</td><td>{{ c.technicians }}</td><td>{{ c.obj.n_assets }}</td>
+        <td>{{ c.obj.version }}</td><td>{{ c.obj.get_status_display }}</td>
+        <td>{% if c.generated %}<a href="{% url 'rounds:download' c.obj.pk %}">Download</a>{% else %}not generated{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">No copies yet. Allocate the assets first.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><a href="{% url 'rounds:allocate' round.pk %}">Allocate</a> {% help_icon "round-generator.allocating-assets" %}</p>
+</section>
+<section data-section="Generate">
+  <h2>Workbooks {% help_icon "round-generator.generating-workbooks" %}</h2>
+  <form method="post" action="{% url 'rounds:generate' round.pk %}">
+    {% csrf_token %}
+    <button type="submit" {% if not can_generate %}disabled{% endif %}>Generate</button>
+  </form>
+</section>
+{% endblock %}

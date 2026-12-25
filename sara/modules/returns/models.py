@@ -42,8 +42,7 @@ class RoundResult(Timestamped):
     )
     frequency = models.ForeignKey("core.Frequency", on_delete=models.PROTECT, related_name="+")
     result = models.CharField(max_length=40, choices=Result.choices)
-    condition = models.CharField(max_length=100, blank=True)
-    notes = models.TextField(blank=True)
+    values = models.JSONField(default=dict, blank=True, help_text="Recorded values keyed by field key: condition, notes.")
     tech_initials = models.CharField(max_length=10, blank=True)
     date_serviced = models.DateField(null=True, blank=True)
 

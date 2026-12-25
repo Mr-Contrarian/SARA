@@ -1,0 +1,15 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Rounds - SARA{% endblock %}
+{% block content %}
+<h1>Rounds {% help_icon "round-generator.overview" %}</h1>
+<table>
+  <thead><tr><th>Site</th><th>Period</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rounds %}
+    <tr><td>{{ r.site.code }}</td><td><a href="{% url 'rounds:round_detail' r.pk %}">{{ r.period_label }}</a></td><td>{{ r.get_status_display }}</td></tr>
+  {% empty %}
+    <tr><td colspan="3">No rounds yet. Create one in the admin (Round) or with plan_round.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

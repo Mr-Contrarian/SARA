@@ -39,7 +39,7 @@ def test_demo_meets_brief_shape():
     assert len(sites) == 2
     for site in sites:
         assert site.locations.count() >= 3
-        assert site.locations.values("building").distinct().count() >= 2
+        assert site.locations.values("level1").distinct().count() >= 2
         assert site.assets.filter(status="active").count() >= 20
     refs = list(Asset.objects.values_list("asset_ref", flat=True))
     assert len(refs) == len(set(refs))
@@ -49,7 +49,7 @@ def test_demo_meets_brief_shape():
     assert any(c.rate_variant_required for c in classes)
     rules = rules_api.list_rules(contract.pk)
     assert {r["billing_mode"] for r in rules} == {"fixed_per_round", "per_asset"}
-    assert any(r["scope_buildings"] for r in rules)
+    assert any(r["scope_level1"] for r in rules)
     assert contract.severity_scale.source_preset.is_preset
     assert contract.labour_rates.count() == 1
 
@@ -69,7 +69,7 @@ def test_every_class_frequency_in_use_has_task_list_rate_and_rule():
     task_lists = class_api.list_task_lists([c for c, _ in used])
     for class_id in {c for c, _ in used}:
         assert len([t for t in task_lists if t["asset_class_id"] == class_id]) == 2
-    rule_keys = {(r["site_id"], r["subsystem_id"], r["frequency_id"]) for r in rules_api.list_rules(contract.pk)}
+    rule_keys = {(r["site_id"], r["class_group_id"], r["frequency_id"]) for r in rules_api.list_rules(contract.pk)}
     for site in contract.sites.all():
         for sub in {a.asset_class.subsystem for a in site.assets.all()}:
             for code in ("6M", "12M"):

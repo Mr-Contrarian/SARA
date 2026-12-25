@@ -1,7 +1,29 @@
-"""Public interface of Sheet Designer and Round Generator (stage 2 fills this in)."""
+"""Public interface of Sheet Designer and Round Generator. Other modules use only this file and events.py."""
 from __future__ import annotations
 
-from .models import TemplateField, WorkbookCopy
+from datetime import date
+
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
+
+from sara.core.models import (
+    Asset,
+    ClassGroup,
+    Frequency,
+    Location,
+    Round,
+    SeverityScale,
+    Technician,
+)
+
+from . import workbook
+from .models import CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
+from .normalise import workbook_to_json as _workbook_to_json
+
+ALLOCATE_BY = ("all", "subsystem", "building", "assets")
+REQUIRED_KEYS = ("result", "tech_initials", "date_serviced")
 
 
 def catalogue_keys() -> list[str]:
@@ -18,3 +40,170 @@ def create_copy(round_id: int, copy_number: int) -> int:
     copy.full_clean()
     copy.save()
     return copy.pk
+
+
+@transaction.atomic
+def default_template(contract_id: int) -> int:
+    """The contract's active SheetTemplate id; creates 'Default' v1 with all 18 keys when none exists."""
+    existing = SheetTemplate.objects.filter(contract_id=contract_id, active=True).first()
+    if existing:
+        return existing.pk
+    tpl = SheetTemplate.objects.create(contract_id=contract_id, name="Default", version=1, active=True)
+    for order, (key, label) in enumerate(TemplateField.Key.choices, start=1):
+        TemplateField.objects.create(
+            template=tpl, key=key, label=label, order=order, required=key in REQUIRED_KEYS
+        )
+    return tpl.pk
+
+
+def plan_round(
+    site_id: int,
+    period_label: str,
+    frequency_codes: list[str],
+    planned_start: date | None = None,
+    planned_end: date | None = None,
+) -> int:
+    """Create a planned Round for a site with the given frequencies. Returns its id."""
+    freqs = list(Frequency.objects.filter(code__in=frequency_codes))
+    missing = sorted(set(frequency_codes) - {f.code for f in freqs})
+    if missing:
+        raise ValidationError(f"unknown frequency: {', '.join(missing)}")
+    if planned_start and planned_end and planned_end < planned_start:
+        raise ValidationError("Planned end is before the planned start.")
+    with transaction.atomic():
+        rnd = Round.objects.create(
+            site_id=site_id, period_label=period_label, planned_start=planned_start, planned_end=planned_end
+        )
+        rnd.frequencies.set(freqs)
+    return rnd.pk
+
+
+def _clean_list(values) -> list[str]:
+    return [str(v).strip() for v in (values or []) if str(v).strip()]
+
+
+def allocate(round_id: int, copies: list[dict]) -> list[int]:
+    """Split the site's active assets over workbook copies. Replaces any existing copies.
+
+    Each dict: {"technicians": [initials], "by": "all"|"subsystem"|"building"|"assets", "values": [...]}.
+    Raises ValidationError for gaps, overlaps, unknown names and rounds that are no longer planned.
+    """
+    rnd = Round.objects.select_related("site").get(pk=round_id)
+    if rnd.status != Round.Status.PLANNED:
+        raise ValidationError(f"Round is already issued (status: {rnd.status}); copies can no longer change.")
+
+    assets = list(
+        Asset.objects.filter(site=rnd.site, status=Asset.Status.ACTIVE).select_related(
+            "location", "asset_class__group"
+        )
+    )
+    by_ref = {a.asset_ref: a for a in assets}
+    site_buildings = set(Location.objects.filter(site=rnd.site).values_list("level1", flat=True))
+    known_subsystems = set(ClassGroup.objects.filter(parent__isnull=True).values_list("name", flat=True))
+    known_techs = {t.initials: t for t in Technician.objects.all()}
+
+    unknown = {"technician": set(), "subsystem": set(), "building": set(), "asset ref": set(), "by": set()}
+    plan = []  # (technician objects, chosen asset ids, by, values)
+    for spec in copies:
+        by = spec.get("by", "all")
+        values = [] if by == "all" else _clean_list(spec.get("values"))
+        techs = []
+        for ini in _clean_list(spec.get("technicians")):
+            if ini in known_techs:
+                techs.append(known_techs[ini])
+            else:
+                unknown["technician"].add(ini)
+        if by not in ALLOCATE_BY:
+            unknown["by"].add(str(by))
+            plan.append((techs, set(), by, values))
+            continue
+        if by == "all":
+            chosen = {a.pk for a in assets}
+        elif by == "subsystem":
+            unknown["subsystem"].update(v for v in values if v not in known_subsystems)
+            chosen = {a.pk for a in assets if a.asset_class.subsystem.name in values}
+        elif by == "building":
+            unknown["building"].update(v for v in values if v not in site_buildings)
+            chosen = {a.pk for a in assets if a.location.level1 in values}
+        else:
+            unknown["asset ref"].update(v for v in values if v not in by_ref)
+            chosen = {by_ref[v].pk for v in values if v in by_ref}
+        plan.append((techs, chosen, by, values))
+
+    problems = [f"unknown {what}: {', '.join(sorted(vals))}" for what, vals in unknown.items() if vals]
+    if problems:
+        raise ValidationError(problems)
+
+    counts: dict[int, int] = {}
+    for _techs, chosen, _by, _values in plan:
+        for pk in chosen:
+            counts[pk] = counts.get(pk, 0) + 1
+    ref_of = {a.pk: a.asset_ref for a in assets}
+    twice = sorted(ref_of[pk] for pk, n in counts.items() if n > 1)
+    none = sorted(ref_of[pk] for pk in ref_of if pk not in counts)
+    problems = []
+    if none:
+        problems.append("Assets not in any copy: " + ", ".join(none))
+    if twice:
+        problems.append("Assets in more than one copy: " + ", ".join(twice))
+    if problems:
+        raise ValidationError(problems)
+
+    with transaction.atomic():
+        rnd.copies.all().delete()
+        ids = []
+        for number, (techs, chosen, by, values) in enumerate(plan, start=1):
+            copy = WorkbookCopy.objects.create(
+                round=rnd, copy_number=number, allocation={"by": by, "values": values}
+            )
+            copy.technicians.set(techs)
+            CopyAsset.objects.bulk_create([CopyAsset(copy=copy, asset_id=pk) for pk in sorted(chosen)])
+            ids.append(copy.pk)
+    return ids
+
+
+def file_name(copy: WorkbookCopy, version: int | None = None) -> str:
+    """`<site code>_<period label>_copy<n>_v<version>.xlsx`, spaces and `/` replaced by `-`."""
+    v = copy.version if version is None else version
+    raw = f"{copy.round.site.code}_{copy.round.period_label}_copy{copy.copy_number}_v{v}.xlsx"
+    return raw.replace(" ", "-").replace("/", "-")
+
+
+def generate(copy_id: int) -> bytes:
+    """Build the copy's workbook, store it, and return its bytes. A re-generation bumps the version."""
+    copy = WorkbookCopy.objects.select_related("round__site__contract").get(pk=copy_id)
+    if copy.status == WorkbookCopy.Status.IMPORTED:
+        raise ValidationError("Copy is imported")
+    if copy.status == WorkbookCopy.Status.VOID:
+        raise ValidationError("Copy is void")
+    contract = copy.round.site.contract
+    if not SeverityScale.objects.filter(contract=contract).exists():
+        raise ValidationError("Contract has no severity scale: set one up before issuing workbooks.")
+
+    template = SheetTemplate.objects.filter(contract=contract, active=True).first()
+    if template is None:
+        template = SheetTemplate.objects.get(pk=default_template(contract.pk))
+    missing = template.missing_locked_keys()
+    if missing:
+        raise ValidationError([f"The field '{k}' cannot be hidden." for k in missing])
+
+    version = copy.version if copy.generated_at is None else copy.version + 1
+    now = timezone.now().replace(microsecond=0)
+    data, checksum, _text = workbook.build(copy, template, version, now)
+
+    with transaction.atomic():
+        copy.version = version
+        copy.checksum = checksum
+        copy.generated_at = now
+        copy.status = WorkbookCopy.Status.ISSUED
+        copy.file.save(file_name(copy, version), ContentFile(data), save=False)
+        copy.save()
+        if copy.round.status == Round.Status.PLANNED:
+            copy.round.status = Round.Status.ISSUED
+            copy.round.save(update_fields=["status", "updated_at"])
+    return data
+
+
+def workbook_to_json(data: bytes) -> dict:
+    """Normalise a round workbook into stable plain data (spec 11b.3)."""
+    return _workbook_to_json(data)

@@ -8,12 +8,14 @@ class ClassLibraryConfig(AppConfig):
     sara_module = {
         "name": "Class Library",
         "menu": [
-            ("Subsystems", "admin:core_subsystem_changelist"),
+            ("Class tree", "admin:core_classgroup_changelist"),
+            ("Fields", "admin:core_field_changelist"),
+            ("Value lists", "admin:core_valuelist_changelist"),
             ("Frequencies", "admin:core_frequency_changelist"),
             ("Asset classes", "admin:core_assetclass_changelist"),
             ("Task lists", "admin:class_library_tasklist_changelist"),
         ],
-        "help_pages": ["class-library"],
+        "help_pages": ["class-library", "class-tree", "fields-and-value-lists", "containers"],
         "report_providers": [],
         "exception_providers": [],
     }

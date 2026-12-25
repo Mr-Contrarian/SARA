@@ -3,7 +3,7 @@ import itertools
 from datetime import date
 
 from sara.core.models import (
-    Asset, AssetClass, Client, Contract, Frequency, Location, Site, Subsystem,
+    Asset, AssetClass, Client, Contract, Frequency, Location, Site, ClassGroup,
 )
 
 
@@ -26,11 +26,14 @@ def make_site(contract=None, code=None):
 
 def make_asset(site=None, **kwargs):
     site = site or make_site()
-    location = kwargs.pop("location", None) or Location.objects.get_or_create(site=site, building="B1")[0]
+    location = kwargs.pop("location", None) or Location.objects.get_or_create(site=site, level1="B1")[0]
     cls = kwargs.pop("asset_class", None) or AssetClass.objects.get_or_create(
-        subsystem=Subsystem.objects.get(name="CCTV"), name="Test camera"
+        group=ClassGroup.objects.get(name="CCTV"), name="Test camera"
     )[0]
-    return Asset.objects.create(site=site, location=location, asset_class=cls, description="x", **kwargs)
+    values = kwargs.pop("values", None)
+    if values is None:
+        values = {"description": "x"}
+    return Asset.objects.create(site=site, location=location, asset_class=cls, values=values, **kwargs)
 
 
 def freq(code="6M"):

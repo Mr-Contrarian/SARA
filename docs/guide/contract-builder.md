@@ -14,4 +14,4 @@ An end date before the start date is refused.
 
 ## Sites and locations
 
-Add the contract's Sites (name, code, address, access notes). Each Location has three fixed levels: building, level and area. Level and area may be left blank. The same combination cannot be entered twice for one site.
+Add the contract's Sites (name, code, address, access notes). Each site names its own four location levels, by default Building, Level, Area and Room; change the names on the site, or blank a name to leave that level unused. A Location fills levels 1 to 4 in order: only the first is required, and a level may not be filled after a blank one. The same combination cannot be entered twice for one site.

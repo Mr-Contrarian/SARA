@@ -1,7 +1,7 @@
 """Events published by Work Order Rules."""
 from django.dispatch import Signal
 
-# Sent with: rule_id, site_id, subsystem_id, frequency_id, deleted (bool)
+# Sent with: rule_id, site_id, class_group_id, frequency_id, deleted (bool)
 rule_changed = Signal()
 
 EVENTS = {"rule_changed": rule_changed}
@@ -9,7 +9,7 @@ EVENTS = {"rule_changed": rule_changed}
 
 def _send(instance, deleted):
     rule_changed.send(
-        sender=None, rule_id=instance.pk, site_id=instance.site_id, subsystem_id=instance.subsystem_id,
+        sender=None, rule_id=instance.pk, site_id=instance.site_id, class_group_id=instance.class_group_id,
         frequency_id=instance.frequency_id, deleted=deleted,
     )
 

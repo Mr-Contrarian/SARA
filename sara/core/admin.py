@@ -1,6 +1,9 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.db.models import Q
 
-from . import models
+from . import containers, models
+from .fields import field_for_role, fields_for_class
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -29,12 +32,124 @@ class HelpTopicAdmin(ReadOnlyAdmin):
     search_fields = ("key", "title")
 
 
+class AssetForm(forms.ModelForm):
+    """One `value__<key>` form field per field that applies to the asset's class (spec 5a.3)."""
+
+    class Meta:
+        model = models.Asset
+        exclude = ("values",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._value_fields = {}
+        asset_class = self._current_class()
+        if asset_class is None:
+            return
+        stored = (self.instance.values or {}) if self.instance.pk else {}
+        for field in fields_for_class(asset_class):
+            name = f"value__{field.key}"
+            self.fields[name] = self._build(field)
+            self.fields[name].initial = stored.get(field.key)
+            self._value_fields[name] = field
+
+    def _current_class(self):
+        if self.instance.pk and self.instance.asset_class_id:
+            return self.instance.asset_class
+        raw = self.data.get("asset_class") if self.is_bound else self.initial.get("asset_class")
+        return models.AssetClass.objects.filter(pk=raw).first() if raw else None
+
+    @staticmethod
+    def _build(field):
+        if field.type == models.Field.Type.YESNO:
+            return forms.BooleanField(required=False, label=field.label, help_text=field.help_text)
+        if field.type == models.Field.Type.LIST:
+            if field.role == models.Field.Role.MANUFACTURER:
+                items = list(models.Manufacturer.objects.order_by("name").values_list("name", flat=True))
+            else:
+                items = field.value_list.current_items()
+            return forms.ChoiceField(
+                required=False, label=field.label, help_text=field.help_text,
+                choices=[("", "---------")] + [(i, i) for i in items],
+            )
+        return forms.CharField(required=False, label=field.label, help_text=field.help_text, widget=forms.TextInput)
+
+    def _post_clean(self):
+        values = dict(self.instance.values or {})
+        for name, field in self._value_fields.items():
+            if name not in self.cleaned_data:
+                continue
+            value = self.cleaned_data[name]
+            if field.type == models.Field.Type.YESNO and value is False:
+                value = None  # an unticked box means unset
+            values[field.key] = value
+        self.instance.values = values
+        super()._post_clean()  # runs Asset.clean(), which validates and normalises `values`
+
+
+@admin.action(description="Accept suggested parent")
+def accept_suggested_parent(modeladmin, request, queryset):
+    count = containers.accept_suggestions(list(queryset.values_list("pk", flat=True)))
+    modeladmin.message_user(request, f"Parent set on {count} asset(s).", messages.SUCCESS)
+
+
 @admin.register(models.Asset)
 class AssetAdmin(admin.ModelAdmin):
+    form = AssetForm
     list_display = ("asset_ref", "description", "site", "location", "asset_class", "status")
-    list_filter = ("status", "site", "asset_class__subsystem")
-    search_fields = ("asset_ref", "description", "serial", "barcode")
-    readonly_fields = ("asset_ref",)
+    list_filter = ("status", "site", "asset_class__group")
+    readonly_fields = ("asset_ref", "suggested_parents")
+    actions = [accept_suggested_parent]
+
+    def _class_for(self, request, obj):
+        if obj is not None and obj.pk:
+            return obj.asset_class
+        raw = request.POST.get("asset_class") or request.GET.get("asset_class")
+        return models.AssetClass.objects.filter(pk=raw).first() if raw and str(raw).isdigit() else None
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = list(super().get_fieldsets(request, obj))
+        asset_class = self._class_for(request, obj)
+        if asset_class is not None:
+            names = [f"value__{f.key}" for f in fields_for_class(asset_class)]
+            if names:
+                fieldsets.append(("Values", {"fields": names}))
+        return fieldsets
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        # The value__ fields are added per instance by AssetForm; the factory must not look for them.
+        fields = kwargs.get("fields")
+        if fields:
+            kwargs["fields"] = [f for f in fields if not str(f).startswith("value__")]
+        return super().get_form(request, obj, change=change, **kwargs)
+
+    @admin.display(description="Description")
+    def description(self, obj):
+        return obj.value("description")
+
+    @admin.display(description="Suggested parents")
+    def suggested_parents(self, obj):
+        if obj is None or not obj.pk:
+            return "-"
+        barcode = field_for_role("barcode")
+        parts = [
+            f"{(c.values or {}).get(barcode.key, '') if barcode else ''} {c.asset_ref}".strip()
+            for c in containers.suggest_parents(obj)
+        ]
+        return ", ".join(parts) or "None"
+
+    def get_search_results(self, request, queryset, search_term):
+        term = (search_term or "").strip()
+        if not term:
+            return queryset, False
+        client_ids = set(queryset.values_list("site__contract__client_id", flat=True))
+        hits = [a.pk for cid in client_ids for a in containers.find_by_barcode(cid, term)]
+        if hits:  # an exact barcode match: the container and its contents
+            return queryset.filter(pk__in=hits), False
+        query = Q(asset_ref__icontains=term)
+        description = field_for_role("description")
+        if description:
+            query |= Q(**{f"values__{description.key}__icontains": term})
+        return queryset.filter(query), False
 
 
 @admin.register(models.Contract)
@@ -54,16 +169,70 @@ class SeverityScaleAdmin(admin.ModelAdmin):
     inlines = [SeverityLevelInline]
 
 
+@admin.register(models.Site)
+class SiteAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "contract")
+    fieldsets = (
+        (None, {"fields": ("contract", "name", "code", "address", "access_notes")}),
+        ("Location level names", {"fields": ("level1_name", "level2_name", "level3_name", "level4_name")}),
+    )
+
+
 @admin.register(models.Location)
 class LocationAdmin(admin.ModelAdmin):
-    list_display = ("site", "building", "level", "area")
+    list_display = ("site", "level1", "level2", "level3", "level4")
     list_filter = ("site",)
+
+
+class TopLevelFilter(admin.SimpleListFilter):
+    title = "level"
+    parameter_name = "top"
+
+    def lookups(self, request, model_admin):
+        return [("1", "Top level (subsystems)")]
+
+    def queryset(self, request, queryset):
+        return queryset.filter(parent__isnull=True) if self.value() == "1" else queryset
+
+
+@admin.register(models.ClassGroup)
+class ClassGroupAdmin(admin.ModelAdmin):
+    list_display = ("path_display", "parent", "order")
+    list_filter = (TopLevelFilter,)
+
+    @admin.display(description="Path")
+    def path_display(self, obj):
+        return obj.path()
 
 
 @admin.register(models.AssetClass)
 class AssetClassAdmin(admin.ModelAdmin):
-    list_display = ("name", "subsystem", "requires_barcode", "billable", "rate_variant_required")
-    list_filter = ("subsystem",)
+    list_display = ("name", "group", "container", "requires_barcode", "billable", "rate_variant_required")
+    list_filter = ("group",)
+
+
+class ValueListItemInline(admin.TabularInline):
+    model = models.ValueListItem
+    extra = 0
+    can_delete = False  # items are retired (retired_at), never deleted
+
+
+@admin.register(models.ValueListGroup)
+class ValueListGroupAdmin(admin.ModelAdmin):
+    list_display = ("name", "order")
+
+
+@admin.register(models.ValueList)
+class ValueListAdmin(admin.ModelAdmin):
+    list_display = ("name", "key", "group", "active")
+    inlines = [ValueListItemInline]
+
+
+@admin.register(models.Field)
+class FieldAdmin(admin.ModelAdmin):
+    list_display = ("label", "key", "type", "role", "unique", "active", "order")
+    list_filter = ("type", "active")
+    filter_horizontal = ("applies_to_groups", "applies_to_classes")
 
 
 @admin.register(models.Round)
@@ -79,8 +248,6 @@ class DefectAdmin(admin.ModelAdmin):
 
 
 admin.site.register(models.Client)
-admin.site.register(models.Site)
-admin.site.register(models.Subsystem)
 admin.site.register(models.Frequency)
 admin.site.register(models.Manufacturer)
 admin.site.register(models.Technician)
