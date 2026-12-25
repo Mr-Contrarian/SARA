@@ -261,31 +261,37 @@ module's own menu, help and report entries through the registry below.
    its own models, migrations, services, views, templates, guide pages and `tests/`. Shared code
    lives only in `sara/core/`.
 2. Core (`sara/core`) owns the shared records every module needs: Client, Contract, Site,
-   Location, Subsystem, AssetClass, Frequency, Manufacturer, Technician, Asset, Defect, users,
-   audit, the Help Mode framework and the module registry. Core imports no module.
+   Location, Subsystem, AssetClass, Frequency, Manufacturer, Technician, Asset, Round, Defect,
+   SeverityScale and SeverityLevel (8a: defects, workbook dropdowns and reports all use them),
+   users and roles, audit, HelpTopic, the Help Mode framework and the module registry. Core
+   imports no module.
 3. v1 modules and what each owns:
-   - class_library: TaskList.
-   - work_order_rules: WorkOrderRule and the derivation of section 6.
-   - rounds (Sheet Designer, Round Generator): SheetTemplate, TemplateField, Round,
-     WorkbookCopy, CopyAsset, workbook generation.
+   - class_library (Class Library): TaskList.
+   - work_order_rules (Work Order Rules): WorkOrderRule and the derivation of section 6.
+   - rounds (Sheet Designer, Round Generator): SheetTemplate (per contract, one active),
+     TemplateField, WorkbookCopy, CopyAsset, workbook generation.
    - returns (Return Review): Return, staging, validation, diff, approval, RoundResult.
-   - pricing (Rate Card, Labour Card, Severity Scales): RateLine, labour and severity models.
+   - pricing (Rate Card, Labour Card): RateLine, LabourClass, LabourRole, WorkType,
+     ContractLabourRate.
    - quotes (Quote Builder): Quote, QuoteLine.
    - reports (Assurance, Defect, Billing Reports, Billing Export): read-only; owns no tables.
 4. Public interface: each module exposes `api.py` (query and command functions with typed
    inputs and outputs) and `events.py` (the events it publishes). Another module may use only
-   those two files, never its models, services or templates. Cross-module foreign keys point
-   only at core models.
+   those two files, never its models, services or templates. A cross-module foreign key points
+   at a core model, or (by Django string reference, e.g. `"rounds.WorkbookCopy"`) at a model of
+   a module this one may depend on under rule 5; never the other way.
 5. Allowed dependencies (one direction, no cycles): every module -> core;
-   returns -> rounds, work_order_rules; quotes -> pricing; reports -> any module's api.py.
-   Workbook generation (rounds) and import (returns) depend on no pricing, quoting or report
-   code.
+   rounds -> class_library; returns -> rounds, work_order_rules; quotes -> pricing;
+   reports -> any module's api.py. Workbook generation (rounds) and import (returns) depend on
+   no pricing, quoting or report code: checks that belong to pricing (e.g. "unpriced" in the
+   Return Review diff) reach the review screen through providers registered in core (rule 7).
 6. Events: a module that must react to another (for example Handover creating assets when a
    job is handed over, or reports refreshing when a round is approved) subscribes to published
    events (`round_approved`, `asset_created`, `asset_removed`, `defect_raised`, ...) instead of
    being called by the publisher. The publisher never knows its subscribers.
 7. Registry: each module's AppConfig declares its menu entries, permissions, help pages and
-   report providers; core builds the menu, Help Mode index and report list from the registry.
+   report providers and exception providers; core builds the menu, Help Mode index, report
+   list and the Return Review exception list from the registry.
 8. Enforcement: the boundaries in 4 and 5 are written as import-linter contracts in the repo and
    checked by the test suite (section 11b); a forbidden import fails the build.
 9. One repository and one database. A module is extractable to its own installable package
