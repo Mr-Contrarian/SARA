@@ -1,6 +1,15 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from sara.core.models import Timestamped
+
+# Keys a template can never hide (brief stage 2, section 2). A catalogue key with no
+# TemplateField row in a template counts as hidden.
+LOCKED_KEYS = ("building", "subsystem", "asset_class", "result")
+
+
+def hidden_key_message(key):
+    return f"The field '{key}' cannot be hidden."
 
 
 class SheetTemplate(Timestamped):
@@ -19,6 +28,17 @@ class SheetTemplate(Timestamped):
 
     def __str__(self):
         return f"{self.name} v{self.version}"
+
+    def missing_locked_keys(self):
+        """Locked keys that are absent or hidden in this (saved) template, in catalogue order."""
+        shown = set(self.fields.filter(hidden=False).values_list("key", flat=True))
+        return [k for k in LOCKED_KEYS if k not in shown]
+
+    def clean(self):
+        if self.active and self.pk:
+            missing = self.missing_locked_keys()
+            if missing:
+                raise ValidationError(" ".join(hidden_key_message(k) for k in missing))
 
 
 class TemplateField(Timestamped):
@@ -56,6 +76,14 @@ class TemplateField(Timestamped):
     def __str__(self):
         return f"{self.key} ({self.label})"
 
+    def clean(self):
+        if self.hidden and self.key in LOCKED_KEYS:
+            raise ValidationError({"hidden": hidden_key_message(self.key)})
+
+    def save(self, *args, **kwargs):
+        self.clean()  # the rule also holds for code paths that skip full_clean()
+        super().save(*args, **kwargs)
+
 
 class WorkbookCopy(Timestamped):
     class Status(models.TextChoices):
@@ -70,6 +98,9 @@ class WorkbookCopy(Timestamped):
     allocation = models.JSONField(default=dict, blank=True)
     version = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ISSUED)
+    file = models.FileField(upload_to="workbooks/", blank=True)
+    checksum = models.CharField(max_length=64, blank=True)
+    generated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["round_id", "copy_number"]
