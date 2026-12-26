@@ -57,6 +57,7 @@ HELP_LINES = [
     "",
     "To add a new asset: use the first empty row at the bottom of the right subsystem sheet. Fill in the location,",
     "asset class and what you know about the asset, then set Result to New asset.",
+    "A location not in the list: type it in and choose Yes. Your coordinator confirms it when the workbook comes back.",
     "",
     "To raise a defect: set Result to Fail - defect raised, then fill in the defect description and the defect severity.",
     "",
@@ -71,6 +72,11 @@ HELP_LINES = [
     "The Tasks sheet lists the checks to carry out for each asset class.",
     "The Tasks sheet lists only the work your work orders cover. Use its filter buttons to show one subsystem or class.",
 ]
+
+NEW_LOCATION_TITLE = "New location"
+NEW_LOCATION_MESSAGE = (
+    "This location is not in SARA yet. Choose Yes to keep it; the coordinator confirms new locations on import."
+)
 
 DATE_FORMAT = "yyyy-mm-dd"
 WIDE_ROLES = ("description", "notes")
@@ -399,10 +405,11 @@ def build(copy, template, version: int, generated_at: datetime):
                     ws.cell(row=r, column=col_of[c.key]).number_format = DATE_FORMAT
         ws.auto_filter.ref = f"A2:{get_column_letter(last_col)}{last}"
 
-        def add_dv(key, formula, dv_type="list", operator=None, formula2=None, style="stop"):
+        def add_dv(key, formula, dv_type="list", operator=None, formula2=None, style="stop", title=None, message=None):
             letter = get_column_letter(col_of[key])
             dv = DataValidation(type=dv_type, formula1=formula, formula2=formula2, operator=operator,
-                                allow_blank=True, showErrorMessage=True, errorStyle=style)
+                                allow_blank=True, showErrorMessage=True, errorStyle=style,
+                                errorTitle=title, error=message)
             dv.add(f"{letter}{FIRST_ROW}:{letter}{last}")
             ws.add_data_validation(dv)
 
@@ -415,10 +422,11 @@ def build(copy, template, version: int, generated_at: datetime):
             return f"OFFSET(INDEX({val},MATCH({ref},{key},0)),0,0,COUNTIF({key},{ref}),1)"
 
         for c in cols:
-            if c.level == 1:
-                add_dv(c.key, "SARA_L1")
+            if c.level == 1:  # a location found on site is typed in: warn, never refuse (spec 9.7)
+                add_dv(c.key, "SARA_L1", style="warning", title=NEW_LOCATION_TITLE, message=NEW_LOCATION_MESSAGE)
             elif c.level:
-                add_dv(c.key, dependent(c.level))
+                add_dv(c.key, dependent(c.level), style="warning", title=NEW_LOCATION_TITLE,
+                       message=NEW_LOCATION_MESSAGE)
             elif c.key == "asset_class":
                 add_dv(c.key, f"SARA_Classes_{idx}")
             elif c.key == "parent_barcode":
