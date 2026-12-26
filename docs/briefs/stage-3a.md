@@ -75,13 +75,13 @@ each module's in `INSTALLED_APPS` order, each in its declared order. `url` is th
 
 - core:
   - setup: Manufacturers (`admin:core_manufacturer_changelist`, `core.view_manufacturer`);
-    Severity scales (`admin:core_severityscale_changelist`, `core.view_severityscale`).
+    Severity scales (`admin:core_severityscale_changelist`, `core.view_severityscale`);
+    Technicians (`admin:core_technician_changelist`, `core.view_technician`).
   - contracts: Clients (`admin:core_client_changelist`, `core.view_client`); Contracts
     (`admin:core_contract_changelist`, `core.view_contract`); Sites
     (`admin:core_site_changelist`, `core.view_site`); Locations
     (`admin:core_location_changelist`, `core.view_location`); Assets
-    (`admin:core_asset_changelist`, `core.view_asset`); Technicians
-    (`admin:core_technician_changelist`, `core.view_technician`).
+    (`admin:core_asset_changelist`, `core.view_asset`).
   - admin: Users (`admin:auth_user_changelist`, `auth.view_user`); Audit log
     (`admin:core_auditentry_changelist`, `core.view_auditentry`); System administration
     (`admin:index`, `superuser`).
@@ -98,8 +98,10 @@ each module's in `INSTALLED_APPS` order, each in its declared order. `url` is th
   Workbook copies (`admin:rounds_workbookcopy_changelist`, `rounds.view_workbookcopy`).
 - returns, section returns: Returns (`admin:returns_return_changelist`, `returns.view_return`);
   Round results (`admin:returns_roundresult_changelist`, `returns.view_roundresult`).
-- pricing, section contracts: Rate lines, Labour classes, Labour roles, Work types, Contract
-  labour rates (their admin changelists, `pricing.view_<model>`).
+- pricing: section setup: Labour classes, Labour roles, Work types; section contracts: Rate
+  lines, Contract labour rates (their admin changelists, `pricing.view_<model>`). The rule
+  (Caleb, 2026-12-26): Setup holds what the company builds once (catalogues); Contracts holds
+  what belongs to one customer (sites, assets, rules, templates and that contract's prices).
 - quotes, section quotes: Quotes (`admin:quotes_quote_changelist`, `quotes.view_quote`).
 - reports: no entries yet (so the Reports section is hidden).
 
