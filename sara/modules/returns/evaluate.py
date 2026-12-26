@@ -16,8 +16,8 @@ from sara.core.models import (
     Asset, AssetClass, AssetClassAlias, ClassGroup, Field, Frequency, Location, Manufacturer,
     ManufacturerAlias, Round, SeverityLevel, Technician,
 )
-from sara.modules.rounds import api as rounds_api
-from sara.modules.work_order_rules import api as rules_api
+import sara.modules.rounds.api as rounds_api
+import sara.modules.work_order_rules.api as rules_api
 
 from . import reader
 from .models import ReturnRow, RoundResult
@@ -187,8 +187,12 @@ def evaluate(ret) -> list[RowEval]:
     ctx = Ctx(ret)
     rows = list(ret.rows.select_related("asset__location", "asset__asset_class").order_by("id"))
     res = {}
+    prefixes = {r.id: f"{r.sheet} row {r.row_number}: " for r in rows}
     for e in ret.exceptions.all():
-        res.setdefault(e.row_id, {})[(e.kind, e.message)] = e
+        bare = e.message
+        if e.row_id in prefixes and bare.startswith(prefixes[e.row_id]):
+            bare = bare[len(prefixes[e.row_id]):]
+        res.setdefault(e.row_id, {})[(e.kind, bare)] = e
     sheet_keys = {}
     for s in reader.read_sheets(reader.load(_file_bytes(ret))):
         sheet_keys[s.title] = s.keys
@@ -253,6 +257,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         return ev
     if cells.get("_duplicate"):
         add("duplicate_row", f"asset {info_ref} appears twice; this row is ignored unless you accept it instead.")
+        return ev
+    if row.kind == ReturnRow.Kind.BLANK:
         return ev
     asset = row.asset
     is_new = row.kind == ReturnRow.Kind.NEW
@@ -549,8 +555,9 @@ def _work_orders(ctx, ev, rres, add):
     for fq in ctx.freqs:
         matches[fq.pk] = rules_api.rules_matching_levels(
             ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced)
-    from sara.modules.work_order_rules.api import list_rules  # noqa: F401  (billable flag below)
-    billable = {r["id"]: r.get("billable", True) for r in list_rules(ctx.contract.pk)}
+    if not hasattr(ctx, "billable"):
+        ctx.billable = {r["id"]: r.get("billable", True) for r in rules_api.list_rules(ctx.contract.pk)}
+    billable = ctx.billable
     due = sorted(ctx.freqs, key=lambda x: -x.months)
     if ctx.supersede:
         top = next((fq for fq in due if matches[fq.pk]), None)

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from django.core.exceptions import ValidationError
 from openpyxl import load_workbook
 
-from sara.modules.rounds import api as rounds_api
+import sara.modules.rounds.api as rounds_api
 
 NOT_SARA = "This is not a SARA round workbook."
 SKIP_SHEETS = {"Tasks", "Help", "Lists", "Meta"}
