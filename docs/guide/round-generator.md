@@ -10,11 +10,15 @@ A copy is one workbook handed to one or more technicians. The round page lists e
 
 ## Allocating assets
 
-Choose the number of copies, then for each copy enter the technicians' initials separated by commas and how the assets are chosen. "All assets" takes everything; "Subsystem" and "Building" take the names you list; "Asset refs" takes the listed refs such as A000123. Saving replaces any earlier allocation for the round. The allocation is refused, and nothing is saved, when an asset would be in no copy, when it would be in more than one copy, when a technician, subsystem, building or asset ref is not known, or when the round has already been issued. The message names the assets or names at fault so you can correct the form and save again.
+Choose the number of copies, then for each copy enter the technicians' initials separated by commas and how the assets are chosen. "All assets" takes everything; "Subsystem" and "Level 1" take the names you list ("Building" is still accepted for "Level 1"); "Asset refs" takes the listed refs such as A000123. Saving replaces any earlier allocation for the round. The allocation is refused, and nothing is saved, when an asset would be in no copy, when it would be in more than one copy, when a technician, subsystem, level 1 name or asset ref is not known, or when the round has already been issued. The message names the assets or names at fault so you can correct the form and save again.
 
 ## Generating workbooks
 
 The Generate button builds the workbook for every live copy. Each workbook has one sheet per subsystem, a Tasks sheet listing the checks for each asset class and applied frequency, and a Help sheet for the technician. The contract must have a severity scale first, because the defect severity list comes from it. If the contract has no sheet template, the default template with all fields is created and used. Workbooks have no macros. Download names look like DEMO-S1_2027-H1_copy1_v1.xlsx.
+
+## Parent barcode and filters
+
+Each subsystem sheet has a parent barcode column naming the cabinet, rack or panel an asset sits in. It is pre-filled from the register, and its dropdown lists the containers on the site. A barcode that is not listed is accepted with a warning, so a container missing from the register can still be recorded. Row 2 of every sheet has filter buttons over all columns and data rows, so a technician can show one location or look up a container's barcode. Sorting is allowed. Which columns appear is set in the sheet template, see the Sheet Designer guide.
 
 ## Regenerating
 

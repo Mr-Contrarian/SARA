@@ -13,7 +13,7 @@ from . import api
 from .models import WorkbookCopy
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-ALLOCATE_CHOICES = [("all", "All assets"), ("subsystem", "Subsystem"), ("building", "Building"), ("assets", "Asset refs")]
+ALLOCATE_CHOICES = [("all", "All assets"), ("subsystem", "Subsystem"), ("level1", "Level 1 (top location)"), ("assets", "Asset refs")]
 MAX_COPIES = 50
 
 

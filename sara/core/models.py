@@ -89,6 +89,9 @@ class Site(Timestamped):
     def clean(self):
         if not (self.level1_name or "").strip():
             raise ValidationError({"level1_name": "The first location level must have a name."})
+        names = [(n or "").strip() for n in self.level_names()]
+        if any(not names[i] and names[i + 1] for i in range(3)):
+            raise ValidationError("Level names are filled left to right with no gaps.")
 
 
 class Location(Timestamped):

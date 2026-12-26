@@ -99,6 +99,10 @@ def workbook_to_json(data: bytes) -> dict:
             "hidden_columns": hidden_cols,
             "column_widths": widths,
             "freeze_panes": ws.freeze_panes,
+            "auto_filter": ws.auto_filter.ref,
+            "first_row_number_formats": {
+                c.column_letter: c.number_format for c in ws[3] if c.number_format != "General"
+            } if ws.max_row >= 3 else {},
             "protection": {k: getattr(ws.protection, k) for k in PROTECTION_FLAGS}
             | {"password": bool(ws.protection.password)},
             "unlocked": _ranges(unlocked),

@@ -1,15 +1,44 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from sara.core.models import Timestamped
+from sara.core.models import Field, Timestamped
 
-# Keys a template can never hide (brief stage 2, section 2). A catalogue key with no
-# TemplateField row in a template counts as hidden.
-LOCKED_KEYS = ("building", "subsystem", "asset_class", "result")
+# Core columns (spec 5a.5) in default order, with their default labels. A blank label on a
+# level column means "the site's level name"; on a Field column, the Field's label.
+CORE_COLUMNS = [
+    ("level1", ""),
+    ("level2", ""),
+    ("level3", ""),
+    ("level4", ""),
+    ("subsystem", "Subsystem"),
+    ("asset_class", "Asset class"),
+    ("parent_barcode", "Parent barcode"),
+    ("rate_variant", "Rate variant"),
+    ("result", "Result"),
+    ("defect_description", "Defect description"),
+    ("defect_severity", "Defect severity"),
+    ("tech_initials", "Tech initials"),
+    ("date_serviced", "Date serviced"),
+]
+CORE_KEYS = [k for k, _ in CORE_COLUMNS]
+CORE_LABELS = dict(CORE_COLUMNS)
+LEVEL_KEYS = ("level1", "level2", "level3", "level4")
+# The columns a technician fills in (the checksum leaves them out).
+ROUND_ENTRY_KEYS = ("result", "defect_description", "defect_severity", "tech_initials", "date_serviced")
+# Keys a template can never hide. A key with no TemplateField row in a template counts as hidden.
+LOCKED_KEYS = ("level1", "subsystem", "asset_class", "result")
+# Columns the technician must be able to type in, so they can never be read-only.
+NEVER_READ_ONLY = (
+    "subsystem", "result", "defect_description", "defect_severity", "tech_initials", "date_serviced",
+)
 
 
 def hidden_key_message(key):
     return f"The field '{key}' cannot be hidden."
+
+
+def read_only_message(key):
+    return f"The column '{key}' cannot be read-only."
 
 
 class SheetTemplate(Timestamped):
@@ -30,7 +59,7 @@ class SheetTemplate(Timestamped):
         return f"{self.name} v{self.version}"
 
     def missing_locked_keys(self):
-        """Locked keys that are absent or hidden in this (saved) template, in catalogue order."""
+        """Locked keys that are absent or hidden in this (saved) template, in column order."""
         shown = set(self.fields.filter(hidden=False).values_list("key", flat=True))
         return [k for k in LOCKED_KEYS if k not in shown]
 
@@ -42,46 +71,31 @@ class SheetTemplate(Timestamped):
 
 
 class TemplateField(Timestamped):
-    class Key(models.TextChoices):
-        BUILDING = "building", "Building"
-        LEVEL = "level", "Level"
-        AREA = "area", "Area"
-        SUBSYSTEM = "subsystem", "Subsystem"
-        ASSET_CLASS = "asset_class", "Asset class"
-        DESCRIPTION = "description", "Description"
-        MANUFACTURER = "manufacturer", "Manufacturer"
-        MODEL = "model", "Model"
-        SERIAL = "serial", "Serial"
-        BARCODE = "barcode", "Barcode"
-        RATE_VARIANT = "rate_variant", "Rate variant"
-        RESULT = "result", "Result"
-        CONDITION = "condition", "Condition"
-        DEFECT_DESCRIPTION = "defect_description", "Defect description"
-        DEFECT_SEVERITY = "defect_severity", "Defect severity"
-        NOTES = "notes", "Notes"
-        TECH_INITIALS = "tech_initials", "Tech initials"
-        DATE_SERVICED = "date_serviced", "Date serviced"
-
     template = models.ForeignKey(SheetTemplate, on_delete=models.CASCADE, related_name="fields")
-    key = models.CharField(max_length=30, choices=Key.choices)
-    label = models.CharField(max_length=100)
+    key = models.CharField(max_length=60, help_text="A core column key or the key of a field in the library.")
+    label = models.CharField(max_length=100, blank=True, help_text="Blank uses the default label.")
     order = models.PositiveIntegerField(default=0)
     hidden = models.BooleanField(default=False)
     required = models.BooleanField(default=False)
+    read_only = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["template_id", "order"]
         constraints = [models.UniqueConstraint(fields=["template", "key"], name="uniq_field_key_per_template")]
 
     def __str__(self):
-        return f"{self.key} ({self.label})"
+        return f"{self.key} ({self.label})" if self.label else self.key
 
     def clean(self):
+        if self.key not in CORE_KEYS and not Field.objects.filter(key=self.key).exists():
+            raise ValidationError({"key": f"unknown column key '{self.key}'"})
         if self.hidden and self.key in LOCKED_KEYS:
             raise ValidationError({"hidden": hidden_key_message(self.key)})
+        if self.read_only and self.key in NEVER_READ_ONLY:
+            raise ValidationError({"read_only": read_only_message(self.key)})
 
     def save(self, *args, **kwargs):
-        self.clean()  # the rule also holds for code paths that skip full_clean()
+        self.clean()  # the rules also hold for code paths that skip full_clean()
         super().save(*args, **kwargs)
 
 

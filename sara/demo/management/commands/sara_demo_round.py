@@ -9,8 +9,8 @@ from sara.modules.rounds import api as rounds_api
 SITE_CODE = "DEMO-S1"
 PERIOD = "2027-H1"
 COPIES = [
-    {"technicians": ["DT1"], "by": "building", "values": ["Block A"]},
-    {"technicians": ["DT2"], "by": "building", "values": ["Block B"]},
+    {"technicians": ["DT1"], "by": "level1", "values": ["Block A"]},
+    {"technicians": ["DT2"], "by": "level1", "values": ["Block B"]},
 ]
 
 
