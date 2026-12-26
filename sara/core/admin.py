@@ -128,11 +128,83 @@ def accept_suggested_parent(modeladmin, request, queryset):
     modeladmin.message_user(request, f"Parent set on {count} asset(s).", messages.SUCCESS)
 
 
+SITE_PARAM = "site__id__exact"
+
+
+def _chosen_site(request):
+    raw = request.GET.get(SITE_PARAM, "")
+    return models.Site.objects.filter(pk=raw).first() if raw.isdigit() else None
+
+
+class LocationLevelFilter(admin.SimpleListFilter):
+    """One filter per location level (stage 3b-3 section 6).
+
+    Shown only when one site is chosen and the site uses the level; lists the distinct values among
+    the assets already narrowed by the site and the higher levels; choosing a level clears the lower ones.
+    """
+
+    level = 1
+
+    def __init__(self, request, params, model, model_admin):
+        self.site = _chosen_site(request)
+        self.higher = {n: request.GET.get(f"level{n}", "") for n in range(1, self.level)}
+        super().__init__(request, params, model, model_admin)
+
+    @property
+    def title(self):
+        names = self.site.level_names() if self.site else []
+        return names[self.level - 1] if len(names) >= self.level and names[self.level - 1] else f"Level {self.level}"
+
+    def _narrowed(self):
+        qs = models.Asset.objects.filter(site=self.site)
+        for n, value in self.higher.items():
+            if value:
+                qs = qs.filter(**{f"location__level{n}": value})
+        return qs
+
+    def has_output(self):
+        if self.site is None:
+            return False
+        names = self.site.level_names()
+        return len(names) >= self.level and bool((names[self.level - 1] or "").strip())
+
+    def lookups(self, request, model_admin):
+        if not self.has_output():
+            return []
+        field = f"location__level{self.level}"
+        values = self._narrowed().exclude(**{field: ""}).values_list(field, flat=True).distinct().order_by(field)
+        return [(v, v) for v in values]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if self.site is None or not value:
+            return queryset  # level parameters are ignored when no site is chosen
+        return queryset.filter(**{f"location__level{self.level}": value})
+
+    def choices(self, changelist):
+        lower = [f"level{n}" for n in range(self.level + 1, 5)]
+        yield {"selected": self.value() is None, "query_string": changelist.get_query_string(remove=[self.parameter_name] + lower),
+               "display": "All"}
+        for lookup, title in self.lookup_choices:
+            yield {"selected": self.value() == str(lookup),
+                   "query_string": changelist.get_query_string({self.parameter_name: lookup}, lower),
+                   "display": title}
+
+
+def _level_filter(n):
+    return type(f"Level{n}Filter", (LocationLevelFilter,), {"level": n, "parameter_name": f"level{n}"})
+
+
 @admin.register(models.Asset)
 class AssetAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
     form = AssetForm
-    list_display = ("asset_ref", "description", "site", "location", "asset_class", "status")
-    list_filter = ("status", "site", "asset_class__group")
+    list_display = ("asset_ref", "description", "site", "location_path", "asset_class", "status")
+    list_filter = ("status", "site", _level_filter(1), _level_filter(2), _level_filter(3), _level_filter(4),
+                   "asset_class__group")
+
+    @admin.display(description="Location", ordering="location__level1")
+    def location_path(self, obj):
+        return " / ".join(obj.location.path()) if obj.location_id else ""
     readonly_fields = ("asset_ref", "suggested_parents")
     actions = [accept_suggested_parent]
 
@@ -182,9 +254,14 @@ class AssetAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
         if hits:  # an exact barcode match: the container and its contents
             return queryset.filter(pk__in=hits), False
         query = Q(asset_ref__icontains=term)
+        for n in range(1, 5):
+            query |= Q(**{f"location__level{n}__icontains": term})
         description = field_for_role("description")
         if description:
             query |= Q(**{f"values__{description.key}__icontains": term})
+        barcode = field_for_role("barcode")
+        if barcode:  # only classes that have a barcode field hold the key, so others never match
+            query |= Q(**{f"values__{barcode.key}__icontains": term})
         return queryset.filter(query), False
 
 
