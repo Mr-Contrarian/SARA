@@ -104,3 +104,26 @@ def test_normaliser_turns_refs_inside_text_into_tokens(world):
     wb.save(buf)
     cells = workbook_to_json(buf.getvalue())["sheets"][0]["cells"]
     assert cells["A3"] == "@1" and cells["C3"] == "CA-@1" and cells["C4"] == "CA-A000999"
+
+
+def test_tasks_sheet_supersede_keeps_highest_covered_frequency_each_keeps_all(world):
+    from sara.core.models import Contract
+    from sara.modules.rounds.models import WorkbookCopy as Copy
+
+    contract = Contract.objects.get(pk=world["contract"].pk)
+    site = contract.sites.get()
+    cctv = ClassGroup.objects.get(name="CCTV", parent__isnull=True)
+    upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=cctv.pk,
+                frequency_id=freq("12M").pk, valid_from=date(2027, 1, 1))
+    cls = AssetClass.objects.get(name="F3 Cam")
+    class_api.set_task_list(cls.pk, freq("12M").pk, ["Annual step"], site_id=site.pk)
+
+    def frequencies(rule):
+        Contract.objects.filter(pk=contract.pk).update(multi_frequency_rule=rule)
+        copy = Copy.objects.get(pk=world["cid"])
+        api.generate(copy.pk)
+        wb = load_workbook(io.BytesIO(Copy.objects.get(pk=copy.pk).file.read()))
+        return sorted({r[2].value for r in wb["Tasks"].iter_rows(min_row=2)})
+
+    assert frequencies("each") == ["12M", "6M"]
+    assert frequencies("supersede") == ["12M"]
