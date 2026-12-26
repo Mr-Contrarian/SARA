@@ -568,7 +568,11 @@ pass before any commit to a stage branch and before every merge to main.
    new model with every Stage 1 and 2 test still meaningful; a generated workbook opens in Excel
    with the site's level names, dependent level dropdowns, the Field only on its subsystem's
    sheet and a parent-barcode dropdown of container barcodes.
-3. Return Review: Accept: field values are stored as evidence and as the register's current
+3a. App shell (done). 3b is split (Caleb, 2026-12-26):
+3b-1. Model to workbook: integrity rules, field inventory model changes, task lists per site,
+   workbook format 3, end-to-end scenario steps 1 to 3 (docs/briefs/stage-3b1.md). Accept: the
+   brief's section 9. Rounds may use work_order_rules.api (Caleb, 2026-12-26).
+3b-2. Return Review (workbook back into SARA): Accept: field values are stored as evidence and as the register's current
    value; a child naming a container added in the same return is linked to it; round trip of a filled workbook with new, changed, removed, deleted
    and invalid rows gives the correct diff, and approval updates the register; a round issued
    as two allocated copies imports each copy separately, and the Assurance Report splits by
@@ -599,8 +603,8 @@ thin before any part is made thick.
    import, approval, then the register, results, defects, billing lines and report totals are
    asserted. Steps not built yet are marked expected-to-fail. Every stage turns its steps green
    and may never turn an earlier step red. A stage does not pass on screens alone.
-3. Order from here: field inventory and traceability; end-to-end scenario; 3b (import and
-   Return Review); 4 thin (billing lines and the four reports, plain layouts), which closes the
+3. Order from here: field inventory and traceability; end-to-end scenario; 3b-1 (model to
+   workbook, with the scenario); 3b-2 (import and Return Review); 4 thin (billing lines and the four reports, plain layouts), which closes the
    loop; then 4b (setup screens), polish, and section 16 items.
 4. Every brief names the link of the loop it completes and the scenario steps it turns green.
 5. Changes to stage order or scope are agreed by Caleb before the brief is written.
