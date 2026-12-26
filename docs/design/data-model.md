@@ -216,3 +216,102 @@ Rules for datafixes:
 3. Never edit asset_ref, field keys or anything under the evidence chain (returns_roundresult)
    without a written reason in the audit entry.
 4. Value list items are retired (retired_at), never deleted.
+
+## 7. Field inventory (DRAFT, from Caleb's technician-facing headers, 2026-12-26)
+
+Status: draft for Caleb's sign-off. Nothing here is built until it is moved into the spec.
+Kinds: CORE (SARA owns it; automation depends on it; always on the workbook), READY (shipped in
+the default field library; can be hidden or relabelled), PACK (an industry starter-pack field:
+an ordinary user-defined field, restricted to the subsystems or classes it applies to), DERIVED
+(SARA calculates it; read-only), LATER. Direction: pre-filled from the register, tech enters, or
+both (pre-filled and corrected on site; import diff).
+
+### 7.1 Register and location
+1. Location levels 1-4 (site names them, e.g. Building, Floor, Area/Wing, Room). CORE. Both: a
+   new location from site is an import flag.
+2. Subsystem. CORE (top-level class group). Pre-filled; tech picks for a new asset.
+3. Asset class. CORE. Pre-filled; tech picks for a new asset. "Other" is accepted on import only
+   as an exception the coordinator resolves to a real class: an "Other" asset has no task list,
+   no rate line and no client code, so it can be neither serviced to a plan nor billed.
+4. Asset ref. CORE, SARA-issued, never reused.
+5. Full location description. DERIVED: site code + levels joined with "/".
+6. Description, manufacturer, model, barcode, serial number. READY (exist).
+7. Condition rating. READY (exists; list). Tech enters each visit: stored on the result as
+   evidence and as the register's current value.
+8. Date of install (if known). READY, new, date. Both. Feeds asset-age reporting later.
+9. Client asset ID (the client's own CMMS id). READY, new. Pre-filled, read-only on the sheet.
+10. Client classification codes (the client's code for each subsystem and asset class).
+    DERIVED from a new table: client_id + class_group_id or asset_class_id -> code, unique per
+    client. Shown read-only on the sheet; carried on the billing export.
+11. IP / system ID, MAC address. PACK (electronic security).
+12. VMS matrix number. PACK, applies to CCTV cameras only.
+13. Service tag (warranty and parts id on head-end units: servers, NVRs). PACK, applies to
+    head-end classes only.
+14. Device login details. NOT STORED. At most a text reference to where the credentials are
+    held; passwords never go into the register or onto a workbook.
+15. Area serviced (a device that covers an area other than where it sits). LATER: an optional
+    "serves location" link to core_location, for "what covers area X" reports.
+
+### 7.2 Per visit (the service result)
+1. Work order(s). DERIVED from work order rules: one per frequency due, joined " / ". Rules are
+   per site, per subsystem (class group), per frequency, which the current model already fits.
+2. Result. CORE. Replaces a yes/no "job plan carried out": Pass, Fail - defect raised, Not tested
+   - no access, Not tested - other, Removed, New asset. One result per asset per visit covers
+   every frequency due on that visit.
+3. Technician initials. CORE. Several technicians per asset (e.g. "SP/CH"): stored as text as
+   written, plus a link to each core_technician resolved at import.
+4. Date serviced. CORE.
+5. Tech notes. CORE, new, per visit, INTERNAL: notes for the quoter or supervisor; never shown on
+   customer-facing reports. Today's ready-made "notes" register field is the wrong home (it is a
+   permanent asset attribute).
+6. "Defects" yes/no. DROPPED: it is the inverse of the result; reports derive it.
+
+### 7.3 Defect (customer-facing text plus the quote inputs)
+1. Defect description. CORE, customer-facing.
+2. Severity. CORE (contract's scale).
+3. Material required, labour required, plant/equipment required. CORE, new, tech enters,
+   INTERNAL. The tech's on-site estimate; the Quote Builder starts a quote from them.
+
+### 7.4 Field audience
+Fields gain an audience: customer (default) or internal. Customer-facing reports and exports leave
+internal fields out. Applies to user-defined fields too.
+
+## 8. Model changes the inventory implies (DRAFT)
+
+1. Billing per frequency. Each frequency due on a visit is invoiced separately under its own work
+   order. Contract default changes to "bill each frequency"; "higher frequency supersedes" stays
+   as an option. returns_roundresult stays one per asset per visit (the evidence) and gains
+   frequencies serviced (M2M core_frequency); its single work_order_rule_id and frequency_id go.
+   billing_billingline (4.2) becomes one row per result per matched rule. The Tasks sheet shows
+   every frequency due in bill-each mode (it already does).
+2. Task lists: scope preset or site. Presets form a library (starter packs); a site gets copies
+   it can edit; source_preset_id keeps the link (same pattern as severity scales).
+   class_library_tasklist gains site_id -> core_site (null = preset) and source_preset_id; unique
+   (site, class, frequency).
+3. Starter packs (LATER): a bundle of classes, PACK fields, value lists, preset task lists and
+   default frequencies for one industry, loaded into a new install.
+4. New: core_clientclasscode (client_id, class_group_id or asset_class_id, code).
+5. New defect columns: material_required, labour_required, plant_required (text).
+6. New result columns: tech_notes (text, internal); technicians (M2M core_technician).
+7. core_field gains audience (customer | internal).
+
+## 9. Traceability (DRAFT): every report value to its source
+
+1. Asset Register: site, location levels (core_location), subsystem and class (core_classgroup,
+   core_assetclass), status, every customer-audience field (core_asset.values), last serviced
+   date = latest returns_roundresult.date_serviced, client asset ID and client codes (7.1).
+   Source of every value: the register, maintained by import approval.
+2. Assurance: assets due = assets of the site matched by a work order rule for a frequency in the
+   round; serviced = result Pass or Fail; not tested with reason = the two Not tested results;
+   not reported = due with no result; coverage % by site and subsystem; grouping by date serviced
+   and technician (7.2.3 link). Every value is written by import approval.
+3. Defect: core_defect description, severity, status, location; quote status from
+   quotes_quoteline.defect -> quotes_quote.status. Internal estimate fields excluded.
+4. Billing Report and Billing Export: billing_billingline (contract number, client WO,
+   contractor WO, asset ref, class, client codes, frequency, qty, unit price, total); lump sums
+   one line per fixed-price rule; unmatched or unpriced results listed as exceptions. Written at
+   approval from result + work order rule + rate line.
+5. Quote: defect (description, severity, asset, location) + the tech's material, labour and plant
+   estimates + labour card lookup (8b) + rate lines.
+Gaps found: none left once 7 and 8 are accepted; 7.1.15 (area serviced) is reported only after
+it is built.
