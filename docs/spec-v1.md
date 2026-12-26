@@ -364,6 +364,10 @@ Business Central (resource groups, work types, project-specific prices) handle i
    system asset ref; RoundResults and Defects are created; asset history updated.
 5. A row deleted by the technician means "not reported", never "removed". Removal only via the
    Removed result.
+6. Exceptions are resolved with fixed actions only (Caleb, 2026-12-26): accept, skip the row, or
+   pick the right class, location or manufacturer (picking a manufacturer saves the written text
+   as an alias). Anything else: reject the return; the technician corrects the same file and it
+   is uploaded again. Editing cells in Return Review is later (section 16).
 
 ## 10. Reports
 
@@ -575,9 +579,11 @@ pass before any commit to a stage branch and before every merge to main.
 3b-2. Return Review (workbook back into SARA): Accept: field values are stored as evidence and as the register's current
    value; a child naming a container added in the same return is linked to it; round trip of a filled workbook with new, changed, removed, deleted
    and invalid rows gives the correct diff, and approval updates the register; a round issued
-   as two allocated copies imports each copy separately, and the Assurance Report splits by
-   date and initials.
-4. Rate Card, Labour Card, Quote Builder, reports: Accept: Billing Report totals (per-asset and
+   as two allocated copies imports each copy separately (docs/briefs/stage-3b2.md). The
+   Assurance Report's split by date and initials moves to stage 4 with the other reports
+   (Caleb, 2026-12-26).
+4. Rate Card, Labour Card, Quote Builder, reports: Accept: the Assurance Report groups by
+   attendance date and technician initials; Billing Report totals (per-asset and
    lump sum) match a hand calculation on demo data; unpriced items show as exceptions; a quote
    with a needs_inspection defect excludes it; labour lines follow the 8b lookup order.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
@@ -665,6 +671,10 @@ IDs and client classification codes are carried to reports and the billing expor
 passwords are never stored; a "Defects" yes/no column is not needed (reports derive it); several
 technicians may service one asset. Field inventory and traceability: docs/design/data-model.md
 sections 7 to 9.
+
+- 2026-12-26 (Caleb): 3b-2 scope agreed: thin exception handling (9.6); the Assurance Report
+  split moves to stage 4; carry-overs from 3b-1 grading (a test per protected link, database
+  refusals for a class or manufacturer renamed to an alias and for a rule scope link off-site).
 
 ## 15. Open questions
 
