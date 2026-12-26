@@ -440,7 +440,7 @@ def build(copy, template, version: int, generated_at: datetime):
     classes_present = {a.asset_class_id: a.asset_class for a in assets}
     ordered = sorted(classes_present.values(), key=lambda c: (tree.subsystem_name(c), tree.display[c.pk]))
     lists = {(d["asset_class_id"], d["frequency_id"]): d["tasks"]
-             for d in list_task_lists([c.pk for c in ordered])}
+             for d in list_task_lists([c.pk for c in ordered], site_id=rnd.site_id)}
     freqs = _applied_frequencies(rnd, contract)
     row = 2
     for cls in ordered:

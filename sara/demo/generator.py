@@ -70,6 +70,7 @@ def reset() -> None:
             Defect.objects.filter(location__site=site).delete()
             rounds_api.delete_site_rounds(site.pk)
             rules_api.delete_site_rules(site.pk)
+            class_api.delete_site_task_lists(site.pk)
             Asset.objects.filter(site=site).delete()
             Location.objects.filter(site=site).delete()
             site.delete()
@@ -146,6 +147,7 @@ def generate(seed: int) -> dict:
     for code, name, buildings in SITES:
         site = Site.objects.create(
             contract=contract, code=code, name=name, address="1 Example Street", level4_name="")
+        class_api.copy_presets_to_site(site.pk)  # the site's own lists, copied from the presets
         sites[code] = (site, [
             Location.objects.create(site=site, level1=b, level2=lvl, level3="Main")
             for b, levels in buildings.items() for lvl in levels
