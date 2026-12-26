@@ -22,7 +22,7 @@ from sara.core.models import (
     Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, SeverityLevel, Technician,
 )
 from sara.modules.class_library.api import list_task_lists
-from sara.modules.work_order_rules.api import covered_pairs
+from sara.modules.work_order_rules.api import covered_group_frequencies, covered_pairs, covered_subsystems
 
 from .models import CORE_LABELS, LEVEL_KEYS, ROUND_ENTRY_KEYS
 
@@ -233,9 +233,14 @@ def build(copy, template, version: int, generated_at: datetime):
     for a in assets:
         by_sub.setdefault(tree.subsystem_name(a.asset_class), []).append(a)
     alloc = copy.allocation or {}
+    freq_ids = [f.pk for f in rnd.frequencies.all()]
+    on = rnd.planned_start or date.today()
     if alloc.get("by") == "subsystem":
         for name in alloc.get("values", []):
             by_sub.setdefault(name, [])
+    else:  # a sheet for every subsystem the site's rules cover (brief 2.1)
+        for gid in covered_subsystems(site.pk, freq_ids, on):
+            by_sub.setdefault(tree.groups[gid].name, [])
     sub_names = sorted(by_sub)
     for name in sub_names:
         by_sub[name].sort(key=lambda a: (
@@ -460,10 +465,26 @@ def build(copy, template, version: int, generated_at: datetime):
     for letter, width in zip("ABCDE", (24, 30, 12, 8, 80)):
         ws.column_dimensions[letter].width = width
     classes_by_id = {a.asset_class_id: a.asset_class for a in assets}
+    pairs_all = _task_pairs(rnd, contract, assets)
+    # classes with no assets on this copy, under a subsystem it has a sheet for: every frequency a rule names
+    rule_pairs = covered_group_frequencies(site.pk, freq_ids, on)
+    freqs_by_id = {f.pk: f for f in rnd.frequencies.all()}
+    for name in sub_names:
+        root_id = tree.root_id_by_name(name)
+        for ac in (tree.classes_by_root.get(root_id, []) if root_id is not None else []):
+            if ac.pk in classes_by_id:
+                continue
+            chain = {ac.group_id, *(g.pk for g in tree.groups[ac.group_id].ancestors())}
+            found = sorted({freqs_by_id[f] for g, f in rule_pairs if g in chain}, key=lambda f: (f.months, f.code))
+            if contract.multi_frequency_rule == contract.MultiFrequencyRule.SUPERSEDE:
+                found = found[-1:]
+            if found:
+                classes_by_id[ac.pk] = ac
+                pairs_all += [(ac.pk, f) for f in found]
     lists = {(d["asset_class_id"], d["frequency_id"]): d["tasks"]
              for d in list_task_lists(list(classes_by_id), site_id=rnd.site_id)}
     task_rows = []  # (subsystem, class display, months, code, step, task)
-    for class_id, fr in _task_pairs(rnd, contract, assets):
+    for class_id, fr in pairs_all:
         cls = classes_by_id[class_id]
         head = (tree.subsystem_name(cls), tree.display[class_id], fr.months, fr.code)
         tasks = lists.get((class_id, fr.pk)) or []

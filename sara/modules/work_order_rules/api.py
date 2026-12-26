@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from sara.core.locations import covers
-from sara.core.models import AssetClass, Location
+from sara.core.models import AssetClass, ClassGroup, Location
 
 from .models import WorkOrderRule
 from .overlap import ranges_intersect, scopes_intersect  # noqa: F401  (re-exported)
@@ -118,6 +118,30 @@ def covered_pairs(
             if not nodes or any(covers(n, locations[loc_id]) for n in nodes):
                 out.add((class_id, r.frequency_id))
     return out
+
+
+def _valid_rules(site_id: int, frequency_ids, on: date):
+    return _valid_on(WorkOrderRule.objects.filter(site_id=site_id, frequency_id__in=list(frequency_ids)), on)
+
+
+def covered_subsystems(site_id: int, frequency_ids: list[int], on: date) -> set[int]:
+    """Ids of the top-level class groups (subsystems) under which a rule of the site, valid on `on` for
+    one of the frequencies, has its class group. Scope is ignored."""
+    groups = {g.pk: g.parent_id for g in ClassGroup.objects.all()}
+    out: set[int] = set()
+    for gid in _valid_rules(site_id, frequency_ids, on).values_list("class_group_id", flat=True).distinct():
+        seen = set()
+        while groups.get(gid) is not None and gid not in seen:
+            seen.add(gid)
+            gid = groups[gid]
+        out.add(gid)
+    return out
+
+
+def covered_group_frequencies(site_id: int, frequency_ids: list[int], on: date) -> set[tuple[int, int]]:
+    """(class_group_id, frequency_id) of every rule of the site valid on `on` for one of the
+    frequencies. Scope is ignored."""
+    return set(_valid_rules(site_id, frequency_ids, on).values_list("class_group_id", "frequency_id"))
 
 
 def delete_site_rules(site_id: int) -> int:
