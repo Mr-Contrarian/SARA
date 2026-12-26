@@ -20,7 +20,7 @@ from sara.core.models import (
 from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
 from sara.modules.class_library.models import TaskList
 from sara.modules.quotes.models import Quote, QuoteLine
-from sara.modules.returns.models import Return, RoundResult
+from sara.modules.returns.models import Return, ResultWorkOrder, ReturnRow, RoundResult
 from sara.modules.rounds.models import CopyAsset, WorkbookCopy
 from sara.modules.work_order_rules.models import WorkOrderRule
 
@@ -192,7 +192,39 @@ def b_quoteline_defect():
     return defect, QuoteLine.objects.create(quote=quote, kind="remedial", defect=defect, unit_price=1), []
 
 
+def b_returnrow_asset():
+    asset = make_asset()
+    _copy, ret = _return(_round(asset.site))
+    row = ReturnRow.objects.create(
+        return_ref=ret, sheet="CCTV", row_number=3, asset=asset, kind=ReturnRow.Kind.BLANK, checksum_ok=True)
+    return asset, row, []
+
+
+def _work_order():
+    asset = make_asset()
+    rnd = _round(asset.site)
+    _copy, ret = _return(rnd)
+    result = _result(rnd, asset, ret)
+    rule = WorkOrderRule.objects.create(
+        contract=asset.site.contract, site=asset.site, class_group=asset.asset_class.group,
+        frequency=freq("6M"), valid_from=date(2026, 1, 1))
+    return result, rule, ResultWorkOrder.objects.create(result=result, frequency=freq("6M"), rule=rule)
+
+
+def b_workorder_result():
+    result, _rule, wo = _work_order()
+    return result, wo, []
+
+
+def b_workorder_rule():
+    _result_, rule, wo = _work_order()
+    return rule, wo, []
+
+
 BUILDERS = {
+    "returns.ReturnRow.asset": b_returnrow_asset,
+    "returns.ResultWorkOrder.result": b_workorder_result,
+    "returns.ResultWorkOrder.rule": b_workorder_rule,
     "core.Contract.client": b_client,
     "core.Site.contract": b_contract_site,
     "core.Location.site": b_location_site,
