@@ -7,6 +7,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Alarm Panel",
+      "client_asset_id": "CA-A000001",
+      "date_installed": null,
       "description": "Demo Alarm Panel 01",
       "level": "Ground",
       "model": "DM-237",
@@ -23,6 +25,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "CA-A000002",
+      "date_installed": "2024-02-15",
       "description": "Demo Card Reader 02",
       "level": "Level 1",
       "model": "DM-682",
@@ -39,6 +43,8 @@
       "building": "Block B",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "CA-A000003",
+      "date_installed": null,
       "description": "Demo Door Controller 03",
       "level": "Ground",
       "model": "DM-967",
@@ -55,6 +61,8 @@
       "building": "Block A",
       "cable_type": "Cat6",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "CA-A000004",
+      "date_installed": "2024-04-15",
       "description": "Demo Fixed Camera 04",
       "level": "Ground",
       "model": "DM-921",
@@ -71,6 +79,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "CA-A000005",
+      "date_installed": "2024-05-15",
       "description": "Demo PIR Detector 05",
       "level": "Level 1",
       "model": "DM-882",
@@ -87,6 +97,8 @@
       "building": "Block B",
       "cable_type": "Coax",
       "class": "Demo Recorder",
+      "client_asset_id": "CA-A000006",
+      "date_installed": null,
       "description": "Demo Recorder 06",
       "level": "Ground",
       "model": "DM-164",
@@ -103,6 +115,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "CA-A000007",
+      "date_installed": null,
       "description": "Demo Door Controller 07",
       "level": "Ground",
       "model": "DM-220",
@@ -119,6 +133,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "CA-A000008",
+      "date_installed": "2024-08-15",
       "description": "Demo PIR Detector 08",
       "level": "Level 1",
       "model": "DM-879",
@@ -135,6 +151,8 @@
       "building": "Block B",
       "cable_type": "Coax",
       "class": "Demo Recorder",
+      "client_asset_id": "CA-A000009",
+      "date_installed": null,
       "description": "Demo Recorder 09",
       "level": "Ground",
       "model": "DM-583",
@@ -151,6 +169,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "CA-A000010",
+      "date_installed": null,
       "description": "Demo Door Controller 10",
       "level": "Ground",
       "model": "DM-488",
@@ -167,6 +187,8 @@
       "building": "Block A",
       "cable_type": "Fibre",
       "class": "Demo Recorder",
+      "client_asset_id": "CA-A000011",
+      "date_installed": null,
       "description": "Demo Recorder 11",
       "level": "Level 1",
       "model": "DM-196",
@@ -183,6 +205,8 @@
       "building": "Block B",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "CA-A000012",
+      "date_installed": null,
       "description": "Demo Door Controller 12",
       "level": "Ground",
       "model": "DM-129",
@@ -199,6 +223,8 @@
       "building": "Block A",
       "cable_type": "Cat6",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "CA-A000013",
+      "date_installed": "2024-01-15",
       "description": "Demo Fixed Camera 13",
       "level": "Ground",
       "model": "DM-543",
@@ -215,6 +241,8 @@
       "building": "Block A",
       "cable_type": "Fibre",
       "class": "Demo Recorder",
+      "client_asset_id": "CA-A000014",
+      "date_installed": null,
       "description": "Demo Recorder 14",
       "level": "Level 1",
       "model": "DM-880",
@@ -231,6 +259,8 @@
       "building": "Block B",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "CA-A000015",
+      "date_installed": null,
       "description": "Demo Door Controller 15",
       "level": "Ground",
       "model": "DM-812",
@@ -247,6 +277,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Alarm Panel",
+      "client_asset_id": "CA-A000016",
+      "date_installed": null,
       "description": "Demo Alarm Panel 16",
       "level": "Ground",
       "model": "DM-372",
@@ -263,6 +295,8 @@
       "building": "Block A",
       "cable_type": "Fibre",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "CA-A000017",
+      "date_installed": "2024-05-15",
       "description": "Demo Fixed Camera 17",
       "level": "Level 1",
       "model": "DM-921",
@@ -279,6 +313,8 @@
       "building": "Block B",
       "cable_type": null,
       "class": "Demo Alarm Panel",
+      "client_asset_id": "CA-A000018",
+      "date_installed": null,
       "description": "Demo Alarm Panel 18",
       "level": "Ground",
       "model": "DM-705",
@@ -295,6 +331,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Alarm Panel",
+      "client_asset_id": "CA-A000019",
+      "date_installed": null,
       "description": "Demo Alarm Panel 19",
       "level": "Ground",
       "model": "DM-425",
@@ -311,6 +349,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "CA-A000020",
+      "date_installed": "2024-08-15",
       "description": "Demo Card Reader 20",
       "level": "Level 1",
       "model": "DM-122",
@@ -327,6 +367,8 @@
       "building": "Block B",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "CA-A000021",
+      "date_installed": null,
       "description": "Demo Door Controller 21",
       "level": "Ground",
       "model": "DM-765",
@@ -343,6 +385,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "CA-A000022",
+      "date_installed": "2024-10-15",
       "description": "Demo Card Reader 22",
       "level": "Ground",
       "model": "DM-109",
@@ -359,6 +403,8 @@
       "building": "Block A",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "CA-A000023",
+      "date_installed": "2024-11-15",
       "description": "Demo Card Reader 23",
       "level": "Level 1",
       "model": "DM-802",
@@ -375,6 +421,8 @@
       "building": "Block B",
       "cable_type": null,
       "class": "Demo Alarm Panel",
+      "client_asset_id": "CA-A000024",
+      "date_installed": null,
       "description": "Demo Alarm Panel 24",
       "level": "Ground",
       "model": "DM-532",
@@ -391,6 +439,8 @@
       "building": "Admin",
       "cable_type": null,
       "class": "Demo Alarm Panel",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Alarm Panel 01",
       "level": "Ground",
       "model": "DM-843",
@@ -407,6 +457,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "",
+      "date_installed": "2024-02-15",
       "description": "Demo Card Reader 02",
       "level": "Ground",
       "model": "DM-129",
@@ -423,6 +475,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Door Controller 03",
       "level": "Mezzanine",
       "model": "DM-640",
@@ -439,6 +493,8 @@
       "building": "Admin",
       "cable_type": "Cat6",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "",
+      "date_installed": "2024-04-15",
       "description": "Demo Fixed Camera 04",
       "level": "Ground",
       "model": "DM-327",
@@ -455,6 +511,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-05-15",
       "description": "Demo PIR Detector 05",
       "level": "Ground",
       "model": "DM-882",
@@ -471,6 +529,8 @@
       "building": "Workshop",
       "cable_type": "Coax",
       "class": "Demo Recorder",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Recorder 06",
       "level": "Mezzanine",
       "model": "DM-548",
@@ -487,6 +547,8 @@
       "building": "Admin",
       "cable_type": "Cat6",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "",
+      "date_installed": "2024-07-15",
       "description": "Demo Fixed Camera 07",
       "level": "Ground",
       "model": "DM-666",
@@ -503,6 +565,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Door Controller 08",
       "level": "Ground",
       "model": "DM-453",
@@ -519,6 +583,8 @@
       "building": "Workshop",
       "cable_type": "Coax",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "",
+      "date_installed": "2024-09-15",
       "description": "Demo Fixed Camera 09",
       "level": "Mezzanine",
       "model": "DM-793",
@@ -535,6 +601,8 @@
       "building": "Admin",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-10-15",
       "description": "Demo PIR Detector 10",
       "level": "Ground",
       "model": "DM-879",
@@ -551,6 +619,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "",
+      "date_installed": "2024-11-15",
       "description": "Demo Card Reader 11",
       "level": "Ground",
       "model": "DM-396",
@@ -567,6 +637,8 @@
       "building": "Workshop",
       "cable_type": "Coax",
       "class": "Demo Recorder",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Recorder 12",
       "level": "Mezzanine",
       "model": "DM-526",
@@ -583,6 +655,8 @@
       "building": "Admin",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-01-15",
       "description": "Demo PIR Detector 13",
       "level": "Ground",
       "model": "DM-757",
@@ -599,6 +673,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "",
+      "date_installed": "2024-02-15",
       "description": "Demo Card Reader 14",
       "level": "Ground",
       "model": "DM-290",
@@ -615,6 +691,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "",
+      "date_installed": "2024-03-15",
       "description": "Demo Card Reader 15",
       "level": "Mezzanine",
       "model": "DM-841",
@@ -631,6 +709,8 @@
       "building": "Admin",
       "cable_type": "Cat6",
       "class": "Demo Recorder",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Recorder 16",
       "level": "Ground",
       "model": "DM-223",
@@ -647,6 +727,8 @@
       "building": "Workshop",
       "cable_type": "Fibre",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "",
+      "date_installed": "2024-05-15",
       "description": "Demo Fixed Camera 17",
       "level": "Ground",
       "model": "DM-440",
@@ -663,6 +745,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-06-15",
       "description": "Demo PIR Detector 18",
       "level": "Mezzanine",
       "model": "DM-828",
@@ -679,6 +763,8 @@
       "building": "Admin",
       "cable_type": null,
       "class": "Demo PIR Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-07-15",
       "description": "Demo PIR Detector 19",
       "level": "Ground",
       "model": "DM-532",
@@ -695,6 +781,8 @@
       "building": "Workshop",
       "cable_type": "Fibre",
       "class": "Demo Recorder",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Recorder 20",
       "level": "Ground",
       "model": "DM-949",
@@ -711,6 +799,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Card Reader",
+      "client_asset_id": "",
+      "date_installed": "2024-09-15",
       "description": "Demo Card Reader 21",
       "level": "Mezzanine",
       "model": "DM-294",
@@ -727,6 +817,8 @@
       "building": "Admin",
       "cable_type": "Cat6",
       "class": "Demo Recorder",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Recorder 22",
       "level": "Ground",
       "model": "DM-390",
@@ -743,6 +835,8 @@
       "building": "Workshop",
       "cable_type": null,
       "class": "Demo Door Controller",
+      "client_asset_id": "",
+      "date_installed": null,
       "description": "Demo Door Controller 23",
       "level": "Ground",
       "model": "DM-611",
@@ -759,6 +853,8 @@
       "building": "Workshop",
       "cable_type": "Coax",
       "class": "Demo Fixed Camera",
+      "client_asset_id": "",
+      "date_installed": "2024-12-15",
       "description": "Demo Fixed Camera 24",
       "level": "Mezzanine",
       "model": "DM-502",
@@ -835,6 +931,53 @@
     "code": "DEMO",
     "name": "Demo Example Client"
   },
+  "client_class_codes": [
+    {
+      "class": "Demo Alarm Panel",
+      "code": "AC-ALAR",
+      "group": null
+    },
+    {
+      "class": "Demo Card Reader",
+      "code": "AC-CARD",
+      "group": null
+    },
+    {
+      "class": "Demo Door Controller",
+      "code": "AC-DOOR",
+      "group": null
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "code": "AC-FIXE",
+      "group": null
+    },
+    {
+      "class": "Demo PIR Detector",
+      "code": "AC-PIRD",
+      "group": null
+    },
+    {
+      "class": "Demo Recorder",
+      "code": "AC-RECO",
+      "group": null
+    },
+    {
+      "class": null,
+      "code": "SS-ACC",
+      "group": "Access Control"
+    },
+    {
+      "class": null,
+      "code": "SS-CCT",
+      "group": "CCTV"
+    },
+    {
+      "class": null,
+      "code": "SS-INT",
+      "group": "Intruder Detection"
+    }
+  ],
   "contract": {
     "end_date": "2028-12-31",
     "gst_setting": "exclusive",
@@ -1139,6 +1282,261 @@
     "name": "Demo severity scale",
     "source_preset": "Critical / Non-critical / Recommendation"
   },
+  "site_task_lists": [
+    {
+      "class": "Demo Alarm Panel",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Alarm Panel",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Card Reader",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Card Reader",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Card Reader",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Card Reader",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Door Controller",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Door Controller",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Door Controller",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Door Controller",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result",
+        "Check the camera view against the site record"
+      ]
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fixed Camera",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo PIR Detector",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo PIR Detector",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo PIR Detector",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo PIR Detector",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Recorder",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Recorder",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Recorder",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Recorder",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    }
+  ],
   "sites": [
     {
       "code": "DEMO-S1",

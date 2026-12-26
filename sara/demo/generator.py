@@ -13,7 +13,7 @@ from django.db import transaction
 
 from sara.core.locations import scope_node
 from sara.core.models import (
-    Asset, AssetClass, AssetClassAlias, Client, Contract, Defect, Field, Frequency, Location, Manufacturer,
+    Asset, AssetClass, AssetClassAlias, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Manufacturer,
     ManufacturerAlias, Site, SeverityLevel, SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
 )
 from sara.modules.class_library import api as class_api
@@ -34,6 +34,8 @@ LIST_KEY = "demo_cable_type"
 CABLE_TYPES = ["Cat6", "Fibre", "Coax"]
 CABLE_FIELD = "demo_cable_type"
 BATTERY_FIELD = "demo_battery_date"
+CAMERA_CLASS = "Demo Fixed Camera"
+CAMERA_EXTRA_STEP = "Check the camera view against the site record"
 DEMO_FIELD_KEYS = (CABLE_FIELD, BATTERY_FIELD)
 
 # subsystem -> [(class name, requires_barcode, variant_required, base price)]
@@ -148,6 +150,8 @@ def generate(seed: int) -> dict:
         site = Site.objects.create(
             contract=contract, code=code, name=name, address="1 Example Street", level4_name="")
         class_api.copy_presets_to_site(site.pk)  # the site's own lists, copied from the presets
+        if code == "DEMO-S1":  # the one list that differs from its preset
+            class_api.set_task_list(classes[CAMERA_CLASS].pk, freq["12M"].pk, TASKS["12M"] + [CAMERA_EXTRA_STEP], site_id=site.pk)
         sites[code] = (site, [
             Location.objects.create(site=site, level1=b, level2=lvl, level3="Main")
             for b, levels in buildings.items() for lvl in levels
@@ -174,8 +178,22 @@ def generate(seed: int) -> dict:
             )
             asset.full_clean()
             asset.save()
+            if code == "DEMO-S1":
+                asset.values["client_asset_id"] = f"CA-{asset.asset_ref}"
+            if not ac.container:
+                asset.values["date_installed"] = f"2024-{i % 12 + 1:02d}-15"
+            if code == "DEMO-S1" or not ac.container:
+                asset.full_clean()
+                asset.save()
         _assign_parents(site)
         assets_by_site[code] = list(Asset.objects.filter(site=site))
+
+    for sub_name in SUBSYSTEMS:
+        ClientClassCode.objects.create(
+            client=client, class_group=ClassGroup.objects.get(name=sub_name, parent__isnull=True),
+            code=f"SS-{sub_name[:3].upper()}")
+    for name, ac in classes.items():
+        ClientClassCode.objects.create(client=client, asset_class=ac, code=f"AC-{_letters(name.removeprefix('Demo '))[:4].upper()}")
 
     used = {(a.asset_class_id, a.rate_variant) for items in assets_by_site.values() for a in items}
     for sub_name in SUBSYSTEMS:
@@ -282,6 +300,8 @@ def dump() -> dict:
              "level": a.location.level2, "class": a.asset_class.name, "description": a.value("description"),
              "model": a.value("model"), "serial": a.value("serial"), "barcode": a.value("barcode"),
              "rate_variant": a.rate_variant,
+             "client_asset_id": str(a.value("client_asset_id")).replace(a.asset_ref, ref[a.asset_ref]),
+             "date_installed": (a.values or {}).get("date_installed"),
              "cable_type": (a.values or {}).get(CABLE_FIELD),
              "battery_date": (a.values or {}).get(BATTERY_FIELD),
              "parent_barcode": a.parent.value("barcode") if a.parent_id else None,
@@ -291,6 +311,16 @@ def dump() -> dict:
         "task_lists": [
             {"class": class_name[t["asset_class_id"]], "frequency": freq_code[t["frequency_id"]], "tasks": t["tasks"]}
             for t in class_api.list_task_lists(list(AssetClass.objects.filter(name__startswith="Demo ").values_list("id", flat=True)))
+        ],
+        "site_task_lists": [
+            {"site": site_code[t["site_id"]], "class": class_name[t["asset_class_id"]],
+             "frequency": freq_code[t["frequency_id"]], "tasks": t["tasks"]}
+            for t in _site_task_lists(contract, class_name)
+        ],
+        "client_class_codes": [
+            {"group": c.class_group.name if c.class_group_id else None,
+             "class": c.asset_class.name if c.asset_class_id else None, "code": c.code}
+            for c in contract.client.class_codes.select_related("class_group", "asset_class")
         ],
         "rate_lines": [
             {"kind": r["kind"], "class": class_name[r["asset_class_id"]],
@@ -317,8 +347,21 @@ def dump() -> dict:
     }
     labour_roles = [r for r in out["labour"]["roles"] if r["class"].startswith("Demo ")]
     out["labour"]["roles"] = labour_roles
-    for key in ("locations", "task_lists", "rate_lines", "work_order_rules"):
+    for key in ("locations", "task_lists", "site_task_lists", "client_class_codes", "rate_lines", "work_order_rules"):
         out[key].sort(key=lambda row: json.dumps(row, sort_keys=True))
+    return out
+
+
+def _letters(text: str) -> str:
+    return "".join(ch for ch in text if ch.isalpha())
+
+
+def _site_task_lists(contract, class_name) -> list[dict]:
+    out = []
+    for site in contract.sites.order_by("code"):
+        for t in class_api.list_task_lists(list(class_name), site_id=site.pk):
+            if t["source"] == "site":
+                out.append({**t, "site_id": site.pk})
     return out
 
 

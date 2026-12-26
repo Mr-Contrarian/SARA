@@ -127,3 +127,40 @@ def test_golden(update_golden):
         GOLDEN.write_text(current, encoding="utf-8")
     assert GOLDEN.exists(), "golden file missing: run pytest --update-golden and tell Caleb"
     assert current == GOLDEN.read_text(encoding="utf-8")
+
+
+def test_stage_3b1_demo_additions():
+    from sara.core.models import AssetClass, ClientClassCode, Site
+
+    run("sara_demo", "--seed", "1")
+    contract = demo_contract()
+    assert contract.multi_frequency_rule == Contract.MultiFrequencyRule.EACH
+    s1, s2 = Site.objects.get(code="DEMO-S1"), Site.objects.get(code="DEMO-S2")
+    cam, f12 = AssetClass.objects.get(name="Demo Fixed Camera"), Frequency.objects.get(code="12M")
+    preset = class_api.get_task_list(cam.pk, f12.pk)
+    assert class_api.get_task_list(cam.pk, f12.pk, site_id=s1.pk) == preset + ["Check the camera view against the site record"]
+    assert class_api.get_task_list(cam.pk, f12.pk, site_id=s2.pk) == preset
+    assert all(t["source"] == "site" for t in class_api.list_task_lists([cam.pk], site_id=s2.pk))
+    s1_assets = list(Asset.objects.filter(site=s1))
+    assert all(a.value("client_asset_id") == f"CA-{a.asset_ref}" for a in s1_assets)
+    assert not any(a.value("client_asset_id") for a in Asset.objects.filter(site=s2))
+    for a in Asset.objects.filter(asset_class__container=False):
+        assert str(a.values["date_installed"]).startswith("2024-") and str(a.values["date_installed"]).endswith("-15")
+    assert not any((a.values or {}).get("date_installed") for a in Asset.objects.filter(asset_class__container=True))
+    codes = {(c.class_group.name if c.class_group_id else c.asset_class.name): c.code
+             for c in ClientClassCode.objects.filter(client__code="DEMO")}
+    assert codes["Intruder Detection"] == "SS-INT" and codes["CCTV"] == "SS-CCT" and codes["Access Control"] == "SS-ACC"
+    assert codes["Demo Fixed Camera"] == "AC-FIXE" and codes["Demo PIR Detector"] == "AC-PIRD"  # letters only
+    assert len(codes) == 9
+
+
+def test_reset_removes_class_codes_and_site_lists():
+    from sara.core.models import ClientClassCode
+    from sara.modules.class_library.models import TaskList
+
+    run("sara_demo", "--seed", "1")
+    from sara.demo import generator
+
+    generator.reset()
+    assert not ClientClassCode.objects.exists()
+    assert not TaskList.objects.filter(site__isnull=False, asset_class__name__startswith="Demo ").exists()
