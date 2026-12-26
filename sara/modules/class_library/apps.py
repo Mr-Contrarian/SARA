@@ -8,12 +8,12 @@ class ClassLibraryConfig(AppConfig):
     sara_module = {
         "name": "Class Library",
         "menu": [
-            ("Class tree", "admin:core_classgroup_changelist"),
-            ("Fields", "admin:core_field_changelist"),
-            ("Value lists", "admin:core_valuelist_changelist"),
-            ("Frequencies", "admin:core_frequency_changelist"),
-            ("Asset classes", "admin:core_assetclass_changelist"),
-            ("Task lists", "admin:class_library_tasklist_changelist"),
+            {"section": "setup", "label": "Class tree", "url": "admin:core_classgroup_changelist", "perm": "core.view_classgroup"},
+            {"section": "setup", "label": "Asset classes", "url": "admin:core_assetclass_changelist", "perm": "core.view_assetclass"},
+            {"section": "setup", "label": "Fields", "url": "admin:core_field_changelist", "perm": "core.view_field"},
+            {"section": "setup", "label": "Value lists", "url": "admin:core_valuelist_changelist", "perm": "core.view_valuelist"},
+            {"section": "setup", "label": "Frequencies", "url": "admin:core_frequency_changelist", "perm": "core.view_frequency"},
+            {"section": "setup", "label": "Task lists", "url": "admin:class_library_tasklist_changelist", "perm": "class_library.view_tasklist"},
         ],
         "help_pages": ["class-library", "class-tree", "fields-and-value-lists", "containers"],
         "report_providers": [],

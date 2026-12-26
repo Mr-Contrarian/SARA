@@ -1,0 +1,14 @@
+{% extends "sara/base.html" %}{% load shell %}
+{% block title %}{{ section.name }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=section.name %}
+<h1>{{ section.name }}</h1>
+<p class="muted">{{ purpose }}</p>
+<div class="entry-list">
+{% for entry in section.entries %}
+  <a class="section-entry" href="{{ entry.url }}">{{ entry.label }}{% if entry.admin %} <span class="tag">admin</span>{% endif %}</a>
+{% endfor %}
+</div>
+</div>
+{% endblock %}

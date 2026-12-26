@@ -7,7 +7,7 @@ class CoreConfig(AppConfig):
     verbose_name = "SARA core"
 
     def ready(self):
-        from . import audit, signals  # noqa: F401  (connects receivers)
+        from . import audit, checks, signals  # noqa: F401  (connects receivers, registers checks)
 
         audit.connect()
         signals.connect()

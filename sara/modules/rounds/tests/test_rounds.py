@@ -321,7 +321,10 @@ def test_normaliser_is_independent_of_database_ids(world):
 
 @pytest.fixture
 def client(client):
-    user = get_user_model().objects.create_user("u", password="p")
+    from django.contrib.auth.models import Group
+
+    user = get_user_model().objects.create_user("u", password="pw-for-tests-1")
+    user.groups.add(Group.objects.get(name="Coordinator"))
     client.force_login(user)
     return client
 
@@ -345,14 +348,14 @@ def test_round_list_and_detail(client, world):
     two_copies(world["rid"])
     body = client.get(f"/rounds/{world['rid']}/").content.decode()
     assert "not generated" in body and "AA" in body and "BB" in body and "6M, 12M" in body
-    for key in ("round-generator.copies", "round-generator.allocating-assets", "round-generator.generating-workbooks"):
+    for key in ("round-generator.overview", "round-generator.copies", "round-generator.allocating-assets", "getting-around.record-screens"):
         assert f'data-help-key="{key}"' in body
 
 
 def test_allocate_screen_saves_and_shows_errors(client, world):
     url = f"/rounds/{world['rid']}/allocate/"
-    assert client.get(url + "?copies=2").content.count(b"<fieldset") == 2
-    assert client.get(url + "?copies=zzz").content.count(b"<fieldset") == 1
+    assert client.get(url + "?copies=2").content.count(b"data-copy=") == 2
+    assert client.get(url + "?copies=zzz").content.count(b"data-copy=") == 1
     bad = client.post(url, {"copies": "1", "copy-1-technicians": "AA", "copy-1-by": "level1", "copy-1-values": "Block A"})
     assert bad.status_code == 200 and b"Assets not in any copy" in bad.content
     assert client.post(url, {"copies": "x"}).content.count(b"whole number") == 1
@@ -363,7 +366,7 @@ def test_allocate_screen_saves_and_shows_errors(client, world):
     })
     assert ok.status_code == 302
     shown = client.get(url).content.decode()
-    assert 'value="Block A"' in shown and shown.count("<fieldset") == 2
+    assert 'value="Block A"' in shown and shown.count("data-copy=") == 2
 
 
 def test_allocate_screen_after_issue_shows_message(client, world):

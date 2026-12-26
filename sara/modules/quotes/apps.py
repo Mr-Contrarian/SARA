@@ -7,7 +7,9 @@ class QuotesConfig(AppConfig):
     verbose_name = "Quote Builder"
     sara_module = {
         "name": "Quote Builder",
-        "menu": [("Quotes", "admin:quotes_quote_changelist")],
+        "menu": [
+            {"section": "quotes", "label": "Quotes", "url": "admin:quotes_quote_changelist", "perm": "quotes.view_quote"},
+        ],
         "help_pages": ["quote-builder"],
         "report_providers": [],
         "exception_providers": [],

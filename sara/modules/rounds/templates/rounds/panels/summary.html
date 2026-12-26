@@ -1,0 +1,10 @@
+<ol class="lifecycle">{% for step in lifecycle %}<li class="{{ step.state }}">{{ step.label }}</li>{% endfor %}</ol>
+<dl>
+  <dt>Site</dt><dd>{{ round.site.code }} {{ round.site.name }}</dd>
+  <dt>Client</dt><dd>{{ round.site.contract.client.name }}</dd>
+  <dt>Contract</dt><dd>{{ round.site.contract }}</dd>
+  <dt>Period</dt><dd>{{ round.period_label }}</dd>
+  <dt>Frequencies</dt><dd>{{ frequencies|default:"none" }}</dd>
+  <dt>Planned start</dt><dd>{{ round.planned_start|date:"Y-m-d" }}</dd>
+  <dt>Planned end</dt><dd>{{ round.planned_end|date:"Y-m-d" }}</dd>
+</dl>

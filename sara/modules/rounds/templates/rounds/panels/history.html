@@ -1,0 +1,10 @@
+<table class="grid">
+  <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Model</th></tr></thead>
+  <tbody>
+  {% for e in history %}
+    <tr><td>{{ e.time }}</td><td>{{ e.user }}</td><td>{{ e.action }}</td><td>{{ e.model }}</td></tr>
+  {% empty %}
+    <tr class="empty-row"><td colspan="4">No history yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>

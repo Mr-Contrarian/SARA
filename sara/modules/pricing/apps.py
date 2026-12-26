@@ -7,7 +7,13 @@ class PricingConfig(AppConfig):
     verbose_name = "Rate Card and Labour Card"
     sara_module = {
         "name": "Rate Card and Labour Card",
-        "menu": [("Rate lines", "admin:pricing_rateline_changelist"), ("Labour classes", "admin:pricing_labourclass_changelist"), ("Labour roles", "admin:pricing_labourrole_changelist"), ("Work types", "admin:pricing_worktype_changelist"), ("Contract labour rates", "admin:pricing_contractlabourrate_changelist")],
+        "menu": [
+            {"section": "contracts", "label": "Rate lines", "url": "admin:pricing_rateline_changelist", "perm": "pricing.view_rateline"},
+            {"section": "contracts", "label": "Labour classes", "url": "admin:pricing_labourclass_changelist", "perm": "pricing.view_labourclass"},
+            {"section": "contracts", "label": "Labour roles", "url": "admin:pricing_labourrole_changelist", "perm": "pricing.view_labourrole"},
+            {"section": "contracts", "label": "Work types", "url": "admin:pricing_worktype_changelist", "perm": "pricing.view_worktype"},
+            {"section": "contracts", "label": "Contract labour rates", "url": "admin:pricing_contractlabourrate_changelist", "perm": "pricing.view_contractlabourrate"},
+        ],
         "help_pages": ["rate-card", "labour-card"],
         "report_providers": [],
         "exception_providers": [],

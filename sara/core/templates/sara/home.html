@@ -1,0 +1,23 @@
+{% extends "sara/base.html" %}{% load help shell %}
+{% block title %}Home - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+<h1>Home</h1>
+<section class="home-sections">
+  <h2>Sections {% help_icon "getting-around.menu-and-home" %}</h2>
+  <div class="tile-grid">
+  {% for s in sections %}
+    <a class="section-tile" data-section="{{ s.key }}" href="/s/{{ s.key }}/">{% icon s.key %}<span class="tile-text"><b>{{ s.name }}</b><small>{{ s.purpose }}</small></span></a>
+  {% endfor %}
+  </div>
+</section>
+<section class="needs-you">
+  <h2>Needs you {% help_icon "getting-around.needs-you" %}</h2>
+  {% for item in needs %}
+    <a class="needs-item" data-kind="{{ item.kind }}" href="{{ item.url }}">{% badge item.kind_label item.tone %} <span class="needs-label">{{ item.label }}</span></a>
+  {% empty %}
+    <p class="muted">Nothing waiting.</p>
+  {% endfor %}
+</section>
+</div>
+{% endblock %}

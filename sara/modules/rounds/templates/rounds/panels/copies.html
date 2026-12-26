@@ -1,0 +1,15 @@
+{% load shell %}<table class="grid">
+  <thead><tr><th>Copy</th><th>Technicians</th><th>Covers</th><th class="num">Assets</th><th class="num">Version</th><th>Status</th><th>Workbook</th></tr></thead>
+  <tbody>
+  {% for c in copies %}
+    <tr>
+      <td>{{ c.obj.copy_number }}</td><td>{{ c.technicians }}</td><td>{{ c.covers }}</td>
+      <td class="num">{{ c.obj.n_assets }}</td><td class="num">{{ c.obj.version }}</td>
+      <td>{% badge c.obj.get_status_display c.tone %}</td>
+      <td>{% if c.generated %}<a href="{% url 'rounds:download' c.obj.pk %}">Download</a>{% else %}not generated{% endif %}</td>
+    </tr>
+  {% empty %}
+    <tr class="empty-row"><td colspan="7">No copies yet. Allocate the assets first.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>

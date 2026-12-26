@@ -7,7 +7,9 @@ class WorkOrderRulesConfig(AppConfig):
     verbose_name = "Work Order Rules"
     sara_module = {
         "name": "Work Order Rules",
-        "menu": [("Work order rules", "admin:work_order_rules_workorderrule_changelist")],
+        "menu": [
+            {"section": "contracts", "label": "Work order rules", "url": "admin:work_order_rules_workorderrule_changelist", "perm": "work_order_rules.view_workorderrule"},
+        ],
         "help_pages": ["work-order-rules"],
         "report_providers": [],
         "exception_providers": [],

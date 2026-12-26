@@ -1,7 +1,30 @@
-"""Module registry (spec 11a.7). Modules are discovered through the app registry, never imported."""
-from django.apps import apps
+"""Module registry (spec 11a.7). Modules are discovered through the app registry, never imported.
 
-DEFAULT = {"name": "", "menu": [], "help_pages": [], "report_providers": [], "exception_providers": []}
+Also builds the shell menu and the "Needs you" list (spec 11c rules 2 and 5)."""
+import logging
+
+from django.apps import apps
+from django.urls import NoReverseMatch, reverse
+from django.utils.module_loading import import_string
+
+logger = logging.getLogger("sara.shell")
+
+DEFAULT = {
+    "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "exception_providers": [],
+}
+
+# The fixed section order and names of spec 11c rule 2.
+SECTIONS = [
+    ("setup", "Setup"),
+    ("contracts", "Contracts"),
+    ("rounds", "Rounds"),
+    ("returns", "Returns"),
+    ("quotes", "Quotes"),
+    ("reports", "Reports"),
+    ("admin", "Admin"),
+]
+SECTION_KEYS = [k for k, _ in SECTIONS]
+MENU_KEYS = ("section", "label", "url", "perm")
 
 
 def modules():
@@ -29,3 +52,74 @@ def exception_providers():
 
 def report_providers():
     return [p for m in modules() for p in m["report_providers"]]
+
+
+def declared_menus():
+    """[(owner name, entry)] for core first, then each module in INSTALLED_APPS order."""
+    from . import shell
+
+    out = [("core", e) for e in shell.CORE_MENU]
+    for m in modules():
+        out.extend((m["name"] or m["label"], e) for e in m["menu"])
+    return out
+
+
+def resolve_url(target):
+    """A path starting with / is used as is; anything else is a URL name. Raises NoReverseMatch."""
+    if target.startswith("/"):
+        return target
+    return reverse(target)
+
+
+def entry_problems(entry):
+    """The problems of one menu entry, each as the text that follows 'Menu entry ...: ' in sara.E001."""
+    if not isinstance(entry, dict):
+        return ["missing 'section'"]
+    problems = [f"missing '{k}'" for k in MENU_KEYS if k not in entry]
+    if "section" in entry and entry["section"] not in SECTION_KEYS:
+        problems.append(f"unknown section '{entry['section']}'")
+    if "url" in entry:
+        try:
+            resolve_url(entry["url"])
+        except NoReverseMatch:
+            problems.append(f"URL '{entry['url']}' does not resolve")
+    return problems
+
+
+def visible(user, perm):
+    if perm == "superuser":
+        return bool(user.is_superuser)
+    return user.has_perm(perm)
+
+
+def menu(user):
+    """Visible entries grouped by section: [{"key", "name", "entries": [{"label", "url", "admin"}]}]."""
+    by_section = {k: [] for k in SECTION_KEYS}
+    for _owner, entry in declared_menus():
+        if entry_problems(entry):
+            continue
+        if not visible(user, entry["perm"]):
+            continue
+        url = resolve_url(entry["url"])
+        by_section[entry["section"]].append(
+            {"label": entry["label"], "url": url, "admin": url.startswith("/admin/")}
+        )
+    return [
+        {"key": key, "name": name, "entries": by_section[key]} for key, name in SECTIONS if by_section[key]
+    ]
+
+
+def needs_you(user):
+    """Items of core's providers, then each module's in INSTALLED_APPS order. A failing provider is skipped."""
+    from . import shell
+
+    paths = list(shell.CORE_NEEDS_YOU)
+    for m in modules():
+        paths.extend(m["needs_you"])
+    items = []
+    for path in paths:
+        try:
+            items.extend(import_string(path)(user))
+        except Exception:
+            logger.exception("Needs-you provider %s failed", path)
+    return items

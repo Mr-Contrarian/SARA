@@ -32,7 +32,8 @@ def test_role_permissions():
     admin = {p.codename for p in Group.objects.get(name="Admin").permissions.all()}
     assert all(c.startswith("view_") for c in viewer)
     assert "change_contract" in coordinator and "change_contract" not in viewer
-    assert "delete_auditentry" not in coordinator and "view_auditentry" in coordinator
+    assert "delete_auditentry" not in coordinator and "view_auditentry" not in coordinator
+    assert "view_auditentry" in admin and "delete_auditentry" not in admin
     assert "add_user" in admin and "add_user" not in coordinator
 
 

@@ -1,0 +1,18 @@
+{% extends "sara/base.html" %}{% load help shell %}
+{% block title %}{{ title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<div class="page-head">
+  <h1>{{ title }}{% if badge %} {% badge badge.label badge.tone %}{% endif %}</h1>
+  {% include "sara/_actions.html" %}
+</div>
+<nav class="record-jump" aria-label="Jump to">{% for p in panels %}<a href="#panel-{{ p.panel.key }}">{{ p.panel.title }}</a>{% endfor %}</nav>
+{% for p in panels %}
+<section class="panel" id="panel-{{ p.panel.key }}" data-panel="{{ p.panel.key }}"{% if p.panel.required %} data-required="1"{% endif %}>
+  <h2>{{ p.panel.title }}{% if p.panel.help_key %} {% help_icon p.panel.help_key %}{% endif %}</h2>
+  {{ p.html }}
+</section>
+{% endfor %}
+</div>
+{% endblock %}

@@ -7,7 +7,15 @@ class RoundsConfig(AppConfig):
     verbose_name = "Sheet Designer and Round Generator"
     sara_module = {
         "name": "Sheet Designer and Round Generator",
-        "menu": [("Rounds", "rounds:round_list"), ("Sheet templates", "admin:rounds_sheettemplate_changelist"), ("Workbook copies", "admin:rounds_workbookcopy_changelist")],
+        "menu": [
+            {"section": "contracts", "label": "Sheet templates", "url": "admin:rounds_sheettemplate_changelist", "perm": "rounds.view_sheettemplate"},
+            {"section": "rounds", "label": "Rounds", "url": "rounds:round_list", "perm": "core.view_round"},
+            {"section": "rounds", "label": "Workbook copies", "url": "admin:rounds_workbookcopy_changelist", "perm": "rounds.view_workbookcopy"},
+        ],
+        "needs_you": [
+            "sara.modules.rounds.needs.copies_out",
+            "sara.modules.rounds.needs.not_allocated",
+        ],
         "help_pages": ["sheet-designer", "round-generator"],
         "report_providers": [],
         "exception_providers": [],
