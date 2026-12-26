@@ -863,6 +863,258 @@
       "serial": "DS00120024",
       "site": "DEMO-S2",
       "status": "active"
+    },
+    {
+      "asset_ref": "A000049",
+      "barcode": "DB00110025",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Fire Panel",
+      "client_asset_id": "CA-A000049",
+      "date_installed": null,
+      "description": "Demo Fire Panel 25",
+      "level": "Ground",
+      "model": "DM-915",
+      "parent_barcode": null,
+      "rate_variant": "Small",
+      "serial": "DS00110025",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000050",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "CA-A000050",
+      "date_installed": "2024-02-15",
+      "description": "Demo Smoke Detector 26",
+      "level": "Ground",
+      "model": "DM-160",
+      "parent_barcode": "DB00110025",
+      "rate_variant": "",
+      "serial": "DS00110026",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000051",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "CA-A000051",
+      "date_installed": "2024-03-15",
+      "description": "Demo Smoke Detector 27",
+      "level": "Ground",
+      "model": "DM-878",
+      "parent_barcode": "DB00110025",
+      "rate_variant": "",
+      "serial": "DS00110027",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000052",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "CA-A000052",
+      "date_installed": "2024-04-15",
+      "description": "Demo Smoke Detector 28",
+      "level": "Ground",
+      "model": "DM-878",
+      "parent_barcode": "DB00110025",
+      "rate_variant": "",
+      "serial": "DS00110028",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000053",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "CA-A000053",
+      "date_installed": "2024-05-15",
+      "description": "Demo Smoke Detector 29",
+      "level": "Ground",
+      "model": "DM-302",
+      "parent_barcode": "DB00110025",
+      "rate_variant": "",
+      "serial": "DS00110029",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000054",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "CA-A000054",
+      "date_installed": "2024-06-15",
+      "description": "Demo Smoke Detector 30",
+      "level": "Ground",
+      "model": "DM-983",
+      "parent_barcode": "DB00110025",
+      "rate_variant": "",
+      "serial": "DS00110030",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000055",
+      "barcode": "DB00120025",
+      "battery_date": null,
+      "building": "Admin",
+      "cable_type": null,
+      "class": "Demo Fire Panel",
+      "client_asset_id": "",
+      "date_installed": null,
+      "description": "Demo Fire Panel 25",
+      "level": "Ground",
+      "model": "DM-193",
+      "parent_barcode": null,
+      "rate_variant": "Small",
+      "serial": "DS00120025",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000056",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Admin",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-02-15",
+      "description": "Demo Smoke Detector 26",
+      "level": "Ground",
+      "model": "DM-668",
+      "parent_barcode": "DB00120025",
+      "rate_variant": "",
+      "serial": "DS00120026",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000057",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Admin",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-03-15",
+      "description": "Demo Smoke Detector 27",
+      "level": "Ground",
+      "model": "DM-486",
+      "parent_barcode": "DB00120025",
+      "rate_variant": "",
+      "serial": "DS00120027",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000058",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Admin",
+      "cable_type": null,
+      "class": "Demo Smoke Detector",
+      "client_asset_id": "",
+      "date_installed": "2024-04-15",
+      "description": "Demo Smoke Detector 28",
+      "level": "Ground",
+      "model": "DM-904",
+      "parent_barcode": "DB00120025",
+      "rate_variant": "",
+      "serial": "DS00120028",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000059",
+      "barcode": "DB00120029",
+      "battery_date": null,
+      "building": "Workshop",
+      "cable_type": null,
+      "class": "Demo Intercom Master",
+      "client_asset_id": "",
+      "date_installed": null,
+      "description": "Demo Intercom Master 29",
+      "level": "Ground",
+      "model": "DM-264",
+      "parent_barcode": null,
+      "rate_variant": "Small",
+      "serial": "DS00120029",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000060",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Workshop",
+      "cable_type": null,
+      "class": "Demo Intercom Station",
+      "client_asset_id": "",
+      "date_installed": "2024-06-15",
+      "description": "Demo Intercom Station 30",
+      "level": "Ground",
+      "model": "DM-516",
+      "parent_barcode": "DB00120029",
+      "rate_variant": "",
+      "serial": "DS00120030",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000061",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Workshop",
+      "cable_type": null,
+      "class": "Demo Intercom Station",
+      "client_asset_id": "",
+      "date_installed": "2024-07-15",
+      "description": "Demo Intercom Station 31",
+      "level": "Ground",
+      "model": "DM-839",
+      "parent_barcode": "DB00120029",
+      "rate_variant": "",
+      "serial": "DS00120031",
+      "site": "DEMO-S2",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000062",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Workshop",
+      "cable_type": null,
+      "class": "Demo Intercom Station",
+      "client_asset_id": "",
+      "date_installed": "2024-08-15",
+      "description": "Demo Intercom Station 32",
+      "level": "Ground",
+      "model": "DM-483",
+      "parent_barcode": "DB00120029",
+      "rate_variant": "",
+      "serial": "DS00120032",
+      "site": "DEMO-S2",
+      "status": "active"
     }
   ],
   "classes": [
@@ -908,6 +1160,46 @@
     },
     {
       "aliases": [
+        "Fire Panel"
+      ],
+      "container": true,
+      "name": "Demo Fire Panel",
+      "rate_variant_required": true,
+      "requires_barcode": true,
+      "subsystem": "Fire"
+    },
+    {
+      "aliases": [
+        "Smoke Detector"
+      ],
+      "container": false,
+      "name": "Demo Smoke Detector",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "Fire"
+    },
+    {
+      "aliases": [
+        "Intercom Master"
+      ],
+      "container": true,
+      "name": "Demo Intercom Master",
+      "rate_variant_required": true,
+      "requires_barcode": true,
+      "subsystem": "Intercom"
+    },
+    {
+      "aliases": [
+        "Intercom Station"
+      ],
+      "container": false,
+      "name": "Demo Intercom Station",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "Intercom"
+    },
+    {
+      "aliases": [
         "Alarm Panel"
       ],
       "container": true,
@@ -948,8 +1240,23 @@
       "group": null
     },
     {
+      "class": "Demo Fire Panel",
+      "code": "AC-FIRE",
+      "group": null
+    },
+    {
       "class": "Demo Fixed Camera",
       "code": "AC-FIXE",
+      "group": null
+    },
+    {
+      "class": "Demo Intercom Master",
+      "code": "AC-ICMA",
+      "group": null
+    },
+    {
+      "class": "Demo Intercom Station",
+      "code": "AC-ICST",
       "group": null
     },
     {
@@ -963,6 +1270,11 @@
       "group": null
     },
     {
+      "class": "Demo Smoke Detector",
+      "code": "AC-SMOK",
+      "group": null
+    },
+    {
       "class": null,
       "code": "SS-ACC",
       "group": "Access Control"
@@ -971,6 +1283,16 @@
       "class": null,
       "code": "SS-CCT",
       "group": "CCTV"
+    },
+    {
+      "class": null,
+      "code": "SS-FIR",
+      "group": "Fire"
+    },
+    {
+      "class": null,
+      "code": "SS-ICM",
+      "group": "Intercom"
     },
     {
       "class": null,
@@ -1178,6 +1500,38 @@
       "variant": "Large"
     },
     {
+      "class": "Demo Fire Panel",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "120.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Fire Panel",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "132.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Fire Panel",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "80.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Fire Panel",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "92.00",
+      "variant": "Large"
+    },
+    {
       "class": "Demo Fixed Camera",
       "description": "",
       "frequency": "12M",
@@ -1199,6 +1553,54 @@
       "frequency": null,
       "kind": "remedial",
       "unit_price": "85.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Intercom Master",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "82.50",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Intercom Master",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "94.50",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Intercom Master",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "55.00",
+      "variant": "Small"
+    },
+    {
+      "class": "Demo Intercom Master",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "67.00",
+      "variant": "Large"
+    },
+    {
+      "class": "Demo Intercom Station",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "30.00",
+      "variant": ""
+    },
+    {
+      "class": "Demo Intercom Station",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "20.00",
       "variant": ""
     },
     {
@@ -1256,6 +1658,22 @@
       "kind": "service",
       "unit_price": "84.00",
       "variant": "Large"
+    },
+    {
+      "class": "Demo Smoke Detector",
+      "description": "",
+      "frequency": "12M",
+      "kind": "service",
+      "unit_price": "22.50",
+      "variant": ""
+    },
+    {
+      "class": "Demo Smoke Detector",
+      "description": "",
+      "frequency": "6M",
+      "kind": "service",
+      "unit_price": "15.00",
+      "variant": ""
     }
   ],
   "severity_scale": {
@@ -1410,6 +1828,48 @@
       ]
     },
     {
+      "class": "Demo Fire Panel",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fire Panel",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fire Panel",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fire Panel",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
       "class": "Demo Fixed Camera",
       "frequency": "12M",
       "site": "DEMO-S1",
@@ -1453,6 +1913,90 @@
       ]
     },
     {
+      "class": "Demo Intercom Master",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Master",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Master",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Master",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Station",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Station",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Station",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Station",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
       "class": "Demo PIR Detector",
       "frequency": "12M",
       "site": "DEMO-S1",
@@ -1528,6 +2072,48 @@
     },
     {
       "class": "Demo Recorder",
+      "frequency": "6M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Smoke Detector",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Smoke Detector",
+      "frequency": "12M",
+      "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Smoke Detector",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Smoke Detector",
       "frequency": "6M",
       "site": "DEMO-S2",
       "tasks": [
@@ -1618,6 +2204,25 @@
       ]
     },
     {
+      "class": "Demo Fire Panel",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Fire Panel",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
       "class": "Demo Fixed Camera",
       "frequency": "12M",
       "tasks": [
@@ -1629,6 +2234,44 @@
     },
     {
       "class": "Demo Fixed Camera",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Master",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Master",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Station",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Intercom Station",
       "frequency": "6M",
       "tasks": [
         "Visual check of the device",
@@ -1667,6 +2310,25 @@
     },
     {
       "class": "Demo Recorder",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Smoke Detector",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Smoke Detector",
       "frequency": "6M",
       "tasks": [
         "Visual check of the device",
@@ -1771,6 +2433,48 @@
     {
       "billable": true,
       "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-FIR-12M",
+      "contractor_wo": "K-DEMO-S1-FIR-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Fire",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-FIR-6M",
+      "contractor_wo": "K-DEMO-S1-FIR-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Fire",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S1-ICM-12M",
+      "contractor_wo": "K-DEMO-S1-ICM-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S1",
+      "subsystem": "Intercom",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
       "client_wo": "C-DEMO-S1-INT-12M",
       "contractor_wo": "K-DEMO-S1-INT-12M",
       "fixed_amount": null,
@@ -1853,6 +2557,62 @@
       "scope_level": "",
       "site": "DEMO-S2",
       "subsystem": "CCTV",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-FIR-12M",
+      "contractor_wo": "K-DEMO-S2-FIR-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Fire",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-FIR-6M",
+      "contractor_wo": "K-DEMO-S2-FIR-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Fire",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-ICM-12M",
+      "contractor_wo": "K-DEMO-S2-ICM-12M",
+      "fixed_amount": null,
+      "frequency": "12M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Intercom",
+      "valid_from": "2026-01-01",
+      "valid_to": null
+    },
+    {
+      "billable": true,
+      "billing_mode": "per_asset",
+      "client_wo": "C-DEMO-S2-ICM-6M",
+      "contractor_wo": "K-DEMO-S2-ICM-6M",
+      "fixed_amount": null,
+      "frequency": "6M",
+      "scope_buildings": [],
+      "scope_level": "",
+      "site": "DEMO-S2",
+      "subsystem": "Intercom",
       "valid_from": "2026-01-01",
       "valid_to": null
     },

@@ -75,9 +75,8 @@ def test_subsystem_copy_gets_only_its_subsystems(covered):
 
 
 def test_rule_valid_only_after_the_round_gives_no_sheet(covered):
-    Fire = ClassGroup.objects.get(name="Fire")
-    from sara.modules.work_order_rules.models import WorkOrderRule
-
-    WorkOrderRule.objects.filter(class_group=Fire).update(valid_from=date(2027, 6, 1))
-    assert Fire.pk not in rules_api.covered_subsystems(covered["site"].pk, [freq("12M").pk], date(2027, 3, 1))
-    assert WorkbookCopy.objects.count() == 0
+    upsert_rule(contract_id=covered["contract"].pk, site_id=covered["site"].pk,
+                class_group_id=ClassGroup.objects.get(name="Intercom").pk, frequency_id=freq("6M").pk,
+                valid_from=date(2027, 6, 1))
+    (cid,) = api.allocate(covered["rid"], [{"technicians": ["AA"], "by": "all"}])
+    assert "Intercom" not in sheets_of(cid).sheetnames  # one rule ended, one starts after the round
