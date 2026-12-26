@@ -527,6 +527,30 @@ pass before any commit to a stage branch and before every merge to main.
    shell; a module added in a test registers a menu entry that appears in its section.
 5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline.
 
+### 13a. Build order rule (Caleb, 2026-12-26)
+
+The goal is a loop where data moves: model -> register -> workbook -> technician -> import ->
+register, results and defects -> billing lines -> reports. Stages are ordered to close that loop
+thin before any part is made thick.
+
+1. Data before code. Before the next code stage, the field inventory (Caleb's technician-facing
+   headers re-expressed as SARA fields: core column, ready-made field, custom-field example or
+   derived; pre-filled, technician-entered or both) and a traceability check (every report value
+   -> table column -> workbook column or import step -> who fills it) are added to
+   docs/design/data-model.md. A report value with no source is a gap to decide, not to build
+   around.
+2. One end-to-end scenario, in the repo (tests/e2e) and in the grader: a fictional contract,
+   a generated round, a script that fills the workbook as a technician would (passes, a fail
+   with a defect, a new asset, a removed asset, a corrected field value, an unreported asset),
+   import, approval, then the register, results, defects, billing lines and report totals are
+   asserted. Steps not built yet are marked expected-to-fail. Every stage turns its steps green
+   and may never turn an earlier step red. A stage does not pass on screens alone.
+3. Order from here: field inventory and traceability; end-to-end scenario; 3b (import and
+   Return Review); 4 thin (billing lines and the four reports, plain layouts), which closes the
+   loop; then 4b (setup screens), polish, and section 16 items.
+4. Every brief names the link of the loop it completes and the scenario steps it turns green.
+5. Changes to stage order or scope are agreed by Caleb before the brief is written.
+
 ## 14. Decisions log
 
 2026-12-24 (Caleb): contractors are the v1 buyer; single-company install hosted by the
