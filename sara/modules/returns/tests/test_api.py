@@ -8,12 +8,14 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
+from django.utils import timezone
 from openpyxl import load_workbook
 
-from sara.core.models import Asset, Defect, Location, Manufacturer, ManufacturerAlias, Round, Site, ValueListItem
+from sara.core.models import Asset, Defect, Frequency, Location, Manufacturer, ManufacturerAlias, Round, Site, ValueListItem
 from sara.modules.returns import api as returns_api
 from sara.modules.returns.models import Return, ResultWorkOrder, RoundResult
 from sara.modules.rounds import api as rounds_api
+from sara.modules.work_order_rules import api as rules_api
 
 SHEET = "Access Control"
 TODAY = date.today()
@@ -427,3 +429,54 @@ def test_template_label_wins_over_core_label(w, monkeypatch):
     msgs = [m for _, m in w.kinds()]
     assert "Outcome: 'Maybe' is not a valid Outcome." in msgs
     assert "Tech sign-off is required." in msgs
+
+
+# -- brief 10.4 / 13.6: an item retired after generation is accepted and written -------------------
+def test_item_retired_after_generation_is_accepted_and_written(w):
+    asset = Asset.objects.get(asset_ref=w.refs[0])
+    item = ValueListItem.objects.filter(value_list__fields__key="condition").exclude(
+        value=asset.values.get("condition")).first()
+    assert item is not None
+    item.retired_at = timezone.now()  # after the copy was generated
+    item.save()
+    w.stage([(w.refs[0], {**GOOD, "condition": item.value})])
+    assert not [m for k, m in w.kinds() if k == "bad_value"]
+    returns_api.approve(w.ret, w.user)
+    assert Asset.objects.get(pk=asset.pk).values["condition"] == item.value
+
+
+# -- brief 10.6 / 13.7: higher frequency supersedes --------------------------------------------------
+def test_supersede_one_work_order_for_the_highest_frequency(w):
+    contract = w.site.contract
+    contract.multi_frequency_rule = contract.MultiFrequencyRule.SUPERSEDE
+    contract.save()
+    w.stage([(w.refs[0], dict(GOOD))])
+    assert [x["frequency"] for x in returns_api.review(w.ret)["results"][0]["work_orders"]] == ["12M"]
+    returns_api.approve(w.ret, w.user)
+    res = RoundResult.objects.get()
+    assert [x.frequency.code for x in ResultWorkOrder.objects.filter(result=res)] == ["12M"]
+    assert sorted(f.code for f in res.frequencies.all()) == ["12M", "6M"]
+
+
+# -- brief 4.3.12 / 4.4: a matched rule that is not billable ---------------------------------------
+def test_not_billable_rule_is_an_exception_and_accept_keeps_the_work_order(w):
+    six = Frequency.objects.get(code="6M").pk
+    for r in rules_api.list_rules(w.site.contract_id):
+        if r["frequency_id"] == six:
+            rules_api.upsert_rule(
+                contract_id=w.site.contract_id, site_id=r["site_id"], class_group_id=r["class_group_id"],
+                frequency_id=six, valid_from=r["valid_from"], scope_location_ids=r["scope_location_ids"],
+                client_wo=r["client_wo"], contractor_wo=r["contractor_wo"], valid_to=r["valid_to"],
+                billable=False, billing_mode=r["billing_mode"], fixed_amount=r["fixed_amount"])
+    w.stage([(w.refs[0], dict(GOOD))])
+    (kind, message), = w.kinds()
+    assert kind == "not_billable"
+    assert message == "the work order rule for 6M is not billable."
+    e = w.exc("not_billable")
+    row_number = e["message"].split(" row ")[1].split(":")[0]
+    assert row_number.isdigit()
+    assert e["message"] == f"{SHEET} row {row_number}: the work order rule for 6M is not billable."
+    assert e["actions"] == ["accept"]
+    returns_api.resolve(e["id"], "accept", w.user)
+    returns_api.approve(w.ret, w.user)
+    assert sorted(x.frequency.code for x in ResultWorkOrder.objects.all()) == ["12M", "6M"]
