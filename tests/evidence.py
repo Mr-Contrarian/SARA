@@ -26,7 +26,8 @@ def build_evidence():
         contract=contract, site=site, class_group=asset.asset_class.group, frequency=freq("6M"),
         valid_from=date(2026, 1, 1))
     result = RoundResult.objects.create(
-        round=rnd, asset=asset, source_return=ret, frequency=freq("6M"), result=RoundResult.Result.PASS)
+        round=rnd, asset=asset, source_return=ret, result=RoundResult.Result.PASS)
+    result.frequencies.add(freq("6M"))
     defect = Defect.objects.create(asset=asset, location=asset.location, round=rnd, description="d", severity=level)
     quote = Quote.objects.create(contract=contract, number="Q1")
     line = QuoteLine.objects.create(quote=quote, kind="remedial", defect=defect, unit_price=1)

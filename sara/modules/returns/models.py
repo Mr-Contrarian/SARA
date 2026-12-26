@@ -37,14 +37,15 @@ class RoundResult(Timestamped):
     round = models.ForeignKey("core.Round", on_delete=models.PROTECT, related_name="results")
     asset = models.ForeignKey("core.Asset", on_delete=models.PROTECT, related_name="results")
     source_return = models.ForeignKey(Return, on_delete=models.PROTECT, related_name="results")
-    work_order_rule = models.ForeignKey(
-        "work_order_rules.WorkOrderRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
-    )
-    frequency = models.ForeignKey("core.Frequency", on_delete=models.PROTECT, related_name="+")
+    frequencies = models.ManyToManyField(
+        "core.Frequency", blank=True, related_name="+", help_text="The frequencies serviced.")
+    technicians = models.ManyToManyField(
+        "core.Technician", blank=True, related_name="+", help_text="Resolved from the initials.")
     result = models.CharField(max_length=40, choices=Result.choices)
     values = models.JSONField(default=dict, blank=True, help_text="Recorded values keyed by field key: condition, notes.")
-    tech_initials = models.CharField(max_length=10, blank=True)
+    tech_initials = models.CharField(max_length=40, blank=True)
     date_serviced = models.DateField(null=True, blank=True)
+    tech_notes = models.TextField(blank=True)
 
     class Meta:
         ordering = ["round_id", "asset_id"]

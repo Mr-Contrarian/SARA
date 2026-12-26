@@ -238,7 +238,9 @@ def test_workbook_tasks_sheet_and_missing_task_list(world):
 
 
 def test_workbook_supersede_rule_uses_longest_frequency(world):
-    assert world["contract"].multi_frequency_rule == "supersede"
+    contract = world["contract"]
+    contract.multi_frequency_rule = contract.MultiFrequencyRule.SUPERSEDE
+    contract.save()
     (cid,) = api.allocate(world["rid"], [{"technicians": ["AA"], "by": "all"}])
     api.generate(cid)
     freqs = {r[1].value for r in read(cid)["Tasks"].iter_rows(min_row=2)}

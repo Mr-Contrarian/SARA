@@ -13,3 +13,4 @@ class ReturnAdmin(admin.ModelAdmin):
 class RoundResultAdmin(admin.ModelAdmin):
     list_display = ("round", "asset", "result", "tech_initials", "date_serviced")
     list_filter = ("result",)
+    filter_horizontal = ("frequencies", "technicians")

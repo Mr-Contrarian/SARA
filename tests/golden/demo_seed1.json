@@ -838,7 +838,7 @@
   "contract": {
     "end_date": "2028-12-31",
     "gst_setting": "exclusive",
-    "multi_frequency_rule": "supersede",
+    "multi_frequency_rule": "each",
     "name": "Demo Maintenance Contract",
     "number": "DEMO-001",
     "parts_markup_pct": "15.00",

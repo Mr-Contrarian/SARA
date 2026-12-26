@@ -52,7 +52,7 @@ class Contract(Timestamped):
     parts_markup_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
     gst_setting = models.CharField(max_length=20, choices=Gst.choices, default=Gst.EXCLUSIVE)
     multi_frequency_rule = models.CharField(
-        max_length=20, choices=MultiFrequencyRule.choices, default=MultiFrequencyRule.SUPERSEDE
+        max_length=20, choices=MultiFrequencyRule.choices, default=MultiFrequencyRule.EACH
     )
     require_client_ref = models.BooleanField(default=True)
 
@@ -670,6 +670,9 @@ class Defect(Timestamped):
     severity = models.ForeignKey(SeverityLevel, on_delete=models.PROTECT, related_name="defects")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
     needs_inspection = models.BooleanField(default=False)
+    material_required = models.TextField(blank=True)
+    labour_required = models.TextField(blank=True)
+    plant_required = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-created_at"]

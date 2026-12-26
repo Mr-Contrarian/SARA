@@ -55,7 +55,7 @@ def test_contract_dates_validated():
 
 def test_contract_defaults():
     contract = make_contract()
-    assert contract.multi_frequency_rule == Contract.MultiFrequencyRule.SUPERSEDE
+    assert contract.multi_frequency_rule == Contract.MultiFrequencyRule.EACH  # 3b-1 3.5: bill each is the default
     assert contract.require_client_ref is True
 
 
