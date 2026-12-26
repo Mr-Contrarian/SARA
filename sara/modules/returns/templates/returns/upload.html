@@ -1,0 +1,19 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Upload return - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Upload return {% help_icon "return-review.uploading-a-return" %}</h1>
+{% if errors %}<ul class="errorlist">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+<form method="post" action="" enctype="multipart/form-data">
+  {% csrf_token %}
+  <p><label>Copy
+    <select name="copy">
+      <option value="">Choose a copy</option>
+      {% for c in copies %}<option value="{{ c.id }}"{% if chosen == c.id|stringformat:"d" %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+    </select></label></p>
+  <p><label>Workbook <input type="file" name="file" accept=".xlsx"></label></p>
+  <button type="submit" class="btn btn-primary">Upload</button>
+</form>
+</div>
+{% endblock %}

@@ -8,9 +8,10 @@ class ReturnsConfig(AppConfig):
     sara_module = {
         "name": "Return Review",
         "menu": [
-            {"section": "returns", "label": "Returns", "url": "admin:returns_return_changelist", "perm": "returns.view_return"},
+            {"section": "returns", "label": "Returns", "url": "returns:return_list", "perm": "returns.view_return"},
             {"section": "returns", "label": "Round results", "url": "admin:returns_roundresult_changelist", "perm": "returns.view_roundresult"},
         ],
+        "needs_you": ["sara.modules.returns.needs.waiting"],
         "help_pages": ["return-review"],
         "report_providers": [],
         "exception_providers": [],

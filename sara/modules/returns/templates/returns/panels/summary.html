@@ -1,0 +1,16 @@
+<dl>
+  <dt>Round</dt><dd>{{ ret.copy.round.site.code }} {{ ret.copy.round.period_label }}, copy {{ ret.copy.copy_number }}</dd>
+  <dt>Uploaded</dt><dd>{{ ret.uploaded_at|date:"Y-m-d H:i" }}{% if ret.uploaded_by %} by {{ ret.uploaded_by.get_username }}{% endif %}</dd>
+  {% if staged %}
+  <dt>Exceptions left</dt><dd>{{ data.summary.exceptions_left }}</dd>
+  <dt>New assets</dt><dd>{{ data.summary.new_assets }}</dd>
+  <dt>Changed assets</dt><dd>{{ data.summary.changed_assets }}</dd>
+  <dt>Results</dt><dd>{{ data.summary.results }}</dd>
+  <dt>Work orders</dt><dd>{{ data.summary.work_orders }}</dd>
+  <dt>Defects</dt><dd>{{ data.summary.defects }}</dd>
+  <dt>Removed</dt><dd>{{ data.summary.removed }}</dd>
+  <dt>Not reported</dt><dd>{{ data.summary.not_reported }}</dd>
+  {% else %}
+  <dt>Status</dt><dd>{{ ret.get_status_display }}</dd>
+  {% endif %}
+</dl>

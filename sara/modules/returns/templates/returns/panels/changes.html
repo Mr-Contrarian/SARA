@@ -1,0 +1,7 @@
+<table class="grid">
+  <thead><tr><th>Asset</th><th>Sheet</th><th class="num">Row</th><th>Field</th><th>Was</th><th>Now</th></tr></thead>
+  <tbody>
+  {% for c in data.changes %}<tr><td>{{ c.asset_ref }}</td><td>{{ c.sheet }}</td><td class="num">{{ c.row }}</td><td>{{ c.label|default:c.key }}</td><td>{{ c.old }}</td><td>{{ c.new }}</td></tr>
+  {% empty %}<tr class="empty-row"><td colspan="6">No changes.</td></tr>{% endfor %}
+  </tbody>
+</table>

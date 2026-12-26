@@ -299,6 +299,14 @@ def add_copy_asset(copy_id: int, asset_id: int) -> None:
     CopyAsset.objects.get_or_create(copy_id=copy_id, asset_id=asset_id)
 
 
+def open_copies() -> list[dict]:
+    """Copies that can take an upload (issued or returned, with a workbook), as {id, label}."""
+    copies = WorkbookCopy.objects.filter(status__in=["issued", "returned"]).exclude(file="").select_related(
+        "round__site").order_by("round__site__code", "round__period_label", "copy_number")
+    return [{"id": c.pk, "label": f"{c.round.site.code} {c.round.period_label} copy {c.copy_number}"}
+            for c in copies]
+
+
 def set_copy_status(copy_id: int, status: str) -> None:
     """Set a copy's status and keep the round's status in step (the round rules stay here).
 
