@@ -55,7 +55,7 @@ leaves open on the stage page when you commit it, not at the end.
 
 ## 3. Demo data for every demo subsystem
 
-1. Add two fictional subsystems to the demo: `Fire Detection` with `Demo Smoke Detector` (no
+1. Add two fictional subsystems to the demo: `Fire` with `Demo Smoke Detector` (no
    barcode, no variant, 15.00) and `Demo Fire Panel` (container, barcode, variant required,
    80.00); `Intercom` with `Demo Intercom Station` (no barcode, no variant, 20.00) and `Demo
    Intercom Master` (container, barcode, variant required, 55.00). Each gets task lists for 6M
@@ -65,10 +65,9 @@ leaves open on the stage page when you commit it, not at the end.
    makes for the existing three subsystems stays exactly as it is for `--seed 1` (same refs,
    classes, locations, values). Generate the new subsystems' records after the existing ones,
    from a separate random generator seeded from the seed (for example `Random(seed + 1000)`).
-3. DEMO-S1: 6 Fire Detection assets (one Demo Fire Panel with smoke detectors inside it), Fire
-   Detection rules for 6M and 12M covering the whole site, an Intercom rule for 12M covering the
+3. DEMO-S1: 6 Fire assets (one Demo Fire Panel with smoke detectors inside it), Fire rules for 6M and 12M covering the whole site, an Intercom rule for 12M covering the
    whole site, and no Intercom assets (so the copy shows an empty Intercom sheet). DEMO-S2: 4
-   Fire Detection and 4 Intercom assets with rules for both.
+   Fire and 4 Intercom assets with rules for both.
 4. If a class group of the same name already exists (a coordinator made one), the demo reuses
    it rather than failing; `reset()` removes only the demo's own classes and records.
 5. Golden files change (new sheets, classes, assets, rules); list why. Every earlier test stays
@@ -205,3 +204,54 @@ again). Help keys for the new buttons point at these sections; `check_help` pass
 - Final message: branch and last commit; `make check` summary (tests, per-module coverage);
   scenario result per step; golden files changed and why; anything not done and why; questions
   with your options.
+
+## 12. Clarifications (from a dry run against the code, before the build started)
+
+These win over sections 1 to 11 where they differ.
+
+1. Marked cell: an exception with a blank `column_key` is marked on the row's first visible
+   column (column C), never column A (hidden; new rows have no ref). The evaluator's findings
+   carry the column key, not an index (today index 0 means both "first column" and "none").
+   `new_location` uses the deepest non-blank level column of the row.
+2. File name: add `Return.original_name` (blank allowed) and `stage_return(copy_id, data, user,
+   file_name="")`; the upload view passes the uploaded file's name. When blank, the stem is that of
+   `rounds_api.file_name(copy)`. Interface change: call it out in the commit (spec 11b.2), as for
+   `resolve()` now returning an int.
+3. Fix once: `resolve` writes every resolution first, then re-checks once. It returns 1 plus the
+   number of similar exceptions resolved. Similar = same return, same kind, same message after the
+   prefix, unresolved, on a row not skipped. `skip_row` is never applied to similar exceptions
+   (several kinds have the same text on every row, for example `no_result`). `accept_routine`
+   makes one pass; routine exceptions raised by its re-check (for example `child_elsewhere`
+   after a location is accepted) stay open and show in the button's count. Its dict lists only
+   kinds with a count above 0.
+4. Covered subsystems: a rule counts when it is valid on `planned_start or date.today()`,
+   whatever its scope. On the Tasks sheet, a class with assets on the copy keeps today's pairs; a
+   class with no assets on the copy, under a covered subsystem the copy has a sheet for, gets every
+   frequency a covering rule names (scope ignored; supersede applied per class).
+5. Scenario: move `refs[7]` (the Not tested row) to `Block A / Ground / Plant Room`. Expected
+   exceptions after the first upload: `unknown_initials` (refs[4]), `no_result` (refs[5]),
+   `new_location` on refs[7] and on the new row; after the location is accepted, `child_elsewhere`
+   on refs[7] if it has a parent. Update the counts that move (`changes` 2, `changed_assets` 2,
+   `exceptions_left`, the number of returns, the new row's lookup without an asset); every other
+   3b-2 assertion stays. Steps 5 and 6 use the re-uploaded return.
+6. Demo: use the shipped top-level groups `Fire` and `Intercom` (no "Fire Detection"); `reset()`
+   never deletes a class group. Asset numbering continues from 25 per site (serial, barcode,
+   description). Parents are set explicitly (do not run `_assign_parents` again): DEMO-S1 one Fire
+   Panel with 5 Smoke Detectors inside, all at `Block A / Ground / Main`; DEMO-S2 one panel with 3
+   detectors, and one Intercom Master with 3 Stations inside. New assets follow the existing value
+   rules (`client_asset_id` on S1, `date_installed` on non-containers). Rate lines use the
+   existing formula (12M x 1.5, Large + 12.00), both variants for variant-required classes. Codes:
+   work order `FIR` and `ICM`; subsystem `SS-FIR`, `SS-ICM`; class `AC-SMOK`, `AC-FIRE`, `AC-ICST`,
+   `AC-ICMA`. Run `copy_presets_to_site` again after the new classes exist.
+7. Test 9.4: before the second send back, resolve one exception (its cell gets the issued fill
+   back) and leave the rest open.
+8. Test 9.6: commit the current `tests/golden/demo_seed1.json` as
+   `tests/fixtures/demo_seed1_3b2.json` before updating golden files, and compare with that.
+9. Send back is allowed with no open exceptions (nothing marked). Exceptions on skipped rows are
+   not marked. Resolutions are not carried into the re-uploaded return; say so in the guide.
+10. Admin filters: level parameters are ignored when no site is chosen; choosing a level clears
+    the lower ones; the existing exact-barcode search (container and its contents) stays.
+11. Excel: under a typed parent Excel may accept a typed value with no alert at all; that meets
+    1.2. Section 7.1 asserts the validation's error title and message directly (the golden files
+    do not hold them). The Help line of 1.3 goes straight after the existing "To add a new asset"
+    lines.
