@@ -18,7 +18,7 @@ def cls(name="Cam", group="CCTV", **kw):
 
 
 def new_field(key, type_="text", **kw):
-    return Field.objects.create(key=key, label=key.title(), type=type_, **kw)
+    return Field.objects.create(key=key, label=key.title(), type=type_, **{"audience": "customer", **kw})
 
 
 def problems(c, values, **kw):

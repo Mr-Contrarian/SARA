@@ -121,3 +121,30 @@ def test_migration_adds_fields_and_template_rows_and_reverses(old_schema):
     assert back == keys
     assert {f.key: f.order for f in old.get_model("core", "Field").objects.all()} == {
         k: v for k, v in old_fields.items()}
+
+
+@pytest.mark.parametrize("bad", ["", "public"])
+def test_database_refuses_a_field_audience_other_than_customer_or_internal(bad):
+    from django.db import IntegrityError, transaction
+
+    with pytest.raises(IntegrityError, match="field_audience_chosen"):
+        with transaction.atomic():
+            with connection.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO core_field (key, label, type, role, audience, active, \"order\", help_text, "
+                    "\"unique\", created_at, updated_at) "
+                    "VALUES ('rawbad', 'Raw', 'text', '', %s, true, 0, '', false, now(), now())", [bad])
+    with pytest.raises(IntegrityError, match="field_audience_chosen"):
+        with transaction.atomic():
+            Field.objects.filter(key="description").update(audience=bad)
+    with pytest.raises(ValidationError) as exc:
+        Field(key="aud2", label="Aud2", type="text", audience="public").full_clean()
+    assert "audience" in exc.value.message_dict
+
+
+def test_demo_fields_are_customer_fields():
+    from sara.demo import generator
+
+    generator.generate(1)
+    got = dict(Field.objects.filter(key__in=generator.DEMO_FIELD_KEYS).values_list("key", "audience"))
+    assert got == {"demo_cable_type": "customer", "demo_battery_date": "customer"}

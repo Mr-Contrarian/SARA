@@ -467,7 +467,11 @@ class Field(Timestamped):
         constraints = [
             models.UniqueConstraint(
                 fields=["role"], condition=models.Q(active=True) & ~models.Q(role=""), name="one_active_field_per_role"
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(audience__in=["customer", "internal"]), name="field_audience_chosen",
+                violation_error_message="Choose who sees this field: customer or internal.",
+            ),
         ]
 
     def __str__(self):

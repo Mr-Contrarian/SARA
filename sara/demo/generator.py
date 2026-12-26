@@ -137,9 +137,12 @@ def generate(seed: int) -> dict:
     for order, item in enumerate(CABLE_TYPES, start=1):
         ValueListItem.objects.create(value_list=cable_list, value=item, order=order)
     cable = Field.objects.create(
-        key=CABLE_FIELD, label="Cable type", type=Field.Type.LIST, value_list=cable_list, order=100)
+        key=CABLE_FIELD, label="Cable type", type=Field.Type.LIST, value_list=cable_list, order=100,
+        audience=Field.Audience.CUSTOMER)
     cable.applies_to_groups.add(ClassGroup.objects.get(name="CCTV", parent__isnull=True))
-    battery = Field.objects.create(key=BATTERY_FIELD, label="Battery date", type=Field.Type.DATE, order=101)
+    battery = Field.objects.create(
+        key=BATTERY_FIELD, label="Battery date", type=Field.Type.DATE, order=101,
+        audience=Field.Audience.CUSTOMER)
     battery.applies_to_groups.add(ClassGroup.objects.get(name="Intruder Detection", parent__isnull=True))
     for ac in classes.values():
         for code in FREQUENCIES:

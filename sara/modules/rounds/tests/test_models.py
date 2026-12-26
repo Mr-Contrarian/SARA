@@ -16,8 +16,8 @@ def test_column_keys_are_core_then_active_fields():
     assert len(CORE_KEYS) == 17
     before = api.column_keys()
     assert before[:17] == CORE_KEYS
-    Field.objects.create(key="zz_colour", label="Colour", type=Field.Type.TEXT, order=999)
-    Field.objects.create(key="zz_old", label="Old", type=Field.Type.TEXT, active=False)
+    Field.objects.create(key="zz_colour", label="Colour", type=Field.Type.TEXT, order=999, audience="customer")
+    Field.objects.create(key="zz_old", label="Old", type=Field.Type.TEXT, active=False, audience="customer")
     after = api.column_keys()
     assert after[:17] == CORE_KEYS and after[17:] == before[17:] + ["zz_colour"]
 

@@ -42,9 +42,9 @@ def world():
     vl = ValueList.objects.create(group=vlg, key="f2_cable", name="Cable")
     for i, v in enumerate(["Cat6", "Fibre"], start=1):
         ValueListItem.objects.create(value_list=vl, value=v, order=i)
-    cable = Field.objects.create(key="f2_cable", label="Cable", type=Field.Type.LIST, value_list=vl, order=100)
+    cable = Field.objects.create(key="f2_cable", label="Cable", type=Field.Type.LIST, value_list=vl, order=100, audience="customer")
     cable.applies_to_groups.add(cctv)
-    batt = Field.objects.create(key="f2_batt", label="Battery", type=Field.Type.DATE, order=101)
+    batt = Field.objects.create(key="f2_batt", label="Battery", type=Field.Type.DATE, order=101, audience="customer")
     batt.applies_to_groups.add(acs)
     cabinet = make_asset(site, location=loc, asset_class=cab, values={"description": "Cab", "barcode": "CAB-1"})
     a_cam = make_asset(site, location=loc, asset_class=cam, values={"description": "C", "f2_cable": "Fibre"})
