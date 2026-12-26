@@ -11,7 +11,7 @@ class Quote(Timestamped):
         REJECTED = "rejected", "Rejected"
         EXPIRED = "expired", "Expired"
 
-    contract = models.ForeignKey("core.Contract", on_delete=models.CASCADE, related_name="quotes")
+    contract = models.ForeignKey("core.Contract", on_delete=models.PROTECT, related_name="quotes")
     number = models.CharField(max_length=40)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     client_ref = models.CharField(max_length=100, blank=True)
@@ -33,7 +33,7 @@ class QuoteLine(Timestamped):
 
     quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
     kind = models.CharField(max_length=20, choices=Kind.choices)
-    defect = models.ForeignKey("core.Defect", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    defect = models.ForeignKey("core.Defect", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     rate_line = models.ForeignKey(
         "pricing.RateLine", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

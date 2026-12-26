@@ -32,9 +32,9 @@ def post_data(asset, **over):
 
 
 def test_form_has_one_field_per_applicable_field_with_right_widgets(admin):
-    Field.objects.create(key="armed", label="Armed", type="yesno")
-    Field.objects.create(key="wired", label="Wired", type="yesno", active=False)
-    other = Field.objects.create(key="lens", label="Lens", type="text")
+    Field.objects.create(key="armed", label="Armed", type="yesno", audience="customer")
+    Field.objects.create(key="wired", label="Wired", type="yesno", active=False, audience="customer")
+    other = Field.objects.create(key="lens", label="Lens", type="text", audience="customer")
     other.applies_to_classes.add(klass("Other"))
     Manufacturer.objects.create(name="Acme")
     asset = make_asset(asset_class=klass("Cam"))
@@ -59,7 +59,7 @@ def test_post_saves_normalised_values_and_shows_errors(admin):
     assert asset.values["condition"] == "Fair"
     page = admin.post(url, post_data(asset, value__condition="Terrible"))
     assert page.status_code == 200 and "Select a valid choice" in page.content.decode()  # a Select refuses it
-    Field.objects.create(key="volts", label="Volts", type="number")
+    Field.objects.create(key="volts", label="Volts", type="number", audience="customer")
     bad = admin.post(url, post_data(asset, value__volts="abc"))
     assert bad.status_code == 200 and "Volts: not a number" in bad.content.decode()  # Asset.clean() refuses it
     fine = admin.post(url, post_data(asset, value__volts="13.80"))
@@ -69,7 +69,7 @@ def test_post_saves_normalised_values_and_shows_errors(admin):
 
 
 def test_unticked_yesno_is_unset_and_ticked_is_true(admin):
-    Field.objects.create(key="armed", label="Armed", type="yesno")
+    Field.objects.create(key="armed", label="Armed", type="yesno", audience="customer")
     asset = make_asset(asset_class=klass("Cam"))
     url = f"/admin/core/asset/{asset.pk}/change/"
     admin.post(url, post_data(asset, value__armed="on"))

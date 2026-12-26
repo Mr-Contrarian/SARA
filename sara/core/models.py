@@ -3,6 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import connection, models
+from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 
@@ -18,6 +19,7 @@ class Client(Timestamped):
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=40, unique=True)
     notes = models.TextField(blank=True)
+    active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["code"]
@@ -41,7 +43,7 @@ class Contract(Timestamped):
         SUPERSEDE = "supersede", "Higher frequency supersedes"
         EACH = "each", "Bill each frequency"
 
-    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="contracts")
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="contracts")
     name = models.CharField(max_length=200)
     number = models.CharField(max_length=60, blank=True)
     start_date = models.DateField(null=True, blank=True)
@@ -50,7 +52,7 @@ class Contract(Timestamped):
     parts_markup_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
     gst_setting = models.CharField(max_length=20, choices=Gst.choices, default=Gst.EXCLUSIVE)
     multi_frequency_rule = models.CharField(
-        max_length=20, choices=MultiFrequencyRule.choices, default=MultiFrequencyRule.SUPERSEDE
+        max_length=20, choices=MultiFrequencyRule.choices, default=MultiFrequencyRule.EACH
     )
     require_client_ref = models.BooleanField(default=True)
 
@@ -66,7 +68,7 @@ class Contract(Timestamped):
 
 
 class Site(Timestamped):
-    contract = models.ForeignKey(Contract, on_delete=models.CASCADE, related_name="sites")
+    contract = models.ForeignKey(Contract, on_delete=models.PROTECT, related_name="sites")
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=40)
     address = models.TextField(blank=True)
@@ -97,7 +99,7 @@ class Site(Timestamped):
 class Location(Timestamped):
     """Four levels (spec 5). Level 1 is required; levels 2-4 are filled left to right, never NULL."""
 
-    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="locations")
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="locations")
     level1 = models.CharField(max_length=100)
     level2 = models.CharField(max_length=100, blank=True, default="")
     level3 = models.CharField(max_length=100, blank=True, default="")
@@ -196,7 +198,6 @@ class Frequency(Timestamped):
 class AssetClass(Timestamped):
     group = models.ForeignKey(ClassGroup, on_delete=models.PROTECT, related_name="asset_classes")
     name = models.CharField(max_length=150)
-    aliases = models.JSONField(default=list, blank=True, help_text="Alternative names, a JSON list of text.")
     requires_barcode = models.BooleanField(default=False)
     container = models.BooleanField(
         default=False, help_text="Racks, cabinets and enclosures that hold other assets. A container needs a barcode."
@@ -217,13 +218,95 @@ class AssetClass(Timestamped):
         """The top-level group of this class (read-only)."""
         return self.group.root
 
+    @property
+    def alias_list(self):
+        """The alias texts, in a stable order (read-only; edit them as AssetClassAlias rows)."""
+        return sorted(self.aliases.values_list("alias", flat=True))
+
+
+def _alias_clash(alias, own_table_qs, name_qs, exclude_pk=None):
+    """Rule 5: an alias is unique in its table (case-insensitive, trimmed) and never equals a name."""
+    clash = name_qs.filter(name__iexact=alias).first()
+    if clash is not None:
+        return f"'{alias}' is already a name or alias of {clash.name}."
+    others = own_table_qs.filter(alias__iexact=alias)
+    if exclude_pk:
+        others = others.exclude(pk=exclude_pk)
+    other = others.first()
+    if other is not None:
+        return f"'{alias}' is already a name or alias of {other.owner_name}."
+    return None
+
+
+class AssetClassAlias(Timestamped):
+    """Alternative names for a class, used when matching imported text (spec 5, integrity rule 5)."""
+
+    asset_class = models.ForeignKey(AssetClass, on_delete=models.CASCADE, related_name="aliases")
+    alias = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ["alias"]
+        verbose_name_plural = "asset class aliases"
+        constraints = [models.UniqueConstraint(Lower(Trim("alias")), name="uniq_asset_class_alias")]
+
+    def __str__(self):
+        return self.alias
+
+    @property
+    def owner_name(self):
+        return self.asset_class.name
+
     def clean(self):
-        _check_text_list(self.aliases, "aliases")
+        self.alias = (self.alias or "").strip()
+        if not self.alias:
+            raise ValidationError({"alias": "An alias cannot be blank."})
+        message = _alias_clash(self.alias, AssetClassAlias.objects.select_related("asset_class"),
+                               AssetClass.objects.all(), self.pk)
+        if message:
+            raise ValidationError({"alias": message})
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+
+class ClientClassCode(Timestamped):
+    """The client's own classification code for a subsystem/group or a class (spec 5a, ClientClassCode).
+
+    Configuration, not evidence: it goes with its client (CASCADE; brief 9a.7)."""
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="class_codes")
+    class_group = models.ForeignKey(ClassGroup, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    asset_class = models.ForeignKey(AssetClass, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    code = models.CharField(max_length=60)
+
+    class Meta:
+        ordering = ["client__code", "code"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(class_group__isnull=False, asset_class__isnull=True)
+                           | models.Q(class_group__isnull=True, asset_class__isnull=False)),
+                name="client_class_code_one_target",
+                violation_error_message="Choose either a class group or an asset class, not both and not neither.",
+            ),
+            models.UniqueConstraint(
+                fields=["client", "class_group"], condition=models.Q(class_group__isnull=False),
+                name="uniq_client_class_group_code",
+                violation_error_message="This client already has a code for that class group.",
+            ),
+            models.UniqueConstraint(
+                fields=["client", "asset_class"], condition=models.Q(asset_class__isnull=False),
+                name="uniq_client_asset_class_code",
+                violation_error_message="This client already has a code for that asset class.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.client.code} {self.asset_class or self.class_group}: {self.code}"
 
 
 class Manufacturer(Timestamped):
     name = models.CharField(max_length=150, unique=True)
-    aliases = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["name"]
@@ -231,8 +314,42 @@ class Manufacturer(Timestamped):
     def __str__(self):
         return self.name
 
+    @property
+    def alias_list(self):
+        """The alias texts, in a stable order (read-only; edit them as ManufacturerAlias rows)."""
+        return sorted(self.aliases.values_list("alias", flat=True))
+
+
+class ManufacturerAlias(Timestamped):
+    """Alternative names for a manufacturer (spec 5, integrity rule 5)."""
+
+    manufacturer = models.ForeignKey(Manufacturer, on_delete=models.CASCADE, related_name="aliases")
+    alias = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ["alias"]
+        verbose_name_plural = "manufacturer aliases"
+        constraints = [models.UniqueConstraint(Lower(Trim("alias")), name="uniq_manufacturer_alias")]
+
+    def __str__(self):
+        return self.alias
+
+    @property
+    def owner_name(self):
+        return self.manufacturer.name
+
     def clean(self):
-        _check_text_list(self.aliases, "aliases")
+        self.alias = (self.alias or "").strip()
+        if not self.alias:
+            raise ValidationError({"alias": "An alias cannot be blank."})
+        message = _alias_clash(self.alias, ManufacturerAlias.objects.select_related("manufacturer"),
+                               Manufacturer.objects.all(), self.pk)
+        if message:
+            raise ValidationError({"alias": message})
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
 
 class Technician(Timestamped):
@@ -244,11 +361,6 @@ class Technician(Timestamped):
 
     def __str__(self):
         return f"{self.initials} {self.name}"
-
-
-def _check_text_list(value, field):
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ValidationError({field: "Must be a list of text values."})
 
 
 class ValueListGroup(Timestamped):
@@ -326,6 +438,11 @@ class Field(Timestamped):
         BARCODE = "barcode", "Barcode"
         CONDITION = "condition", "Condition"
         NOTES = "notes", "Notes"
+        CLIENT_ASSET_ID = "client_asset_id", "Client asset ID"
+
+    class Audience(models.TextChoices):
+        CUSTOMER = "customer", "Customer"
+        INTERNAL = "internal", "Internal"
 
     key = models.CharField(max_length=60, unique=True, validators=[KEY_VALIDATOR])
     label = models.CharField(max_length=100)
@@ -335,6 +452,12 @@ class Field(Timestamped):
     applies_to_groups = models.ManyToManyField(ClassGroup, blank=True, related_name="fields")
     applies_to_classes = models.ManyToManyField(AssetClass, blank=True, related_name="fields")
     unique = models.BooleanField(default=False, help_text="No two active assets of one client may share a value.")
+    audience = models.CharField(
+        max_length=10, choices=Audience.choices, blank=False,
+        error_messages={"blank": "Choose who sees this field: customer or internal.",
+                        "null": "Choose who sees this field: customer or internal."},
+        help_text="Customer fields appear on customer reports; internal fields stay inside the company.",
+    )
     active = models.BooleanField(default=True)
     order = models.IntegerField(default=0)
     help_text = models.TextField(blank=True)
@@ -344,7 +467,11 @@ class Field(Timestamped):
         constraints = [
             models.UniqueConstraint(
                 fields=["role"], condition=models.Q(active=True) & ~models.Q(role=""), name="one_active_field_per_role"
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(audience__in=["customer", "internal"]), name="field_audience_chosen",
+                violation_error_message="Choose who sees this field: customer or internal.",
+            ),
         ]
 
     def __str__(self):
@@ -388,7 +515,7 @@ class Asset(Timestamped):
         REMOVED = "removed", "Removed"
         REPLACED = "replaced", "Replaced"
 
-    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="assets")
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="assets")
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="assets")
     asset_class = models.ForeignKey(AssetClass, on_delete=models.PROTECT, related_name="assets")
     parent = models.ForeignKey(
@@ -475,7 +602,7 @@ class Round(Timestamped):
         APPROVED = "approved", "Approved"
         CLOSED = "closed", "Closed"
 
-    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="rounds")
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="rounds")
     period_label = models.CharField(max_length=60)
     frequencies = models.ManyToManyField(Frequency, related_name="rounds", blank=True)
     planned_start = models.DateField(null=True, blank=True)
@@ -538,15 +665,18 @@ class Defect(Timestamped):
         RECTIFIED = "rectified", "Rectified"
         CLOSED = "closed", "Closed"
 
-    asset = models.ForeignKey(Asset, null=True, blank=True, on_delete=models.SET_NULL, related_name="defects")
+    asset = models.ForeignKey(Asset, null=True, blank=True, on_delete=models.PROTECT, related_name="defects")
     location = models.ForeignKey(
-        Location, null=True, blank=True, on_delete=models.SET_NULL, related_name="defects"
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="defects"
     )
-    round = models.ForeignKey(Round, null=True, blank=True, on_delete=models.SET_NULL, related_name="defects")
+    round = models.ForeignKey(Round, null=True, blank=True, on_delete=models.PROTECT, related_name="defects")
     description = models.TextField()
     severity = models.ForeignKey(SeverityLevel, on_delete=models.PROTECT, related_name="defects")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
     needs_inspection = models.BooleanField(default=False)
+    material_required = models.TextField(blank=True)
+    labour_required = models.TextField(blank=True)
+    plant_required = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -557,6 +687,12 @@ class Defect(Timestamped):
     def clean(self):
         if not self.asset_id and not self.location_id:
             raise ValidationError("A defect needs an asset, or a location when the asset is unknown.")
+        asset_site = self.asset.site_id if self.asset_id else None
+        location_site = self.location.site_id if self.location_id else None
+        round_site = self.round.site_id if self.round_id else None
+        own = asset_site or location_site
+        if (asset_site and location_site and asset_site != location_site) or (round_site and own and round_site != own):
+            raise ValidationError("A defect's asset, location and round must be on one site.")
 
 
 class HelpTopic(Timestamped):

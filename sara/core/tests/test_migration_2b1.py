@@ -62,3 +62,11 @@ def test_columns_become_values_and_rule_fields_rename(old_schema):
     rule = new.get_model("work_order_rules", "WorkOrderRule").objects.get()
     assert (rule.class_group_id, rule.scope_level1, rule.scope_level2) == (sub_pk, ["B1"], "L2")
     assert rnd.pk
+
+
+@pytest.fixture(autouse=True)
+def _restore_latest_schema():
+    yield
+    from sara.core.tests.helpers import migrate_latest
+
+    migrate_latest()

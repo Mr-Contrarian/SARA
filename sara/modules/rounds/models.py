@@ -19,17 +19,25 @@ CORE_COLUMNS = [
     ("defect_severity", "Defect severity"),
     ("tech_initials", "Tech initials"),
     ("date_serviced", "Date serviced"),
+    ("tech_notes", "Tech notes (internal)"),
+    ("defect_material", "Material required"),
+    ("defect_labour", "Labour required"),
+    ("defect_plant", "Plant / equipment required"),
 ]
 CORE_KEYS = [k for k, _ in CORE_COLUMNS]
 CORE_LABELS = dict(CORE_COLUMNS)
 LEVEL_KEYS = ("level1", "level2", "level3", "level4")
 # The columns a technician fills in (the checksum leaves them out).
-ROUND_ENTRY_KEYS = ("result", "defect_description", "defect_severity", "tech_initials", "date_serviced")
+ROUND_ENTRY_KEYS = (
+    "result", "defect_description", "defect_severity", "tech_initials", "date_serviced",
+    "tech_notes", "defect_material", "defect_labour", "defect_plant",
+)
 # Keys a template can never hide. A key with no TemplateField row in a template counts as hidden.
 LOCKED_KEYS = ("level1", "subsystem", "asset_class", "result")
 # Columns the technician must be able to type in, so they can never be read-only.
 NEVER_READ_ONLY = (
     "subsystem", "result", "defect_description", "defect_severity", "tech_initials", "date_serviced",
+    "tech_notes", "defect_material", "defect_labour", "defect_plant",
 )
 
 
@@ -106,7 +114,7 @@ class WorkbookCopy(Timestamped):
         IMPORTED = "imported", "Imported"
         VOID = "void", "Void"
 
-    round = models.ForeignKey("core.Round", on_delete=models.CASCADE, related_name="copies")
+    round = models.ForeignKey("core.Round", on_delete=models.PROTECT, related_name="copies")
     copy_number = models.PositiveIntegerField()
     technicians = models.ManyToManyField("core.Technician", related_name="copies", blank=True)
     allocation = models.JSONField(default=dict, blank=True)
@@ -127,7 +135,7 @@ class WorkbookCopy(Timestamped):
 
 class CopyAsset(Timestamped):
     copy = models.ForeignKey(WorkbookCopy, on_delete=models.CASCADE, related_name="copy_assets")
-    asset = models.ForeignKey("core.Asset", on_delete=models.CASCADE, related_name="copy_assets")
+    asset = models.ForeignKey("core.Asset", on_delete=models.PROTECT, related_name="copy_assets")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["copy", "asset"], name="uniq_asset_per_copy")]

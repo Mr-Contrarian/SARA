@@ -47,3 +47,11 @@ def test_round_result_condition_and_notes_become_values():
     Result = new.get_model("returns", "RoundResult")
     assert Result.objects.get(pk=both_pk).values == {"condition": "Poor", "notes": "Cracked lens"}
     assert Result.objects.get(pk=none_pk).values == {}
+
+
+@pytest.fixture(autouse=True)
+def _restore_latest_schema():
+    yield
+    from sara.core.tests.helpers import migrate_latest
+
+    migrate_latest()

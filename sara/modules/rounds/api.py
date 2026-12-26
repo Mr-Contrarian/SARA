@@ -60,7 +60,10 @@ def default_template(contract_id: int) -> int:
     tpl = SheetTemplate.objects.create(contract_id=contract_id, name="Default", version=1, active=True)
     keys = list(CORE_KEYS[:7]) + _active_field_keys() + list(CORE_KEYS[7:])
     for order, key in enumerate(keys, start=1):
-        TemplateField.objects.create(template=tpl, key=key, label="", order=order, required=key in REQUIRED_KEYS)
+        TemplateField.objects.create(
+            template=tpl, key=key, label="", order=order, required=key in REQUIRED_KEYS,
+            read_only=key == "client_asset_id",  # the client's own ID is not for technicians to type (brief 3.2)
+        )
     return tpl.pk
 
 
@@ -217,3 +220,14 @@ def generate(copy_id: int) -> bytes:
 def workbook_to_json(data: bytes) -> dict:
     """Normalise a round workbook into stable plain data (spec 11b.3)."""
     return _workbook_to_json(data)
+
+
+def delete_site_rounds(site_id: int) -> int:
+    """Delete a site's rounds with their copies, children first; returns the rounds removed.
+
+    Refused (ProtectedError) while results or defects still depend on a round: remove those first.
+    """
+    CopyAsset.objects.filter(copy__round__site_id=site_id).delete()
+    WorkbookCopy.objects.filter(round__site_id=site_id).delete()
+    count, _ = Round.objects.filter(site_id=site_id).delete()
+    return count

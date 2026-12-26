@@ -4,15 +4,18 @@ import pytest
 from django.core.exceptions import ValidationError
 from hypothesis import given, strategies as st
 
-from sara.core.models import ClassGroup
+from sara.core.locations import scope_node
+from sara.core.models import ClassGroup, Location
 from sara.core.tests.helpers import freq, make_site
 from sara.modules.work_order_rules.models import WorkOrderRule
 from sara.modules.work_order_rules.overlap import ranges_intersect, scopes_intersect
 
 days = st.integers(min_value=0, max_value=400).map(lambda n: date(2026, 1, 1) + timedelta(days=n))
 open_or_day = st.one_of(st.none(), days)
-buildings = st.lists(st.sampled_from(["A", "B", "C"]), unique=True, max_size=3)
-levels = st.sampled_from(["", "G", "1"])
+node_pairs = st.tuples(st.sampled_from(["A", "B", "C"]), st.sampled_from(["", "G", "1"]))
+scopes = st.lists(node_pairs, unique=True, max_size=3).map(
+    lambda pairs: [Location(site_id=1, level1=a, level2=b) for a, b in pairs]
+)
 
 
 def _valid_range(start, end):
@@ -38,29 +41,32 @@ def test_ranges_match_day_by_day(a_from, a_to, b_from, b_to):
     assert ranges_intersect(a_from, a_to, b_from, b_to) == shared
 
 
-@given(buildings, levels, buildings, levels)
-def test_scopes_symmetric(a, la, b, lb):
-    assert scopes_intersect(a, la, b, lb) == scopes_intersect(b, lb, a, la)
+@given(scopes, scopes)
+def test_scopes_symmetric(a, b):
+    assert scopes_intersect(a, b) == scopes_intersect(b, a)
 
 
-@given(buildings, levels, buildings)
-def test_whole_site_intersects_everything(a, la, b):
-    assert scopes_intersect([], "", b, la)
-    assert scopes_intersect(b, la, [], "")
+@given(scopes)
+def test_whole_site_intersects_everything(a):
+    assert scopes_intersect([], a) and scopes_intersect(a, [])
+
+
+def n(level1, level2=""):
+    return Location(site_id=1, level1=level1, level2=level2)
 
 
 @given(st.sampled_from(["A", "B"]), st.sampled_from(["G", "1"]), st.sampled_from(["G", "1"]))
-def test_same_single_building_different_levels_do_not_intersect(b, la, lb):
-    assert scopes_intersect([b], la, [b], lb) == (la == lb)
+def test_same_building_different_level2_nodes_do_not_intersect(b, la, lb):
+    assert scopes_intersect([n(b, la)], [n(b, lb)]) == (la == lb)
 
 
 def test_disjoint_buildings_do_not_intersect():
-    assert not scopes_intersect(["A"], "", ["B"], "")
-    assert scopes_intersect(["A", "B"], "", ["B", "C"], "")
+    assert not scopes_intersect([n("A")], [n("B")])
+    assert scopes_intersect([n("A"), n("B")], [n("B"), n("C")])
 
 
-def test_same_building_blank_level_intersects_levelled():
-    assert scopes_intersect(["A"], "", ["A"], "G")
+def test_same_building_level1_node_covers_a_level2_node():
+    assert scopes_intersect([n("A")], [n("A", "G")])
 
 
 # ---- model-level behaviour -------------------------------------------------
@@ -74,11 +80,16 @@ def setup():
     return {"contract": site.contract, "site": site, "sub": ClassGroup.objects.get(name="Fire"), "f": freq("6M")}
 
 
-def rule(setup, **kw):
+def rule(setup, scope=(), **kw):
+    """An unsaved rule; `scope` is a list of (level1, level2) nodes, linked when the rule is saved."""
+    nodes = [scope_node(setup["site"].pk, a, b) for a, b in scope]
     base = dict(contract=setup["contract"], site=setup["site"], class_group=setup["sub"], frequency=setup["f"],
-                valid_from=date(2026, 1, 1), scope_level1=[], scope_level2="")
+                valid_from=date(2026, 1, 1))
     base.update(kw)
-    return WorkOrderRule(**base)
+    r = WorkOrderRule(**base)
+    r._pending_scope = nodes
+    r.save = lambda *a, _save=r.save, **k: (_save(*a, **k), r.scope_locations.set(nodes), None)[-1]
+    return r
 
 
 @pytest.mark.django_db
@@ -114,20 +125,20 @@ def test_other_frequency_or_subsystem_not_a_clash(setup):
 
 @pytest.mark.django_db
 def test_building_scopes(setup):
-    rule(setup, scope_level1=["A"]).save()
-    rule(setup, scope_level1=["B"]).full_clean()
+    rule(setup, scope=[("A", "")]).save()
+    rule(setup, scope=[("B", "")]).full_clean()
     with pytest.raises(ValidationError):
-        rule(setup, scope_level1=["A", "B"]).full_clean()
+        rule(setup, scope=[("A", ""), ("B", "")]).full_clean()
     with pytest.raises(ValidationError):
         rule(setup).full_clean()
 
 
 @pytest.mark.django_db
 def test_levels_in_same_building_do_not_clash(setup):
-    rule(setup, scope_level1=["A"], scope_level2="G").save()
-    rule(setup, scope_level1=["A"], scope_level2="1").full_clean()
+    rule(setup, scope=[("A", "G")]).save()
+    rule(setup, scope=[("A", "1")]).full_clean()
     with pytest.raises(ValidationError):
-        rule(setup, scope_level1=["A"], scope_level2="G").full_clean()
+        rule(setup, scope=[("A", "G")]).full_clean()
 
 
 @pytest.mark.django_db
@@ -139,13 +150,13 @@ def test_editing_a_rule_does_not_clash_with_itself(setup):
 
 
 @pytest.mark.django_db
-def test_level_needs_exactly_one_building(setup):
+def test_level2_scope_must_be_a_single_node(setup):
     with pytest.raises(ValidationError) as err:
-        rule(setup, scope_level2="G").full_clean()
-    assert "scope_level2" in err.value.message_dict
+        rule(setup, scope=[("A", "G"), ("B", "")]).full_clean()
+    assert "scope_locations" in err.value.message_dict
     with pytest.raises(ValidationError):
-        rule(setup, scope_level1=["A", "B"], scope_level2="G").full_clean()
-    rule(setup, scope_level1=["A"], scope_level2="G").full_clean()
+        rule(setup, scope=[("A", "G"), ("A", "1")]).full_clean()
+    rule(setup, scope=[("A", "G")]).full_clean()
 
 
 @pytest.mark.django_db
@@ -180,7 +191,7 @@ def test_admin_refuses_overlap_with_message(client, setup):
     client.force_login(user)
     data = {
         "contract": setup["contract"].pk, "site": setup["site"].pk, "class_group": setup["sub"].pk,
-        "frequency": setup["f"].pk, "scope_level1": "[]", "scope_level2": "", "client_wo": "x",
+        "frequency": setup["f"].pk, "client_wo": "x",
         "contractor_wo": "", "valid_from": "2026-03-01", "valid_to": "", "billable": "on",
         "billing_mode": "per_asset", "fixed_amount": "",
     }

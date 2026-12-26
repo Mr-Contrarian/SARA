@@ -1,4 +1,4 @@
-"""Builds one round workbook, format 2 (stage 2b-2 brief, section 4). No macros, no VBA, no formulas in data cells.
+"""Builds one round workbook, format 3 (stage 3b-1 brief section 4, on the 2b-2 brief section 4). No macros, no VBA, no formulas in data cells.
 
 Names, positions and formulas here are a format contract: Stage 3 reads these files back.
 """
@@ -22,10 +22,11 @@ from sara.core.models import (
     Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, SeverityLevel, Technician,
 )
 from sara.modules.class_library.api import list_task_lists
+from sara.modules.work_order_rules.api import covered_pairs
 
 from .models import CORE_LABELS, LEVEL_KEYS, ROUND_ENTRY_KEYS
 
-SARA_FORMAT = "2"
+SARA_FORMAT = "3"
 BLANK_ROWS = 50
 FIRST_ROW = 3
 NO_TASK_LIST = "No task list set up - ask the coordinator"
@@ -63,10 +64,12 @@ HELP_LINES = [
     "Use the filter buttons in row 2 to show one location and find a container's barcode.",
     "",
     "Also fill in your tech initials and the date serviced on every row you complete.",
+    "Two technicians on one asset: type both sets of initials joined with /, for example AB/CD.",
     "",
     "Do not delete rows or sheets. A deleted row counts as not reported.",
     "",
     "The Tasks sheet lists the checks to carry out for each asset class.",
+    "The Tasks sheet lists only the work your work orders cover. Use its filter buttons to show one subsystem or class.",
 ]
 
 DATE_FORMAT = "yyyy-mm-dd"
@@ -121,11 +124,24 @@ def _protect_sheet(ws):
     ws.protection.deleteRows = True
 
 
-def _applied_frequencies(rnd, contract):
-    freqs = sorted(rnd.frequencies.all(), key=lambda f: (f.months, f.code))
-    if contract.multi_frequency_rule == contract.MultiFrequencyRule.SUPERSEDE and freqs:
-        return [freqs[-1]]
-    return freqs
+def _task_pairs(rnd, contract, assets):
+    """(asset_class_id, frequency) pairs the Tasks sheet shows: the pairs the site's work order rules cover.
+
+    Under `supersede` only the highest-months covered frequency of each class stays; under `each` all do."""
+    freqs = {f.pk: f for f in rnd.frequencies.all()}
+    items = sorted({(a.asset_class_id, a.location_id) for a in assets})
+    on = rnd.planned_start or date.today()
+    covered = covered_pairs(rnd.site_id, items, list(freqs), on)
+    by_class: dict[int, list] = {}
+    for class_id, freq_id in covered:
+        by_class.setdefault(class_id, []).append(freqs[freq_id])
+    pairs = []
+    for class_id, found in by_class.items():
+        found.sort(key=lambda f: (f.months, f.code))
+        if contract.multi_frequency_rule == contract.MultiFrequencyRule.SUPERSEDE:
+            found = found[-1:]
+        pairs += [(class_id, f) for f in found]
+    return pairs
 
 
 class _ClassTree:
@@ -329,7 +345,7 @@ def build(copy, template, version: int, generated_at: datetime):
         ws.column_dimensions["A"].hidden = True
         ws.column_dimensions["B"].hidden = True
         for c in cols:
-            wide = c.key == "defect_description" or (c.field is not None and c.field.role in WIDE_ROLES)
+            wide = c.key in ("defect_description", "tech_notes") or (c.field is not None and c.field.role in WIDE_ROLES)
             ws.column_dimensions[get_column_letter(col_of[c.key])].width = 40 if wide else max(14, len(c.label) + 4)
         ws.freeze_panes = "C3"
 
@@ -412,7 +428,7 @@ def build(copy, template, version: int, generated_at: datetime):
             elif c.key == "defect_severity":
                 add_dv(c.key, "SARA_Severities")
             elif c.key == "tech_initials":
-                add_dv(c.key, "SARA_Technicians")
+                add_dv(c.key, "SARA_Technicians", style="warning")  # AB/CD for two technicians
             elif c.key == "date_serviced":
                 add_dv(c.key, "DATE(2000,1,1)", "date", "greaterThanOrEqual")
             elif c.field is not None:
@@ -429,36 +445,32 @@ def build(copy, template, version: int, generated_at: datetime):
 
     # -- Tasks --------------------------------------------------------------------------------
     ws = wb.create_sheet("Tasks")
-    _protect(ws)
-    for c, h in enumerate(["Asset class", "Frequency", "Step", "Task"], start=1):
+    _protect_sheet(ws)  # filter buttons allowed, as on the data sheets
+    for c, h in enumerate(["Subsystem", "Asset class", "Frequency", "Step", "Task"], start=1):
         cell = ws.cell(row=1, column=c, value=h)
         cell.font = Font(bold=True)
-    ws.column_dimensions["A"].width = 30
-    ws.column_dimensions["B"].width = 12
-    ws.column_dimensions["C"].width = 8
-    ws.column_dimensions["D"].width = 80
-    classes_present = {a.asset_class_id: a.asset_class for a in assets}
-    ordered = sorted(classes_present.values(), key=lambda c: (tree.subsystem_name(c), tree.display[c.pk]))
+    for letter, width in zip("ABCDE", (24, 30, 12, 8, 80)):
+        ws.column_dimensions[letter].width = width
+    classes_by_id = {a.asset_class_id: a.asset_class for a in assets}
     lists = {(d["asset_class_id"], d["frequency_id"]): d["tasks"]
-             for d in list_task_lists([c.pk for c in ordered])}
-    freqs = _applied_frequencies(rnd, contract)
-    row = 2
-    for cls in ordered:
-        shown = tree.display[cls.pk]
-        for fr in freqs:
-            tasks = lists.get((cls.pk, fr.pk)) or []
-            if not tasks:
-                _put(ws, row, 1, shown)
-                _put(ws, row, 2, fr.code)
-                _put(ws, row, 4, NO_TASK_LIST)
-                row += 1
-                continue
-            for step, task in enumerate(tasks, start=1):
-                _put(ws, row, 1, shown)
-                _put(ws, row, 2, fr.code)
-                _put(ws, row, 3, step)
-                _put(ws, row, 4, task)
-                row += 1
+             for d in list_task_lists(list(classes_by_id), site_id=rnd.site_id)}
+    task_rows = []  # (subsystem, class display, months, code, step, task)
+    for class_id, fr in _task_pairs(rnd, contract, assets):
+        cls = classes_by_id[class_id]
+        head = (tree.subsystem_name(cls), tree.display[class_id], fr.months, fr.code)
+        tasks = lists.get((class_id, fr.pk)) or []
+        if not tasks:
+            task_rows.append(head + (None, NO_TASK_LIST))
+        for step, task in enumerate(tasks, start=1):
+            task_rows.append(head + (step, task))
+    task_rows.sort(key=lambda r: (r[0], r[1], r[2], r[4] or 0))
+    for row, (sub_name, shown, _months, code, step, task) in enumerate(task_rows, start=2):
+        _put(ws, row, 1, sub_name)
+        _put(ws, row, 2, shown)
+        _put(ws, row, 3, code)
+        _put(ws, row, 4, step)
+        _put(ws, row, 5, task)
+    ws.auto_filter.ref = f"A1:E{max(len(task_rows) + 1, 1)}"
 
     # -- Help ---------------------------------------------------------------------------------
     ws = wb.create_sheet("Help")

@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 
 from sara.core.fields import clean_values, field_for_role, fields_for_class
 from sara.core.models import (
-    Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, ValueList, ValueListGroup, ValueListItem,
+    Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, ManufacturerAlias, ValueList, ValueListGroup, ValueListItem,
 )
 
 from .helpers import make_asset, make_contract, make_site
@@ -18,7 +18,7 @@ def cls(name="Cam", group="CCTV", **kw):
 
 
 def new_field(key, type_="text", **kw):
-    return Field.objects.create(key=key, label=key.title(), type=type_, **kw)
+    return Field.objects.create(key=key, label=key.title(), type=type_, **{"audience": "customer", **kw})
 
 
 def problems(c, values, **kw):
@@ -107,18 +107,20 @@ def test_value_list_item_not_deletable_and_key_validated():
 
 
 def test_shipped_fields_in_order():
-    keys = list(Field.objects.order_by("order", "key").values_list("key", flat=True))[:7]
-    assert keys == ["description", "manufacturer", "model", "serial", "barcode", "condition", "notes"]
+    keys = list(Field.objects.order_by("order", "key").values_list("key", flat=True))
+    assert keys == ["description", "manufacturer", "model", "serial", "barcode", "condition",
+                    "date_installed", "client_asset_id", "notes"]
     assert Field.objects.get(key="barcode").unique
     assert field_for_role("barcode").key == "barcode" and field_for_role("") is None
 
 
 def test_field_clean_rules():
     with pytest.raises(ValidationError):
-        Field(key="l1", label="L", type="list").full_clean()
+        Field(key="l1", label="L", type="list", audience="customer").full_clean()
     with pytest.raises(ValidationError):
-        Field(key="t1", label="T", type="text", value_list=ValueList.objects.get(key="condition")).full_clean()
-    Field(key="l2", label="L", type="list", role="manufacturer", active=False).full_clean()
+        Field(key="t1", label="T", type="text", audience="customer",
+              value_list=ValueList.objects.get(key="condition")).full_clean()
+    Field(key="l2", label="L", type="list", role="manufacturer", audience="customer", active=False).full_clean()
     assert str(Field.objects.get(key="model"))
 
 
@@ -151,7 +153,7 @@ def test_clean_values_each_rule():
     new_field("d", "date")
     new_field("y", "yesno")
     c, cid = cls(), make_contract().client_id
-    Manufacturer.objects.create(name="Acme", aliases=["Acme Ltd"])
+    ManufacturerAlias.objects.create(manufacturer=Manufacturer.objects.create(name="Acme"), alias="Acme Ltd")
     out = clean_values(c, {
         "description": "  hi  ", "n": "13.80", "d": "2026-03-04", "y": "Y", "manufacturer": "acme ltd",
         "condition": "Good", "notes": "   ",

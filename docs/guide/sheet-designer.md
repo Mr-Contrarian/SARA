@@ -35,3 +35,9 @@ Workbooks carry sara_format 2. A copy generated before this upgrade is regenerat
 ## Versions
 
 A template has a version number that is written into each workbook. Change the version when you change the fields in a way that matters for returned workbooks, and keep only one template active per contract.
+
+## Internal columns
+
+Four columns are for the technician's own use and for the quote, not for the customer: Tech notes, Material required, Labour required and Plant / equipment required. They sit after Date serviced on every sheet. Tech notes is free text that stays inside the company: it is imported with the result and never printed on a customer report. Material, labour and plant are the technician's estimate for fixing a defect, entered on the defect row, and feed the remedial quote in a later stage; in the defect admin they appear under the heading "Technician's estimate (internal)".
+
+These four are entry columns, like Result and Date serviced. A technician fills them in, so they stay unlocked, and they are left out of the row checksum: typing a note never marks the row as changed outside SARA. Templates that existed before this change gained the four columns right after Date serviced when SARA was upgraded, and nothing else in their order moved. Tech initials takes one set of initials or two joined with a slash, such as AB/CD, when two technicians worked the asset. The dropdown only warns when the text is not on the technician list, because the slash form cannot be listed. Result import reads the two sets as two technicians on one result. Generate the workbook again after the change so technicians get format 3.

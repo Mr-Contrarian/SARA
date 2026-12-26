@@ -15,6 +15,7 @@ from sara.core.models import (
 from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
 from sara.modules.class_library import api as class_api
 from sara.modules.rounds import api
+from sara.modules.work_order_rules.api import upsert_rule
 from sara.modules.rounds.models import SheetTemplate, TemplateField, WorkbookCopy
 
 pytestmark = pytest.mark.django_db
@@ -45,6 +46,10 @@ def world():
     Technician.objects.create(initials="AA", name="Alpha")
     Technician.objects.create(initials="BB", name="Bravo")
     class_api.set_task_list(cctv.pk, freq("6M").pk, ["Check lens", "Check mount"])
+    for group in ("CCTV", "Access Control"):
+        for code in ("6M", "12M"):
+            upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=ClassGroup.objects.get(name=group).pk,
+                        frequency_id=freq(code).pk, valid_from=date(2027, 1, 1))
     rid = api.plan_round(site.pk, "2027 H1/x", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
     return {"site": site, "contract": contract, "rid": rid, "assets": [a1, a2, a3, a4], "cctv": cctv}
 
@@ -76,9 +81,9 @@ def test_default_template_created_once_with_all_keys(world):
     assert tpl.active and tpl.version == 1 and tpl.name == "Default"
     from sara.modules.rounds.models import CORE_KEYS
 
-    fields = api.column_keys()[13:]
+    fields = api.column_keys()[len(CORE_KEYS):]
     assert [f.key for f in tpl.fields.order_by("order")] == CORE_KEYS[:7] + fields + CORE_KEYS[7:]
-    assert all(f.label == "" and not f.read_only for f in tpl.fields.all())
+    assert all(f.label == "" and f.read_only == (f.key == "client_asset_id") for f in tpl.fields.all())
     required = {f.key for f in tpl.fields.filter(required=True)}
     assert required == {"result", "tech_initials", "date_serviced"}
 
@@ -207,7 +212,7 @@ def test_workbook_structure_and_contents(world):
     assert wb.sheetnames == ["Access Control", "CCTV", "Tasks", "Help", "Lists", "Meta"]
     assert wb["Lists"].sheet_state == "veryHidden" and wb["Meta"].sheet_state == "veryHidden"
     meta = {r[0].value: r[1].value for r in wb["Meta"].iter_rows(min_col=1, max_col=2)}
-    assert meta["sara_format"] == "2" and meta["site_code"] == "SX1" and meta["technicians"] == "AA"
+    assert meta["sara_format"] == "3" and meta["site_code"] == "SX1" and meta["technicians"] == "AA"
     assert meta["frequencies"] == "6M,12M" and meta["copy_number"] == "1" and meta["workbook_version"] == "1"
     ws = wb["CCTV"]
     assert ws.row_dimensions[1].hidden and ws.column_dimensions["A"].hidden
@@ -233,15 +238,17 @@ def test_workbook_tasks_sheet_and_missing_task_list(world):
     (cid,) = api.allocate(world["rid"], [{"technicians": ["AA"], "by": "all"}])
     api.generate(cid)
     rows = [[c.value for c in r] for r in read(cid)["Tasks"].iter_rows(min_row=2)]
-    assert ["Cam", "6M", 1, "Check lens"] in rows and ["Cam", "6M", 2, "Check mount"] in rows
-    assert ["Rdr", "12M", None, "No task list set up - ask the coordinator"] in rows
+    assert ["CCTV", "Cam", "6M", 1, "Check lens"] in rows and ["CCTV", "Cam", "6M", 2, "Check mount"] in rows
+    assert ["Access Control", "Rdr", "12M", None, "No task list set up - ask the coordinator"] in rows
 
 
 def test_workbook_supersede_rule_uses_longest_frequency(world):
-    assert world["contract"].multi_frequency_rule == "supersede"
+    contract = world["contract"]
+    contract.multi_frequency_rule = contract.MultiFrequencyRule.SUPERSEDE
+    contract.save()
     (cid,) = api.allocate(world["rid"], [{"technicians": ["AA"], "by": "all"}])
     api.generate(cid)
-    freqs = {r[1].value for r in read(cid)["Tasks"].iter_rows(min_row=2)}
+    freqs = {r[2].value for r in read(cid)["Tasks"].iter_rows(min_row=2)}
     assert freqs == {"12M"}
 
 
@@ -255,8 +262,10 @@ def test_workbook_validations_and_lists(world):
     assert {"SARA_L1", "SARA_Results", "SARA_Severities", "SARA_Technicians", "SARA_Containers"} <= formulas
     parent = next(dv for dv in ws.data_validations.dataValidation if dv.formula1 == "SARA_Containers")
     assert parent.errorStyle == "warning"
+    tech = next(dv for dv in ws.data_validations.dataValidation if dv.formula1 == "SARA_Technicians")
+    assert tech.errorStyle == "warning"  # AB/CD for two technicians
     assert all(dv.showErrorMessage and dv.errorStyle == "stop"
-               for dv in ws.data_validations.dataValidation if dv is not parent)
+               for dv in ws.data_validations.dataValidation if dv not in (parent, tech))
     # filter over the header row and every data row; first data row is formatted as a date
     keys = {c.value: c.column_letter for c in ws[1] if c.value}
     last = ws.max_row

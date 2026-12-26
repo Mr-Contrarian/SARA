@@ -19,3 +19,9 @@ Choose "applies to groups" and "applies to classes" to limit a field. Leave both
 Add a number field with key lens-mm, label Lens (mm), applying to the group Cameras. On a camera, entering 2.80 is stored as 2.8, and entering abc is refused with "Lens (mm): not a number". On an access reader the field is not shown at all. Typing a lens size on a reader through any other route is refused with "lens-mm does not apply to" the class name.
 
 Values are checked the same way whether they are typed in the asset form or arrive from a returned workbook.
+
+## Field audience
+
+Every field has an audience, either Customer or Internal. Customer fields appear on customer reports, such as the service report that goes to the client. Internal fields stay inside the company and are left off anything the client receives, though they still appear on the technician's workbook and in the register. The choice is required: the admin form refuses to save a field until you pick one, so nobody publishes a field by leaving a box empty. Fields that existed before this setting was added were set to Customer, which is what they did before, so existing reports do not change.
+
+Two ready-made fields arrive with the audience already chosen: Client asset ID, the client's own identifier for the asset, and Date installed. Both are customer fields. The Client asset ID has a role, so it can be recognised wherever it is used, and the usual rule applies that only one active field may hold a role. To keep a field private, for example a note about a difficult landlord, create it as Internal. Changing the audience later changes which reports show it from the next report onward; stored values are not touched. Internal columns on the round workbook, such as Tech notes, are covered on the sheet designer page.

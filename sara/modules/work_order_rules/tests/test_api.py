@@ -23,7 +23,7 @@ def test_upsert_is_idempotent_and_updates():
     first = api.upsert_rule(**a, client_wo="C1")
     assert api.upsert_rule(**a, client_wo="C2") == first
     rows = api.list_rules(a["contract_id"])
-    assert len(rows) == 1 and rows[0]["client_wo"] == "C2" and rows[0]["scope_level1"] == []
+    assert len(rows) == 1 and rows[0]["client_wo"] == "C2" and rows[0]["scope_location_ids"] == []
 
 
 def test_upsert_overlap_raises():
@@ -42,5 +42,8 @@ def test_fixed_rule_roundtrip():
 
 def test_scope_order_does_not_matter():
     a = args()
-    one = api.upsert_rule(**a, scope_level1=["B", "A"])
-    assert api.upsert_rule(**a, scope_level1=["A", "B"]) == one
+    from sara.core.locations import scope_node
+
+    ids = [scope_node(a["site_id"], "B").pk, scope_node(a["site_id"], "A").pk]
+    one = api.upsert_rule(**a, scope_location_ids=ids)
+    assert api.upsert_rule(**a, scope_location_ids=list(reversed(ids))) == one
