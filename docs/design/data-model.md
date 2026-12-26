@@ -168,7 +168,8 @@ erDiagram
 ## 5. Findings to decide
 
 1. Delete cascades reach service evidence. Deleting a client cascades to contracts, sites, assets,
-   rounds, returns and round results. Deleting an asset deletes its round results. Proposal:
+   rounds, returns and round results. Deleting an asset deletes its round results.
+   AGREED (Caleb, 2026-12-26), goes into the Stage 3b brief:
    PROTECT on the evidence chain (site -> asset, asset -> roundresult, round -> roundresult,
    return -> roundresult, contract -> site, client -> contract). Clients and contracts get an
    inactive status instead of being deleted.
@@ -178,8 +179,9 @@ erDiagram
    uniqueness per client is therefore app-enforced. Keep jsonb, and add an index per unique field
    when reporting needs it.
 3. core_asset has both site_id and location_id, and location already has a site. Same for
-   work_order_rule (contract_id and site_id). Nothing stops them disagreeing. Proposal: a
-   database check (trigger) or drop the redundant column.
+   work_order_rule (contract_id and site_id). Nothing stops them disagreeing.
+   AGREED (Caleb, 2026-12-26), goes into the Stage 3b brief: a database check or drop the
+   redundant column.
 4. rounds_templatefield.key and the keys inside values json refer to core_field.key by text.
    Renaming a field key would orphan them. Proposal: field keys are immutable once used.
 
