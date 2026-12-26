@@ -267,8 +267,19 @@ class ClassGroupAdmin(admin.ModelAdmin):
         return obj.path()
 
 
+class AssetClassAliasInline(admin.TabularInline):
+    model = models.AssetClassAlias
+    extra = 0
+
+
+class ManufacturerAliasInline(admin.TabularInline):
+    model = models.ManufacturerAlias
+    extra = 0
+
+
 @admin.register(models.AssetClass)
 class AssetClassAdmin(admin.ModelAdmin):
+    inlines = [AssetClassAliasInline]
     list_display = ("name", "group", "container", "requires_barcode", "billable", "rate_variant_required")
     list_filter = ("group",)
 
@@ -310,7 +321,13 @@ class DefectAdmin(admin.ModelAdmin):
 
 
 admin.site.register(models.Frequency)
-admin.site.register(models.Manufacturer)
+
+
+@admin.register(models.Manufacturer)
+class ManufacturerAdmin(admin.ModelAdmin):
+    inlines = [ManufacturerAliasInline]
+
+
 admin.site.register(models.Technician)
 admin.site.register(models.SeverityLevel)
 admin.site.register(models.UserProfile)

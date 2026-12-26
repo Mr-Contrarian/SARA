@@ -13,8 +13,8 @@ from django.db import transaction
 
 from sara.core.locations import scope_node
 from sara.core.models import (
-    Asset, AssetClass, Client, Contract, Defect, Field, Frequency, Location, Manufacturer, Site, SeverityLevel,
-    SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
+    Asset, AssetClass, AssetClassAlias, Client, Contract, Defect, Field, Frequency, Location, Manufacturer,
+    ManufacturerAlias, Site, SeverityLevel, SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
 )
 from sara.modules.class_library import api as class_api
 from sara.modules.pricing import api as pricing_api
@@ -114,7 +114,8 @@ def generate(seed: int) -> dict:
         start_date=date(2026, 1, 1), end_date=date(2028, 12, 31), status=Contract.Status.ACTIVE,
         parts_markup_pct=Decimal("15.00"),
     )
-    manufacturer = Manufacturer.objects.create(name="Demo Makers", aliases=["Demo Makers Pty"])
+    manufacturer = Manufacturer.objects.create(name="Demo Makers")
+    ManufacturerAlias.objects.create(manufacturer=manufacturer, alias="Demo Makers Pty")
     for initials, name in (("DT1", "Demo Technician One"), ("DT2", "Demo Technician Two")):
         Technician.objects.create(initials=initials, name=name)
 
@@ -123,10 +124,11 @@ def generate(seed: int) -> dict:
         sub = ClassGroup.objects.get(name=sub_name, parent__isnull=True)
         for name, barcode, variant_req, _ in CLASSES[sub_name]:
             classes[name] = AssetClass.objects.create(
-                group=sub, name=name, aliases=[name.replace("Demo ", "")],
+                group=sub, name=name,
                 requires_barcode=barcode, rate_variant_required=variant_req,
                 container=barcode,  # the three barcode classes are the containers
             )
+            AssetClassAlias.objects.create(asset_class=classes[name], alias=name.replace("Demo ", ""))
     group = ValueListGroup.objects.get_or_create(name=LIST_GROUP)[0]
     cable_list = ValueList.objects.create(group=group, key=LIST_KEY, name="Demo cable type")
     for order, item in enumerate(CABLE_TYPES, start=1):
@@ -270,7 +272,7 @@ def dump() -> dict:
         "classes": [
             {"name": c.name, "subsystem": c.subsystem.name, "requires_barcode": c.requires_barcode,
              "rate_variant_required": c.rate_variant_required, "container": c.container,
-             "aliases": c.aliases}
+             "aliases": c.alias_list}
             for c in AssetClass.objects.filter(name__startswith="Demo ").select_related("group")
         ],
         "assets": [

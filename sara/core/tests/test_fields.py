@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 
 from sara.core.fields import clean_values, field_for_role, fields_for_class
 from sara.core.models import (
-    Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, ValueList, ValueListGroup, ValueListItem,
+    Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, ManufacturerAlias, ValueList, ValueListGroup, ValueListItem,
 )
 
 from .helpers import make_asset, make_contract, make_site
@@ -151,7 +151,7 @@ def test_clean_values_each_rule():
     new_field("d", "date")
     new_field("y", "yesno")
     c, cid = cls(), make_contract().client_id
-    Manufacturer.objects.create(name="Acme", aliases=["Acme Ltd"])
+    ManufacturerAlias.objects.create(manufacturer=Manufacturer.objects.create(name="Acme"), alias="Acme Ltd")
     out = clean_values(c, {
         "description": "  hi  ", "n": "13.80", "d": "2026-03-04", "y": "Y", "manufacturer": "acme ltd",
         "condition": "Good", "notes": "   ",

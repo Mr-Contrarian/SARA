@@ -3,6 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import connection, models
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -197,7 +198,6 @@ class Frequency(Timestamped):
 class AssetClass(Timestamped):
     group = models.ForeignKey(ClassGroup, on_delete=models.PROTECT, related_name="asset_classes")
     name = models.CharField(max_length=150)
-    aliases = models.JSONField(default=list, blank=True, help_text="Alternative names, a JSON list of text.")
     requires_barcode = models.BooleanField(default=False)
     container = models.BooleanField(
         default=False, help_text="Racks, cabinets and enclosures that hold other assets. A container needs a barcode."
@@ -218,13 +218,60 @@ class AssetClass(Timestamped):
         """The top-level group of this class (read-only)."""
         return self.group.root
 
+    @property
+    def alias_list(self):
+        """The alias texts, in a stable order (read-only; edit them as AssetClassAlias rows)."""
+        return sorted(self.aliases.values_list("alias", flat=True))
+
+
+def _alias_clash(alias, own_table_qs, name_qs, exclude_pk=None):
+    """Rule 5: an alias is unique in its table (case-insensitive, trimmed) and never equals a name."""
+    clash = name_qs.filter(name__iexact=alias).first()
+    if clash is not None:
+        return f"'{alias}' is already a name or alias of {clash.name}."
+    others = own_table_qs.filter(alias__iexact=alias)
+    if exclude_pk:
+        others = others.exclude(pk=exclude_pk)
+    other = others.first()
+    if other is not None:
+        return f"'{alias}' is already a name or alias of {other.owner_name}."
+    return None
+
+
+class AssetClassAlias(Timestamped):
+    """Alternative names for a class, used when matching imported text (spec 5, integrity rule 5)."""
+
+    asset_class = models.ForeignKey(AssetClass, on_delete=models.CASCADE, related_name="aliases")
+    alias = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ["alias"]
+        verbose_name_plural = "asset class aliases"
+        constraints = [models.UniqueConstraint(Lower("alias"), name="uniq_asset_class_alias")]
+
+    def __str__(self):
+        return self.alias
+
+    @property
+    def owner_name(self):
+        return self.asset_class.name
+
     def clean(self):
-        _check_text_list(self.aliases, "aliases")
+        self.alias = (self.alias or "").strip()
+        if not self.alias:
+            raise ValidationError({"alias": "An alias cannot be blank."})
+        message = _alias_clash(self.alias, AssetClassAlias.objects.select_related("asset_class"),
+                               AssetClass.objects.all(), self.pk)
+        if message:
+            raise ValidationError({"alias": message})
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
 
 class Manufacturer(Timestamped):
     name = models.CharField(max_length=150, unique=True)
-    aliases = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["name"]
@@ -232,8 +279,42 @@ class Manufacturer(Timestamped):
     def __str__(self):
         return self.name
 
+    @property
+    def alias_list(self):
+        """The alias texts, in a stable order (read-only; edit them as ManufacturerAlias rows)."""
+        return sorted(self.aliases.values_list("alias", flat=True))
+
+
+class ManufacturerAlias(Timestamped):
+    """Alternative names for a manufacturer (spec 5, integrity rule 5)."""
+
+    manufacturer = models.ForeignKey(Manufacturer, on_delete=models.CASCADE, related_name="aliases")
+    alias = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ["alias"]
+        verbose_name_plural = "manufacturer aliases"
+        constraints = [models.UniqueConstraint(Lower("alias"), name="uniq_manufacturer_alias")]
+
+    def __str__(self):
+        return self.alias
+
+    @property
+    def owner_name(self):
+        return self.manufacturer.name
+
     def clean(self):
-        _check_text_list(self.aliases, "aliases")
+        self.alias = (self.alias or "").strip()
+        if not self.alias:
+            raise ValidationError({"alias": "An alias cannot be blank."})
+        message = _alias_clash(self.alias, ManufacturerAlias.objects.select_related("manufacturer"),
+                               Manufacturer.objects.all(), self.pk)
+        if message:
+            raise ValidationError({"alias": message})
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
 
 class Technician(Timestamped):
@@ -245,11 +326,6 @@ class Technician(Timestamped):
 
     def __str__(self):
         return f"{self.initials} {self.name}"
-
-
-def _check_text_list(value, field):
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ValidationError({field: "Must be a list of text values."})
 
 
 class ValueListGroup(Timestamped):

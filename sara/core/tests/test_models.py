@@ -4,7 +4,8 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from sara.core.models import (
-    Asset, AssetClass, Contract, Defect, Frequency, Location, Manufacturer, SeverityLevel, SeverityScale, ClassGroup,
+    Asset, AssetClass, AssetClassAlias, Contract, Defect, Frequency, Location, Manufacturer, ManufacturerAlias,
+    SeverityLevel, SeverityScale, ClassGroup,
 )
 
 from .helpers import make_asset, make_contract, make_site
@@ -89,11 +90,14 @@ def test_asset_location_must_match_site():
         asset.full_clean()
 
 
-def test_asset_class_aliases_validated():
-    cls = AssetClass(group=ClassGroup.objects.first(), name="X", aliases="notalist")
-    with pytest.raises(ValidationError):
-        cls.full_clean()
-    Manufacturer(name="M", aliases=["a"]).full_clean()
+def test_alias_rows_listed_per_owner():
+    cls = AssetClass.objects.create(group=ClassGroup.objects.first(), name="X")
+    AssetClassAlias.objects.create(asset_class=cls, alias="b")
+    AssetClassAlias.objects.create(asset_class=cls, alias="a")
+    assert cls.alias_list == ["a", "b"]
+    maker = Manufacturer.objects.create(name="M")
+    ManufacturerAlias.objects.create(manufacturer=maker, alias="m ltd")
+    assert maker.alias_list == ["m ltd"]
 
 
 def test_defect_needs_asset_or_location():

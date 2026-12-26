@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 
-from .models import Asset, Field, Manufacturer
+from .models import Asset, Field, Manufacturer, ManufacturerAlias
 
 YES = {"yes", "y", "true"}
 NO = {"no", "n", "false"}
@@ -64,10 +64,11 @@ def _yesno(value):
 
 def _manufacturer(value):
     wanted = str(value).strip().lower()
-    for m in Manufacturer.objects.all():
-        if m.name.lower() == wanted or any(str(a).strip().lower() == wanted for a in m.aliases):
-            return m.name
-    return None
+    m = Manufacturer.objects.filter(name__iexact=wanted).first()
+    if m is None:
+        alias = ManufacturerAlias.objects.filter(alias__iexact=wanted).select_related("manufacturer").first()
+        m = alias.manufacturer if alias else None
+    return m.name if m else None
 
 
 def clean_values(asset_class, values, *, client_id, asset_id=None, at=None):
