@@ -1,7 +1,7 @@
 """workbook_to_json: the normaliser of spec 11b.3 (stage 2 brief, section 6).
 
 Reads a workbook into plain, stable data: the golden files and Stage 3 both rely on it.
-Asset refs become @1, @2, ... in order of first appearance, row checksums become #, and
+Asset refs (whole cells and inside text such as CA-A000012) become @1, @2, ... in order of first appearance, row checksums become #, and
 round_id becomes @round, so the output does not depend on the database it came from.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
 REF_RE = re.compile(r"^A\d{6}$")
+REF_IN_TEXT_RE = re.compile(r"A\d{6}")
 CHECKSUM_RE = re.compile(r"^[0-9a-f]{16}$")
 PROTECTION_FLAGS = [
     "sheet", "objects", "scenarios", "formatCells", "formatColumns", "formatRows", "insertColumns",
@@ -69,6 +70,16 @@ def workbook_to_json(data: bytes) -> dict:
     def ref_token(value):
         return refs.setdefault(value, f"@{len(refs) + 1}")
 
+    for ws in wb.worksheets:  # first pass: tokens in order of first appearance in column A
+        if ws.title != "Meta":
+            for (v,) in ws.iter_rows(min_row=3, min_col=1, max_col=1, values_only=True):
+                if isinstance(v, str) and REF_RE.match(v):
+                    ref_token(v)
+
+    def in_text(text):
+        """Known asset refs inside any text (for example CA-A000012) become their tokens."""
+        return REF_IN_TEXT_RE.sub(lambda m: refs.get(m.group(0), m.group(0)), text)
+
     meta = {}
     for row in wb["Meta"].iter_rows(min_col=1, max_col=2, values_only=True):
         if row[0] is not None:
@@ -87,6 +98,8 @@ def workbook_to_json(data: bytes) -> dict:
                             v = "#"
                         elif hasattr(v, "isoformat"):
                             v = v.isoformat()
+                        elif isinstance(v, str):
+                            v = in_text(v)
                         cells[cell.coordinate] = v
                     if not cell.protection.locked:
                         unlocked.append((cell.row, cell.column))

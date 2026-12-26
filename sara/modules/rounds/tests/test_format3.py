@@ -87,3 +87,20 @@ def test_help_has_the_two_new_lines(world):
             "subsystem or class.") in lines
     meta = {r[0].value: r[1].value for r in world["wb"]["Meta"].iter_rows(min_col=1, max_col=2)}
     assert meta["sara_format"] == "3"
+
+
+def test_normaliser_turns_refs_inside_text_into_tokens(world):
+    from openpyxl import Workbook
+
+    from sara.modules.rounds.normalise import workbook_to_json
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "S"
+    ws["A3"], ws["C3"], ws["C4"] = "A000123", "CA-A000123", "CA-A000999"  # second ref is not a row ref: left as is
+    meta = wb.create_sheet("Meta")
+    meta["A1"], meta["B1"] = "sara_format", "3"
+    buf = io.BytesIO()
+    wb.save(buf)
+    cells = workbook_to_json(buf.getvalue())["sheets"][0]["cells"]
+    assert cells["A3"] == "@1" and cells["C3"] == "CA-@1" and cells["C4"] == "CA-A000999"

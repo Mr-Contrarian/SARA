@@ -155,12 +155,12 @@ def test_stage_3b1_demo_additions():
 
 
 def test_reset_removes_class_codes_and_site_lists():
-    from sara.core.models import ClientClassCode
-    from sara.modules.class_library.models import TaskList
+    from sara.core.models import AssetClass, ClientClassCode, Site
 
     run("sara_demo", "--seed", "1")
     from sara.demo import generator
 
     generator.reset()
     assert not ClientClassCode.objects.exists()
-    assert not TaskList.objects.filter(site__isnull=False, asset_class__name__startswith="Demo ").exists()
+    assert not Site.objects.filter(code__startswith="DEMO").exists()
+    assert not AssetClass.objects.filter(name__startswith="Demo ").exists()  # their lists went first or the delete would be refused
