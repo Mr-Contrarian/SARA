@@ -444,8 +444,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             values.get(ctx.barcode_key) or ev.set_values.get(ctx.barcode_key)):
         add("missing_required", f"{ctx.label(ctx.barcode_key)} is required.", col_of.get(ctx.barcode_key, 0))
     if ctx.barcode_key:
-        ev.barcode = str(ev.set_values.get(ctx.barcode_key) or (asset.values or {}).get(ctx.barcode_key, "")
-                         if asset or is_new else "")
+        ev.barcode = str(ev.set_values.get(ctx.barcode_key)
+                         or ((asset.values or {}).get(ctx.barcode_key, "") if asset else ""))
 
     # -- entry columns: result, initials, date, defect ------------------------------------------
     raw_result = _text(cells, "result")
