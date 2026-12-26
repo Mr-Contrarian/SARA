@@ -129,7 +129,7 @@ def check_workbook(copy_id: int, info: dict, data: bytes):
         if not Round.objects.filter(pk=as_int(meta.get("round_id")) or 0).exists():
             raise ValidationError("This workbook's round is not in SARA.")
         raise ValidationError(
-            f"This workbook is copy {info['copy_number']} of round {info['site_code']} {info['period_label']}, "
+            f"This workbook is copy {meta.get('copy_number')} of round {info['site_code']} {info['period_label']}, "
             "not the copy you chose.")
     if info["status"] == "void":
         raise ValidationError("This copy is void.")

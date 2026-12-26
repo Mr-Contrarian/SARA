@@ -358,6 +358,9 @@ def _apply(ret, evals, user):
                 labour_required=e.defect["labour"], plant_required=e.defect["plant"])
             counts["defects"] += 1
         if e.result == ev_mod.REMOVED:
+            for child in Asset.objects.filter(parent=e.asset, status=Asset.Status.ACTIVE):
+                child.parent = None
+                child.save()
             e.asset.status = Asset.Status.REMOVED
             e.asset.save()
             counts["removed"] += 1
