@@ -558,6 +558,12 @@ class Defect(Timestamped):
     def clean(self):
         if not self.asset_id and not self.location_id:
             raise ValidationError("A defect needs an asset, or a location when the asset is unknown.")
+        asset_site = self.asset.site_id if self.asset_id else None
+        location_site = self.location.site_id if self.location_id else None
+        round_site = self.round.site_id if self.round_id else None
+        own = asset_site or location_site
+        if (asset_site and location_site and asset_site != location_site) or (round_site and own and round_site != own):
+            raise ValidationError("A defect's asset, location and round must be on one site.")
 
 
 class HelpTopic(Timestamped):

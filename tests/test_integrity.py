@@ -86,6 +86,7 @@ def test_admin_deletes_a_record_with_nothing_depending_on_it(admin_client):
 
 # ---- 2.2 no disagreeing copies --------------------------------------------------------------
 
+from django.core.exceptions import ValidationError  # noqa: E402
 from django.db import IntegrityError, connection, transaction  # noqa: E402
 
 from sara.core.models import Asset, Location, Site  # noqa: E402
@@ -167,3 +168,73 @@ def test_trigger_messages_are_exact():
         with transaction.atomic():
             WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=make_site().contract)
     assert RULE_MSG in str(exc.value)
+
+
+# ---- 2.4 defect and quote consistency -------------------------------------------------------
+
+DEFECT_MSG = "A defect's asset, location and round must be on one site."
+QUOTE_MSG = "A quoted defect must belong to the quote's contract."
+
+
+def _other_site_world(world):
+    from datetime import date
+
+    from sara.core.models import Round
+
+    other = make_site(world["contract"])
+    other_loc = Location.objects.create(site=other, level1="Z")
+    other_round = Round.objects.create(site=other, period_label="EV-2", planned_start=date(2027, 2, 1))
+    return other, other_loc, other_round
+
+
+def test_defect_triggers_refuse_mixed_sites_through_the_orm():
+    from sara.core.models import Defect
+
+    world = build_evidence()
+    _, other_loc, other_round = _other_site_world(world)
+    d = world["defect"]
+    for change in ({"location": other_loc}, {"round": other_round}):
+        with pytest.raises(IntegrityError) as exc:
+            with transaction.atomic():
+                Defect.objects.filter(pk=d.pk).update(**{f"{k}_id": v.pk for k, v in change.items()})
+        assert DEFECT_MSG in str(exc.value)
+    with pytest.raises(IntegrityError, match="one site"):
+        with transaction.atomic():
+            Defect.objects.create(location=other_loc, round=world["round"], description="x", severity=d.severity)
+    # location only, round on the same site: fine
+    Defect.objects.create(location=other_loc, description="x", severity=d.severity)
+
+
+def test_defect_trigger_through_raw_sql_and_clean():
+    from sara.core.models import Defect
+
+    world = build_evidence()
+    _, other_loc, other_round = _other_site_world(world)
+    with pytest.raises(IntegrityError, match="one site"):
+        with transaction.atomic(), connection.cursor() as cur:
+            cur.execute("UPDATE core_defect SET round_id = %s WHERE id = %s", [other_round.pk, world["defect"].pk])
+    for kw in ({"location": other_loc}, {"round": other_round}):
+        bad = Defect(asset=world["asset"], location=world["location"], round=world["round"], description="x",
+                     severity=world["defect"].severity)
+        for k, v in kw.items():
+            setattr(bad, k, v)
+        with pytest.raises(ValidationError, match="one site"):
+            bad.clean()
+    world["defect"].clean()
+
+
+def test_quote_line_defect_must_belong_to_the_quotes_contract():
+    from sara.core.tests.helpers import make_site as ms
+    from sara.modules.quotes.models import Quote, QuoteLine
+
+    world = build_evidence()
+    foreign_quote = Quote.objects.create(contract=ms().contract, number="Q2")
+    with pytest.raises(IntegrityError) as exc:
+        with transaction.atomic():
+            QuoteLine.objects.create(quote=foreign_quote, kind="remedial", defect=world["defect"], unit_price=1)
+    assert QUOTE_MSG in str(exc.value)
+    with pytest.raises(IntegrityError, match="must belong to the quote's contract"):
+        with transaction.atomic(), connection.cursor() as cur:
+            cur.execute("UPDATE quotes_quoteline SET quote_id = %s WHERE id = %s", [foreign_quote.pk, world["line"].pk])
+    QuoteLine.objects.create(quote=foreign_quote, kind="labour", unit_price=1)  # no defect: fine
+    QuoteLine.objects.create(quote=world["quote"], kind="remedial", defect=world["defect"], unit_price=1)
