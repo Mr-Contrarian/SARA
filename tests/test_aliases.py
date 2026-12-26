@@ -88,15 +88,15 @@ def _seed(apps, class_aliases, maker_aliases):
 
 @pytest.mark.django_db(transaction=True)
 def test_alias_migration_copies_lists_and_back(old_schema):
-    _seed(old_schema, {"Mig One": ["m1", " M-One "], "Mig Two": []}, {"Mig Maker": ["MM Ltd"]})
+    _seed(old_schema, {"Mig One": ["zeta", " M-One ", "alpha"], "Mig Two": []}, {"Mig Maker": ["MM Ltd"]})
     new = migrate(NEW)
     rows = sorted(new.get_model("core", "AssetClassAlias").objects.values_list("asset_class__name", "alias"))
-    assert rows == [("Mig One", "M-One"), ("Mig One", "m1")]
+    assert rows == [("Mig One", "M-One"), ("Mig One", "alpha"), ("Mig One", "zeta")]
     assert list(new.get_model("core", "ManufacturerAlias").objects.values_list("manufacturer__name", "alias")) == [
         ("Mig Maker", "MM Ltd")]
     old = migrate(OLD)
     cls = old.get_model("core", "AssetClass")
-    assert cls.objects.get(name="Mig One").aliases == ["M-One", "m1"]
+    assert cls.objects.get(name="Mig One").aliases == ["zeta", "M-One", "alpha"]  # original list order, not alphabetical
     assert cls.objects.get(name="Mig Two").aliases == []
     assert old.get_model("core", "Manufacturer").objects.get(name="Mig Maker").aliases == ["MM Ltd"]
 

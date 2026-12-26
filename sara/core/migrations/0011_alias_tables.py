@@ -38,7 +38,7 @@ def backwards(apps, schema_editor):
         Owner = apps.get_model("core", owner_model)
         Alias = apps.get_model("core", alias_model)
         for owner in Owner.objects.all():
-            owner.aliases = list(Alias.objects.filter(**{fk: owner}).order_by("alias").values_list("alias", flat=True))
+            owner.aliases = list(Alias.objects.filter(**{fk: owner}).order_by("id").values_list("alias", flat=True))
             owner.save(update_fields=["aliases"])
 
 
