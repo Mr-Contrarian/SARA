@@ -136,3 +136,35 @@ def test_database_refuses_alias_differing_only_by_case_or_edge_spaces(pad):
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             _raw_insert("core_manufactureralias", "manufacturer_id", m2.pk, pad)
+
+
+@pytest.mark.parametrize("alias", ["alias a", "  ALIAS A ", "Alias A"])
+def test_database_refuses_class_alias_equal_to_a_class_name(alias):
+    make_class("Alias A")
+    b = make_class("Alias B")
+    with pytest.raises(IntegrityError) as exc:
+        with transaction.atomic():
+            _raw_insert("core_assetclassalias", "asset_class_id", b.pk, alias)
+    assert f"'{alias.strip()}' is already a name or alias of Alias A." in str(exc.value)
+    # an update to a clashing name is refused too
+    ok = AssetClassAlias.objects.create(asset_class=b, alias="fine")
+    with pytest.raises(IntegrityError, match="is already a name or alias of Alias A."):
+        with transaction.atomic():
+            AssetClassAlias.objects.filter(pk=ok.pk).update(alias=alias)
+
+
+@pytest.mark.parametrize("alias", ["maker a", "  MAKER A ", "Maker A"])
+def test_database_refuses_manufacturer_alias_equal_to_a_manufacturer_name(alias):
+    Manufacturer.objects.create(name="Maker A")
+    b = Manufacturer.objects.create(name="Maker B")
+    with pytest.raises(IntegrityError) as exc:
+        with transaction.atomic():
+            _raw_insert("core_manufactureralias", "manufacturer_id", b.pk, alias)
+    assert f"'{alias.strip()}' is already a name or alias of Maker A." in str(exc.value)
+    ok = ManufacturerAlias.objects.create(manufacturer=b, alias="fine")
+    with pytest.raises(IntegrityError, match="is already a name or alias of Maker A."):
+        with transaction.atomic():
+            ManufacturerAlias.objects.filter(pk=ok.pk).update(alias=alias)
+    # a class alias may equal a manufacturer name: the rule is per table
+    c = make_class("Alias C")
+    AssetClassAlias.objects.create(asset_class=c, alias="Maker A")
