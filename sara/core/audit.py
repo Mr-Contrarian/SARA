@@ -2,6 +2,7 @@
 
 Many-to-many changes are not audited in stage 1 (only concrete column values are).
 """
+import contextlib
 import contextvars
 import json
 
@@ -31,7 +32,23 @@ def snapshot(instance):
     return json.loads(json.dumps(data, cls=DjangoJSONEncoder, default=str))  # FileField -> its name
 
 
+acting = contextvars.ContextVar("sara_acting_user", default=None)
+
+
+@contextlib.contextmanager
+def acting_user(user):
+    """Record `user` on audit entries written inside the block (api calls outside a request)."""
+    token = acting.set(user)
+    try:
+        yield
+    finally:
+        acting.reset(token)
+
+
 def _current_user():
+    user = acting.get()
+    if user is not None and getattr(user, "is_authenticated", False):
+        return user
     request = current_request.get()
     user = getattr(request, "user", None)
     if user is not None and getattr(user, "is_authenticated", False):
