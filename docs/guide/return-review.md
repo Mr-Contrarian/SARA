@@ -29,3 +29,21 @@ Reject asks for confirmation, then discards the staged return and writes nothing
 ## Not reported assets
 
 The Not reported panel lists every asset on the copy that has no result in this return: rows the technician left alone, rows you skipped, and rows with changes but no result. They keep their last recorded state and stay due until a later return reports them.
+
+## Locations found on site
+
+A technician may type a room that SARA does not have. The workbook warns but accepts it: the location cells show the message "This location is not in SARA yet. Choose Yes to keep it; the coordinator confirms new locations on import." On import each such row becomes a New location exception. Accept creates the location (once, however many rows name it); pick uses an existing location; skip row drops the row. If the asset is inside a container that is at a different location, a Child elsewhere exception follows once the new location is accepted.
+
+## Fixing many at once
+
+Several rows often carry the same problem: one misspelt manufacturer on twelve rows, one new room on twenty. Where other unresolved exceptions of the same return have the same kind and the same text (after the sheet and row), the buttons show a box "Also apply to N like this". Tick it and the same decision is applied to all of them; a pick is applied only where the picked value is a valid choice for that exception. Skip row is never applied to similar exceptions, and exceptions on skipped rows, on other returns, or already resolved are left alone. After the decisions are written the return is checked once, so exceptions that the decision raises or clears appear or go in one step.
+
+Accept routine exceptions (N) accepts, in one pass, every open exception of five kinds: Read-only changed, New location, Unknown initials, Child elsewhere and No result. These are routine because accepting them records what the technician did and writes nothing unexpected. Every other kind needs a decision of its own, because accepting it changes the register or the billing, or because the right answer depends on the row: Class changed, Defect on pass, Parent unresolved, Container has children, No work order, Not billable, and anything later stages add. The button shows the count per kind and asks for confirmation. Routine exceptions raised by the check that follows (for example Child elsewhere after a location is accepted) stay open; the button shows them again.
+
+## Sending a return back
+
+Send back to technician (Coordinator and Admin) rejects the return and returns the technician's own file, marked. The copy goes back to issued at the same version, exactly as for Reject. The marked file differs from the uploaded one only in formatting and comments: every cell value, the Meta sheet, protection, validations and hidden sheets are untouched. Each cell an open exception is about is filled light amber and carries a comment from SARA with the exception text; several exceptions on one cell share one comment, one per line. Exceptions on skipped rows are not marked, and sending back with no open exceptions marks nothing. Download the marked workbook on the return's screen (Viewer may download); the file is named after the uploaded file with `_sent-back` added.
+
+Marks from an earlier send back are cleared first: comments from SARA are removed and fills go back to those of the issued workbook, so a cell that is now fine loses its mark. Upload the marked file again as usual; fills and comments are ignored on import. Resolutions made on the earlier return are not carried into the new one.
+
+The cell marked for each exception: Unknown initials, the initials cell; Bad value, the column with the bad value; New location, the deepest location level typed; Unknown manufacturer, the manufacturer cell; Missing required, the missing column; Unknown class and Class changed, the class cell; Read-only changed, the read-only cell; Duplicate value, the duplicated cell; Defect on pass, the defect description; Parent unresolved and Child elsewhere, the parent barcode; any exception about the whole row (Unknown asset, Duplicate row, No result, No work order, Not billable, Container has children), the first visible column, the class or description cell at the left of the row.
