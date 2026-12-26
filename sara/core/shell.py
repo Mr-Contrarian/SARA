@@ -21,12 +21,12 @@ def _entry(section, label, url, perm):
 CORE_MENU = [
     _entry("setup", "Manufacturers", "admin:core_manufacturer_changelist", "core.view_manufacturer"),
     _entry("setup", "Severity scales", "admin:core_severityscale_changelist", "core.view_severityscale"),
+    _entry("setup", "Technicians", "admin:core_technician_changelist", "core.view_technician"),
     _entry("contracts", "Clients", "admin:core_client_changelist", "core.view_client"),
     _entry("contracts", "Contracts", "admin:core_contract_changelist", "core.view_contract"),
     _entry("contracts", "Sites", "admin:core_site_changelist", "core.view_site"),
     _entry("contracts", "Locations", "admin:core_location_changelist", "core.view_location"),
     _entry("contracts", "Assets", "admin:core_asset_changelist", "core.view_asset"),
-    _entry("contracts", "Technicians", "admin:core_technician_changelist", "core.view_technician"),
     _entry("admin", "Users", "admin:auth_user_changelist", "auth.view_user"),
     _entry("admin", "Audit log", "admin:core_auditentry_changelist", "core.view_auditentry"),
     _entry("admin", "System administration", "admin:index", "superuser"),
