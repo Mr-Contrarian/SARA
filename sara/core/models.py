@@ -3,7 +3,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import connection, models
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 
@@ -247,7 +247,7 @@ class AssetClassAlias(Timestamped):
     class Meta:
         ordering = ["alias"]
         verbose_name_plural = "asset class aliases"
-        constraints = [models.UniqueConstraint(Lower("alias"), name="uniq_asset_class_alias")]
+        constraints = [models.UniqueConstraint(Lower(Trim("alias")), name="uniq_asset_class_alias")]
 
     def __str__(self):
         return self.alias
@@ -329,7 +329,7 @@ class ManufacturerAlias(Timestamped):
     class Meta:
         ordering = ["alias"]
         verbose_name_plural = "manufacturer aliases"
-        constraints = [models.UniqueConstraint(Lower("alias"), name="uniq_manufacturer_alias")]
+        constraints = [models.UniqueConstraint(Lower(Trim("alias")), name="uniq_manufacturer_alias")]
 
     def __str__(self):
         return self.alias

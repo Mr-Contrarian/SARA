@@ -112,3 +112,27 @@ def test_alias_migration_stops_on_a_clash_naming_both_owners(old_schema, class_a
     with pytest.raises(RuntimeError) as exc:
         migrate(NEW)
     assert all(o in str(exc.value) for o in owners) and "is already a name or alias of" in str(exc.value)
+
+
+def _raw_insert(table, fk_col, owner_pk, alias):
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute(
+            f"INSERT INTO {table} ({fk_col}, alias, created_at, updated_at) VALUES (%s, %s, now(), now())",
+            [owner_pk, alias],
+        )
+
+
+@pytest.mark.parametrize("pad", [" grader eye ", "GRADER EYE", "  Grader Eye"])
+def test_database_refuses_alias_differing_only_by_case_or_edge_spaces(pad):
+    a, b = make_class("Alias A"), make_class("Alias B")
+    AssetClassAlias.objects.create(asset_class=a, alias="Grader Eye")
+    with pytest.raises(IntegrityError):
+        with transaction.atomic():
+            _raw_insert("core_assetclassalias", "asset_class_id", b.pk, pad)
+    m1, m2 = Manufacturer.objects.create(name="Maker A"), Manufacturer.objects.create(name="Maker B")
+    ManufacturerAlias.objects.create(manufacturer=m1, alias="Grader Eye")
+    with pytest.raises(IntegrityError):
+        with transaction.atomic():
+            _raw_insert("core_manufactureralias", "manufacturer_id", m2.pk, pad)
