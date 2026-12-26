@@ -12,7 +12,8 @@ from sara.core.models import (
     Asset, AssetClass, ClassGroup, Field, Frequency, Location, Round, SeverityLevel, SeverityScale, Site, Technician,
     ValueList, ValueListGroup, ValueListItem,
 )
-from sara.core.tests.helpers import make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.modules.work_order_rules.api import upsert_rule
 from sara.modules.rounds import api
 from sara.modules.rounds.models import ROUND_ENTRY_KEYS, SheetTemplate, TemplateField, WorkbookCopy
 from sara.modules.rounds.workbook import row_checksum
@@ -50,6 +51,9 @@ def world():
     a_rdr = make_asset(site, location=loc, asset_class=rdr,
                        values={"description": "R", "f2_batt": "2025-03-01"}, parent=cabinet)
     Technician.objects.create(initials="AA", name="Alpha")
+    for group in (cctv, acs):
+        upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=group.pk,
+                    frequency_id=freq("6M").pk, valid_from=date(2027, 1, 1))
     rid = api.plan_round(site.pk, "F2 round", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
     (cid,) = api.allocate(rid, [{"technicians": ["AA"], "by": "all"}])
     return {"site": site, "contract": contract, "rid": rid, "cid": cid, "cam": a_cam, "rdr": a_rdr,
@@ -168,7 +172,7 @@ def test_duplicate_class_names_show_group_path(world):
     sheet, ref = names.split("!")
     listed = [r[0].value for r in wb[sheet][ref.replace("$", "")] if r[0].value]
     assert "Panels / F2 Rdr" in listed
-    tasks = {r[0].value for r in wb["Tasks"].iter_rows(min_row=2)}
+    tasks = {r[1].value for r in wb["Tasks"].iter_rows(min_row=2)}
     assert "Panels / F2 Rdr" in tasks
 
 
@@ -263,7 +267,7 @@ def test_rounds_0003_forwards_and_backwards():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_round_copy_generated_before_upgrade_regenerates_as_format_2(media_root):
+def test_round_copy_generated_before_upgrade_regenerates_as_current_format(media_root):
     contract = make_contract()
     scale = SeverityScale.objects.create(name="S", contract=contract)
     SeverityLevel.objects.create(scale=scale, order=1, name="Minor")
@@ -283,7 +287,7 @@ def test_round_copy_generated_before_upgrade_regenerates_as_format_2(media_root)
     copy = WorkbookCopy.objects.get(pk=cid)
     wb = load_workbook(io.BytesIO(copy.file.read()))
     meta = {r[0].value: r[1].value for r in wb["Meta"].iter_rows(min_col=1, max_col=2)}
-    assert copy.version == 2 and meta["sara_format"] == "2" and meta["workbook_version"] == "2"
+    assert copy.version == 2 and meta["sara_format"] == "3" and meta["workbook_version"] == "2"
     assert Asset.objects.filter(site=site).count() == 1
 
 

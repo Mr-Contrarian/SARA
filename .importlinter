@@ -100,12 +100,11 @@ forbidden_modules =
     sara.modules.reports
 
 [importlinter:contract:module-isolation-rules]
-name = Rounds depends only on class_library, returns on rounds and rules
+name = Rounds depends only on class_library and work_order_rules (api only)
 type = forbidden
 source_modules =
     sara.modules.rounds
 forbidden_modules =
-    sara.modules.work_order_rules
     sara.modules.returns
 
 [importlinter:contract:demo-via-api]

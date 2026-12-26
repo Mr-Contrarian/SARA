@@ -99,3 +99,29 @@ def test_defect_admin_shows_estimate_under_its_heading(admin_client):
     html = admin_client.get(reverse("admin:core_defect_add")).content.decode()
     assert "Technician&#x27;s estimate (internal)" in html or "Technician's estimate (internal)" in html
     assert "material_required" in html
+
+
+@pytest.mark.django_db(transaction=True)
+def test_templates_gain_entry_columns_and_lose_them_on_reverse():
+    rebuild_database()
+    try:
+        prev = [("rounds", "0005_templates_gain_new_fields")]
+        migrate(prev)
+        old = MigrationExecutor(connection).loader.project_state(prev).apps
+        Contract_, Template, Field_ = (old.get_model("core", "Contract"), old.get_model("rounds", "SheetTemplate"),
+                                       old.get_model("rounds", "TemplateField"))
+        client = old.get_model("core", "Client").objects.create(name="C", code="TPM")
+        contract = Contract_.objects.create(client=client, name="K", number="N-TPM", start_date=date(2026, 1, 1))
+        tpl = Template.objects.create(contract=contract, name="T", version=1, active=True)
+        keys = ["level1", "result", "defect_description", "tech_initials", "date_serviced", "zz_extra"]
+        for n, k in enumerate(keys, start=1):
+            Field_.objects.create(template=tpl, key=k, label="", order=n)
+        new = migrate([("rounds", "0006_templates_gain_entry_columns")])
+        got = list(new.get_model("rounds", "TemplateField").objects.filter(template_id=tpl.pk).order_by("order")
+                   .values_list("key", flat=True))
+        assert got == keys[:5] + ["tech_notes", "defect_material", "defect_labour", "defect_plant", "zz_extra"]
+        back = migrate(prev)
+        assert list(back.get_model("rounds", "TemplateField").objects.filter(template_id=tpl.pk).order_by("order")
+                    .values_list("key", flat=True)) == keys
+    finally:
+        rebuild_database()
