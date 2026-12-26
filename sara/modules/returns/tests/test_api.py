@@ -388,3 +388,40 @@ def test_bad_work_order_pick_and_skip_counts(w):
     r = returns_api.review(w.ret)
     assert r["summary"]["exceptions_left"] == 0 and r["summary"]["results"] == 0
     assert len(r["not_reported"]) == len(rounds_api.copy_asset_ids(w.copy_id))
+
+
+# -- fix: exception messages name the column by its label, never its key (brief 4.4, 13.9) ------
+def test_messages_use_labels_not_keys(w):
+    w.stage([(w.refs[0], {"result": "Maybe", "tech_initials": "DT1", "date_serviced": TODAY}),
+             (w.refs[1], {"result": "Pass", "date_serviced": TODAY}),
+             (w.refs[2], {"result": "Pass", "tech_initials": "DT1", "date_serviced": "someday"}),
+             (w.refs[3], {"result": "Fail - defect raised", "tech_initials": "DT1", "date_serviced": TODAY,
+                          "defect_description": "bent", "defect_severity": "Huge"}),
+             (w.refs[4], {"result": "Fail - defect raised", "tech_initials": "DT1", "date_serviced": TODAY})])
+    msgs = [m for _, m in w.kinds()]
+    assert "Result: 'Maybe' is not a valid Result." in msgs
+    assert "Tech initials is required." in msgs
+    assert "Date serviced: 'someday' is not a valid Date serviced." in msgs
+    assert "Defect severity: 'Huge' is not a valid Defect severity." in msgs
+    assert "Defect description is required." in msgs
+    assert "Defect severity is required." in msgs
+    assert not any(k in m for m in msgs for k in ("tech_initials", "date_serviced", "defect_", "result"))
+    first = returns_api.review(w.ret)["exceptions"][0]["message"]
+    assert first.startswith(f"{SHEET} row ")
+
+
+def test_template_label_wins_over_core_label(w, monkeypatch):
+    real = rounds_api.copy_info
+    renamed = {"tech_initials": "Tech sign-off", "result": "Outcome"}
+
+    def relabelled(copy_id):
+        info = real(copy_id)
+        info["columns"] = [{**c, "label": renamed.get(c["key"], c["label"])} for c in info["columns"]]
+        return info
+
+    monkeypatch.setattr(rounds_api, "copy_info", relabelled)
+    w.stage([(w.refs[0], {"result": "Maybe", "tech_initials": "DT1", "date_serviced": TODAY}),
+             (w.refs[1], {"result": "Pass", "date_serviced": TODAY})])
+    msgs = [m for _, m in w.kinds()]
+    assert "Outcome: 'Maybe' is not a valid Outcome." in msgs
+    assert "Tech sign-off is required." in msgs

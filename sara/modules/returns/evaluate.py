@@ -133,6 +133,8 @@ class Ctx:
             return c["label"]
         if key in LEVEL_KEYS:
             return getattr(self.site, f"level{key[-1]}_name") or key
+        if rounds_api.core_label(key):
+            return rounds_api.core_label(key)
         return self.fields[key].label if key in self.fields else key
 
     def class_path(self, ac):
@@ -407,7 +409,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
                 if key in changed:
                     for msg in e.messages:
                         label = ctx.label(key)
-                        add("bad_value", msg if msg.startswith(label) or " is already used by " in msg
+                        add("bad_value", msg if msg.startswith(label) or msg.startswith(fld.label) or " is already used by " in msg
                             else f"{label}: '{text}' is not a valid {label}.", col_of.get(key, 0))
                         if " is already used by " in msg:
                             pass

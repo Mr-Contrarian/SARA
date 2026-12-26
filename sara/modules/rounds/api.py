@@ -21,7 +21,7 @@ from sara.core.models import (
 )
 
 from . import workbook
-from .models import CORE_KEYS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
+from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
 
 ALLOCATE_BY = ("all", "subsystem", "level1", "assets")
@@ -261,6 +261,11 @@ def cell_text(value) -> str:
         text = format(d.normalize(), "f")
         return "0" if text in ("-0", "") else text
     return str(value)
+
+
+def core_label(key: str) -> str:
+    """The default label of a core column (spec 5a.5); "" for level columns and non-core keys."""
+    return CORE_LABELS.get(key, "")
 
 
 def copy_info(copy_id: int) -> dict:
