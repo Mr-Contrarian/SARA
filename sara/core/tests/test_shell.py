@@ -109,6 +109,21 @@ def test_superuser_entry_only_for_superusers(coord):
     assert "System administration" in labels(make_user("root", superuser=True))
 
 
+def test_catalogues_sit_under_setup_and_customer_data_under_contracts():
+    by_section = {s["key"]: [e["label"] for e in s["entries"]]
+                  for s in registry.menu(make_user("root2", superuser=True))}
+    setup = by_section["setup"]
+    assert setup.index("Technicians") == setup.index("Severity scales") + 1
+    for label in ("Labour classes", "Labour roles", "Work types"):
+        assert label in setup
+    assert setup.index("Labour classes") < setup.index("Labour roles") < setup.index("Work types")
+    contracts = by_section["contracts"]
+    for label in ("Rate lines", "Contract labour rates"):
+        assert label in contracts
+    for label in ("Technicians", "Labour classes", "Labour roles", "Work types"):
+        assert label not in contracts
+
+
 def test_core_entries_come_before_module_entries():
     owners = [owner for owner, _ in registry.declared_menus()]
     assert owners[0] == "core"

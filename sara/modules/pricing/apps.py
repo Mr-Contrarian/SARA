@@ -9,9 +9,9 @@ class PricingConfig(AppConfig):
         "name": "Rate Card and Labour Card",
         "menu": [
             {"section": "contracts", "label": "Rate lines", "url": "admin:pricing_rateline_changelist", "perm": "pricing.view_rateline"},
-            {"section": "contracts", "label": "Labour classes", "url": "admin:pricing_labourclass_changelist", "perm": "pricing.view_labourclass"},
-            {"section": "contracts", "label": "Labour roles", "url": "admin:pricing_labourrole_changelist", "perm": "pricing.view_labourrole"},
-            {"section": "contracts", "label": "Work types", "url": "admin:pricing_worktype_changelist", "perm": "pricing.view_worktype"},
+            {"section": "setup", "label": "Labour classes", "url": "admin:pricing_labourclass_changelist", "perm": "pricing.view_labourclass"},
+            {"section": "setup", "label": "Labour roles", "url": "admin:pricing_labourrole_changelist", "perm": "pricing.view_labourrole"},
+            {"section": "setup", "label": "Work types", "url": "admin:pricing_worktype_changelist", "perm": "pricing.view_worktype"},
             {"section": "contracts", "label": "Contract labour rates", "url": "admin:pricing_contractlabourrate_changelist", "perm": "pricing.view_contractlabourrate"},
         ],
         "help_pages": ["rate-card", "labour-card"],
