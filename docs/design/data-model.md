@@ -217,9 +217,8 @@ Rules for datafixes:
    without a written reason in the audit entry.
 4. Value list items are retired (retired_at), never deleted.
 
-## 7. Field inventory (DRAFT, from Caleb's technician-facing headers, 2026-12-26)
+## 7. Field inventory (agreed by Caleb 2026-12-26; in the spec: 5, 5a.3, 5a.5, 6, 7, 8c, 10, 14, 16)
 
-Status: draft for Caleb's sign-off. Nothing here is built until it is moved into the spec.
 Kinds: CORE (SARA owns it; automation depends on it; always on the workbook), READY (shipped in
 the default field library; can be hidden or relabelled), PACK (an industry starter-pack field:
 an ordinary user-defined field, restricted to the subsystems or classes it applies to), DERIVED
@@ -253,8 +252,9 @@ both (pre-filled and corrected on site; import diff).
     "serves location" link to core_location, for "what covers area X" reports.
 
 ### 7.2 Per visit (the service result)
-1. Work order(s). DERIVED from work order rules: one per frequency due, joined " / ". Rules are
-   per site, per subsystem (class group), per frequency, which the current model already fits.
+1. Work order(s). DERIVED at import from work order rules, one per frequency due. Not on the
+   sheet (decision 2026-12-24: the technician never picks a WO); shown in Return Review, billing
+   and reports. Rules are per site, per subsystem (class group), per frequency.
 2. Result. CORE. Replaces a yes/no "job plan carried out": Pass, Fail - defect raised, Not tested
    - no access, Not tested - other, Removed, New asset. One result per asset per visit covers
    every frequency due on that visit.
@@ -276,7 +276,7 @@ both (pre-filled and corrected on site; import diff).
 Fields gain an audience: customer (default) or internal. Customer-facing reports and exports leave
 internal fields out. Applies to user-defined fields too.
 
-## 8. Model changes the inventory implies (DRAFT)
+## 8. Model changes the inventory implies (agreed 2026-12-26)
 
 1. Billing per frequency. Each frequency due on a visit is invoiced separately under its own work
    order. Contract default changes to "bill each frequency"; "higher frequency supersedes" stays
@@ -287,7 +287,7 @@ internal fields out. Applies to user-defined fields too.
 2. Task lists: scope preset or site. Presets form a library (starter packs); a site gets copies
    it can edit; source_preset_id keeps the link (same pattern as severity scales).
    class_library_tasklist gains site_id -> core_site (null = preset) and source_preset_id; unique
-   (site, class, frequency).
+   (site, class, frequency). Audience on core_field is a required choice when a field is created.
 3. Starter packs (LATER): a bundle of classes, PACK fields, value lists, preset task lists and
    default frequencies for one industry, loaded into a new install.
 4. New: core_clientclasscode (client_id, class_group_id or asset_class_id, code).
@@ -295,7 +295,7 @@ internal fields out. Applies to user-defined fields too.
 6. New result columns: tech_notes (text, internal); technicians (M2M core_technician).
 7. core_field gains audience (customer | internal).
 
-## 9. Traceability (DRAFT): every report value to its source
+## 9. Traceability: every report value to its source
 
 1. Asset Register: site, location levels (core_location), subsystem and class (core_classgroup,
    core_assetclass), status, every customer-audience field (core_asset.values), last serviced

@@ -81,7 +81,11 @@ audit entries.
 - AssetClass: group (any ClassGroup), name, aliases (for import matching), requires_barcode Y/N,
   container Y/N (5a.4), billable Y/N, rate_variant_required Y/N.
 - Frequency: code and months (1M, 3M, 6M, 12M, 60M...). Global list.
-- TaskList: asset class + frequency -> ordered tasks (text). One per pair.
+- TaskList: scope (a preset when site is blank, otherwise a site), asset class + frequency ->
+  ordered tasks (text), source preset (when copied). Presets form the shipped library; a site
+  gets copies it can edit (same pattern as severity scales, 8a). One per (site, class,
+  frequency); one preset per (class, frequency). Task lists are both the technician's on-site
+  reference and the work the contractor quotes and invoices against.
 - WorkOrderRule: contract, site, class group (any node of the tree; covers every class beneath
   it), frequency, optional location scope (a list of level-1 values, or a level-1 + level-2
   path), client WO number, contractor WO number, valid from/to,
@@ -95,11 +99,15 @@ audit entries.
   asset list), version, status (issued, returned, imported, void).
 - CopyAsset: workbook copy, asset. In v1 an asset belongs to at most one live copy per round.
 - Return: workbook copy, uploaded file, uploaded by/at, status (staged, approved, rejected).
-- RoundResult: round, asset, source return, derived work order rule, frequency applied, result,
-  tech initials, date serviced, field values as returned (the service evidence, 5a.3). One per
-  asset per round.
-- Defect: asset (or location if asset unknown), round, description, severity (a level from the
-  contract's scale), status (open, quoted, approved, rectified, closed), needs_inspection Y/N.
+- RoundResult: round, asset, source return, frequencies serviced (every frequency due on the
+  visit that a work order rule matched, section 6), result, tech initials as written,
+  technicians (resolved from the initials on import), date serviced, tech notes (internal, 5a.3),
+  field values as returned (the service evidence, 5a.3). One per asset per round: one result
+  covers every frequency due on that visit.
+- Defect: asset (or location if asset unknown), round, description (customer-facing), severity
+  (a level from the contract's scale), status (open, quoted, approved, rectified, closed),
+  needs_inspection Y/N, material required, labour required, plant/equipment required (the
+  technician's on-site estimate, internal; 8c starts a quote from them).
 - SeverityScale, SeverityLevel: 8a.
 - LabourClass, LabourRole, WorkType, ContractLabourRate: 8b.
 - RateLine: contract, kind (service | remedial), asset class, frequency (service only),
@@ -107,7 +115,15 @@ audit entries.
 - Quote, QuoteLine: 8c.
 - Field: key (slug, unique), label, type (text | number | date | yes/no | list), value list
   (type list only), role (optional, 5a.3), applies to (class groups and/or classes; blank = every
-  class), unique Y/N (barcode-like fields), description, active. Global library (5a.3).
+  class), unique Y/N (barcode-like fields), description, active, audience (customer | internal;
+  5a.3). Global library (5a.3).
+- ClientClassCode: client, class group or asset class (exactly one), code. The client's own
+  classification code for a subsystem or class; unique per (client, group or class). Shown on
+  reports and the billing export (section 10).
+- BillingLine (Stage 4): written when a round's results are approved; one per result per
+  matched work order rule, plus one per fixed-price rule per round. Holds copies of the contract
+  number, client WO, contractor WO, asset ref, class, client codes, frequency, qty, unit price and
+  total as they were at approval, so a later rate or name change never rewrites what was billed.
 - ValueListGroup: name, order. A folder for value lists; no behaviour. Global.
 - ValueList: group, key (slug, unique), name, active. Global (shared by every contract).
 - ValueListItem: list, value, order, retired_at (never deleted; 7a).
@@ -138,13 +154,20 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    optional role. Ready-made fields ship as ordinary fields that can be renamed, restricted to
    classes or retired: Description, Manufacturer (list from the Manufacturer register, aliases
    on import), Model, Serial, Barcode (role barcode, unique per client), Condition (Value List Condition:
-   Good, Fair, Poor) and Notes. A value returned in a workbook is kept twice: as service
+   Good, Fair, Poor), Notes, Date installed (date, optional) and Client asset ID (role
+   client_asset_id: the client's own asset id; read-only on the sheet by default). A value returned in a workbook is kept twice: as service
    evidence on that round's RoundResult, and as the asset's current value in the register. Values
    are stored per record as typed JSON keyed by field key and validated against the field's type
    on every write; a retired field keeps its stored values and history.
    Roles: a fixed list SARA knows (barcode, manufacturer, model, serial, plus the roles reports
    ask for) so logic and reports find a field whatever the coordinator calls it. One active field
    per role.
+   Audience: every field is customer (shown on customer-facing reports, exports and quotes) or
+   internal (shown only on internal screens: Return Review, the quote builder, the register on
+   screen). Creating a field requires choosing it; nothing is pre-selected. Ready-made fields
+   ship set (tech notes and the defect estimates internal; the rest customer). Reports read the
+   setting when they render, so changing it moves no data. The technician's workbook shows every
+   field whatever its audience.
 4. Containers (parent barcode). A class marked container (rack, cabinet, panel enclosure)
    requires a barcode. Any asset may name a parent: an active container asset on the same site.
    Every asset carries its own barcode; the parent link, not a shared barcode, ties a cabinet's
@@ -169,7 +192,9 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    everything).
 5. Core columns (fixed; the engine computes on them): asset ref and row checksum (hidden),
    location levels, subsystem, asset class, parent barcode, rate variant (only where the class
-   requires one), result, tech initials, date serviced, defect description, defect severity.
+   requires one), result, tech initials, date serviced, tech notes (internal), defect
+   description, defect severity, defect material, labour and plant/equipment required
+   (internal).
    A template can rename their labels and reorder them but not remove the ones the engine needs
    (location level 1, subsystem, asset class, result).
 6. Reports state what they need: core columns and field roles. A report is offered for a
@@ -180,15 +205,17 @@ SARA fixes only the core columns its own logic computes on (5a.5).
 
 The technician never sees or picks a work order. For each RoundResult, SARA derives it:
 
-1. Candidate rules: same site, a class group containing the asset's class, a frequency due in this round,
-   valid on the service date.
+1. Candidate rules, for each frequency due in this round: same site, a class group containing
+   the asset's class, that frequency, valid on the service date. A site usually has one batch of
+   rules per subsystem and frequency.
 2. If a rule has a location scope, it matches only assets inside that scope.
-3. Exactly one rule must match. Overlapping rules are refused when the coordinator saves them
+3. Exactly one rule must match per frequency. Overlapping rules are refused when the coordinator saves them
    (same site + frequency + class groups where one contains the other, with intersecting
    scope and dates).
-4. When several frequencies fall due in one round (e.g. 6M and 12M), the asset is serviced and
-   billed once, under the highest-frequency task list due (12M covers 6M). Configurable per
-   contract: "higher frequency supersedes" (default) or "bill each frequency".
+4. When several frequencies fall due in one round (e.g. 6M and 12M), the asset gets one result
+   covering all of them and each frequency is billed separately under its own work order
+   ("bill each frequency", the default). Per contract option: "higher frequency supersedes"
+   (billed once, under the highest frequency due; 12M covers 6M).
 5. No match, or a non-billable rule: the row is still recorded and goes to the exceptions list.
    SARA never guesses.
 
@@ -216,11 +243,16 @@ overlaps resolved on import) are v1.1; the data model supports them from day one
 2. Dropdowns (data validation from the hidden Lists sheet): location level 1, levels 2-4
    (each dependent on the levels above via named ranges), asset_class (classes under the sheet's
    subsystem), parent barcode (the site's container barcodes; a value not in the list warns but
-   is allowed, so a container found in the same round can be named), result, tech_initials,
+   is allowed, so a container found in the same round can be named), result, tech_initials
+   (warns but allows several initials joined with "/", e.g. "AB/CD", resolved on import),
    defect_severity, and every list-type Field (its Value List).
 3. Result values: Pass, Fail - defect raised, Not tested - no access, Not tested - other,
    Removed, New asset.
-4. Tasks tab: the task list for each asset class and frequency due, for the technician to read.
+4. Tasks tab: the site's task lists for the technician to read, with columns Subsystem, Asset
+   class, Frequency, Step, Task and an AutoFilter (filtering allowed under protection). Only
+   classes on the copy, and only (class, frequency) pairs that a work order rule of the site
+   covers for a frequency due; under "higher frequency supersedes" only the highest frequency
+   due per class.
 5. Help tab: a one-page technician guide (how to fill in rows, add new assets, raise defects).
 6. Protection: header, key and read-only columns locked; only input cells editable; sheets can't
    be added or renamed. Every subsystem sheet has an AutoFilter on its label row (row 2) over all
@@ -288,7 +320,9 @@ Business Central (resource groups, work types, project-specific prices) handle i
 
 ### 8c. Quote Builder
 
-1. Coordinator selects open defects (by site, round or subsystem) and builds a quote. Each line
+1. Coordinator selects open defects (by site, round or subsystem) and builds a quote; each
+   defect's material, labour and plant estimates from the technician are shown beside it as the
+   starting point. Each line
    is a remedial rate line × qty, a labour line (8b), or a part at cost + markup.
 2. Defects flagged needs_inspection are kept off the quote and listed separately as "to be
    quoted after inspection" (under-quote rather than over-quote).
@@ -328,6 +362,9 @@ Business Central (resource groups, work types, project-specific prices) handle i
    exceptions listed separately.
 5. Billing Export: CSV of billing lines for ERP import (contract no., client WO, contractor WO,
    asset ref, class, frequency, qty, unit price, total; lump sums as one line per rule).
+
+Customer-facing reports and the billing export leave out internal fields (5a.3). The billing
+export also carries the client asset ID and the client classification codes where set.
 
 All reports export to Excel and PDF. Reports render as server-side HTML pages (Django
 templates, no internet-loaded scripts or fonts); PDF is produced from the same HTML and Excel
@@ -596,6 +633,18 @@ without touching other modules (section 16).
 grouped by job (11c). The shell comes with Stage 3; setup screens leave the Django admin in a
 new stage 4b; the admin stays for system administrators only.
 
+2026-12-26 (Caleb, field inventory): each frequency due on a visit is billed separately under
+its own work order ("bill each frequency" is the default; "higher frequency supersedes" is an
+option); one result per asset per visit covers all frequencies; task lists are per site, copied
+from preset lists (starter packs for contractors new to service); task lists are what the
+contractor quotes and invoices against; technicians' internal notes and the defect estimates
+(material, labour, plant) are recorded per visit and never shown to the customer; every field
+has an audience (customer or internal), a required choice when a field is created; client asset
+IDs and client classification codes are carried to reports and the billing export; device
+passwords are never stored; a "Defects" yes/no column is not needed (reports derive it); several
+technicians may service one asset. Field inventory and traceability: docs/design/data-model.md
+sections 7 to 9.
+
 ## 15. Open questions
 
 None open.
@@ -609,3 +658,7 @@ None open.
   Dark theme.
 - Report Builder module: user-defined reports over the registered data sources (section 10).
 - Handover module: sold install scope -> service assets and work order rules (11a).
+- Starter packs: an industry bundle (classes, fields such as IP address and MAC address, value
+  lists, preset task lists, default frequencies) loaded into a new install.
+- Area serviced: an optional link from a device to the location it covers when that differs
+  from where it sits.
