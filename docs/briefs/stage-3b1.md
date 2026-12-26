@@ -275,6 +275,27 @@ add checks.
    Tasks filter works; "AB/CD" is accepted with a warning; the four new columns take text.
 5. A database holding 3a demo data migrates forward with nothing lost, and back.
 
+## 9a. Clarifications (added before the build started)
+
+1. `rename_level(site_id, level, old, new)`: `old` is the path from level 1 down to `level`
+   (a tuple of texts); for level 1 a plain string is also accepted. Save rows one at a time so
+   each change is audited.
+2. Nothing cascades any more, so `sara_demo`'s `reset()` must delete child-first. Add small
+   api functions where it needs them (for example deleting a site's rounds, rules or task lists);
+   demo still imports only core and `api`/`events`.
+3. `client_asset_id = CA-<asset ref>` puts asset refs inside text. The golden normaliser must
+   turn a known asset ref inside any text into its token, as it does for whole refs.
+4. Tests that import several modules (integrity, migrations) go in `tests/`, not under
+   `sara/core/tests` (core may import no module).
+5. Transactional tests that flush the database also remove migrated data (ready-made fields,
+   presets). The e2e fixture and migration tests rebuild the database (drop all tables, migrate)
+   before and after.
+6. Section 5's 300-word rule applies to the guide pages this stage edits or adds.
+7. ClientClassCode rows are configuration, not evidence: they go with their client
+   (CASCADE is allowed there).
+8. Extra database refusals beyond section 2 are allowed (for example a location changing site
+   while assets are on it) as long as every message in section 2 is exact.
+
 ## 10. Report and record
 
 - Commit on `stage-3b1-model`, messages `stage 3b-1: <item> - <what>`.
