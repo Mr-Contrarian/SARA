@@ -409,8 +409,12 @@ Report Builder module (section 16) reuses the same sources without changing any 
   in v1 the Django admin is a system-administrator tool only, not part of the product UI.
 - Packaged as Docker Compose; one company per install, hosted by the contractor on their own
   server or cloud tenancy. Runs with no internet access; no telemetry.
-- Backups: documented Postgres dump/restore; workbooks stored with each round.
-- Demo data: a generator for fictional clients, sites and assets. No real data in the repo.
+- Backups: SARA backup and restore commands over the Postgres dump, with stored files (stage
+  5); workbooks stored with each round.
+- Demo data: the product demo is a backup of an install Caleb builds through the screens,
+  loaded into a separate demo database (stage 5). The code generator of fictional clients,
+  sites and assets stays as test data for the scenario, graders and golden files. No real data
+  in the repo.
 
 ## 11a. Module architecture (separation of responsibilities)
 
@@ -517,6 +521,16 @@ module's own menu, help and report entries through the registry below.
      after saving it stays open for the next.
    - Records too large for a row (client, contract, site with its level names, sheet
      template): a side panel over the list, never a separate page; the list stays visible.
+   - Edit in place (flat lists): click a cell and type; Tab moves to the next cell, Enter to
+     the next row; each cell saves on its own; a refused value shows its message on that cell;
+     every edit is audited as usual (for example client class codes typed into the Code column).
+   - Drag to reorder: every ordered list or tree (sheet template columns, value-list items,
+     class groups and classes among siblings, frequencies, any later ordered list) is reordered
+     by dragging rows, with move up / move down as the keyboard equivalent; order numbers are
+     not shown. One drop saves the whole new sequence in one transaction and one audit entry.
+     Dragging never changes a parent: moving a node to another parent is an explicit "Move
+     to..." action, which shows what the move affects (assets, sites, work order rules that
+     cover it under the old and new parent) before it is confirmed.
 10. The visual reference is `docs/design/shell-mockup.html` (fictional data, opens in a
    browser). Screens follow its layout, patterns and tokens; they need not match it pixel for
    pixel. Where the mock-up and this section differ, this section wins.
@@ -612,10 +626,24 @@ pass before any commit to a stage branch and before every merge to main.
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a
    list screen that gets add-beside-the-list (11c.9) with no code of its own; every setup and
-   contract list screen follows 11c.9.
+   contract list screen follows 11c.9; client class codes are entered by typing into the Code
+   column of the list; sheet template columns are reordered by drag and the generated workbook
+   follows the new order; a class moved with "Move to..." shows its impact first.
 4c. Quote Builder (section 8c), from the defect estimates captured since 3b-2. Accept: a quote
    with a needs_inspection defect excludes it; labour lines follow the 8b lookup order.
-5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline.
+4d. Setup packages: the definitions layer (class tree, fields, value lists and items, task list
+   presets, frequencies, severity scales, sheet templates; never clients, sites, assets, rounds
+   or results) exports to a versioned file and imports into a blank or running install, with a
+   preview of what is added and what clashes by name; nothing is overwritten unless chosen. A
+   fresh install ships almost empty (roles and permissions only); a first-run setup offers
+   opt-in packages (predefined value lists, frequencies, any bundled starter packs). The
+   subsystems and presets shipped in migrations today move into packages. Accept: export from
+   one install and import into a fresh one gives the same definitions; a clash is shown and
+   left alone unless chosen; a fresh install has no subsystems until a package is chosen.
+5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline; backup and
+   restore as SARA commands (database dump plus stored files), a scheduled nightly backup, and
+   restore replaces (never merges) onto the same or a newer version; "load demo" restores a demo
+   backup into a separate demo database.
 
 ### 13a. Build order rule (Caleb, 2026-12-26)
 
@@ -712,6 +740,13 @@ sections 7 to 9.
 - 2026-12-27 (Caleb): add beside the list (11c.9) is a platform rule for stage 4b, across every
   setup and contract screen; no admin stopgap before then.
 
+- 2026-12-27 (Caleb): 11c.9 gains edit in place and drag to reorder for stage 4b; moving to
+  another parent is an explicit action, never a drag; no admin stopgaps before 4b. New stage 4d
+  setup packages (starter packs move up from section 16); a fresh install is almost empty with
+  opt-in packages; backup, restore and load demo in stage 5; the product demo is a restored
+  backup of an install Caleb builds himself. Open for the 4d brief: whether the standard
+  frequencies are pre-ticked.
+
 ## 15. Open questions
 
 None open.
@@ -725,7 +760,5 @@ None open.
   Dark theme.
 - Report Builder module: user-defined reports over the registered data sources (section 10).
 - Handover module: sold install scope -> service assets and work order rules (11a).
-- Starter packs: an industry bundle (classes, fields such as IP address and MAC address, value
-  lists, preset task lists, default frequencies) loaded into a new install.
 - Area serviced: an optional link from a device to the location it covers when that differs
   from where it sits.
