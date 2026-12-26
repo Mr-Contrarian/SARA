@@ -134,6 +134,21 @@ audit entries.
 - Technician: initials, name. Global list (no login).
 - HelpTopic: section 12.
 
+Integrity rules (Caleb, 2026-12-26; docs/design/data-model.md section 5):
+1. The evidence chain is never deleted by cascade: deleting a client, contract, site, asset,
+   round or return that service results, defects or billing lines depend on is refused. Clients
+   and contracts are made inactive instead.
+2. No fact is stored twice where the copies could disagree: an asset's site is its location's
+   site; a work order rule's contract is its site's contract (redundant columns are removed or
+   checked by the database).
+3. A work order rule's location scope is a set of links to locations (level-1 or level-1 +
+   level-2 rows of core_location), never typed text, so renaming a location cannot silently
+   stop a rule matching.
+4. A defect's asset, location and round belong to the same site; a quote's defects belong to the
+   quote's contract (checked by the database).
+5. Aliases of asset classes and manufacturers live in their own tables, each alias unique, so
+   import matching can never find two candidates.
+
 ## 5a. User-defined asset model
 
 Rule: the coordinator defines what assets are and what is recorded about them, without code.
@@ -352,8 +367,10 @@ Business Central (resource groups, work types, project-specific prices) handle i
 
 ## 10. Reports
 
-1. Asset Register report: by site/location/class group, with status, last serviced date,
-   every active field as a column, and container search by barcode (5a.4).
+1. Asset Register report: by site/location/class group, with status, last serviced date, the
+   work order(s) covering each asset (one per frequency, from the work order rules; customer
+   asset registers require it), every active field as a column, and container search by
+   barcode (5a.4).
 2. Assurance Report: per round and per period, assets due vs serviced vs not tested (with
    reason) vs not reported, coverage % per site and subsystem; can be grouped by attendance date
    and technician initials.

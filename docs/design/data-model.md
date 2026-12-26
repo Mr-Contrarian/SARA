@@ -299,7 +299,8 @@ internal fields out. Applies to user-defined fields too.
 
 1. Asset Register: site, location levels (core_location), subsystem and class (core_classgroup,
    core_assetclass), status, every customer-audience field (core_asset.values), last serviced
-   date = latest returns_roundresult.date_serviced, client asset ID and client codes (7.1).
+   date = latest returns_roundresult.date_serviced, client asset ID and client codes (7.1),
+   work order(s) per frequency (work_order_rules_workorderrule.client_wo matched to the asset).
    Source of every value: the register, maintained by import approval.
 2. Assurance: assets due = assets of the site matched by a work order rule for a frequency in the
    round; serviced = result Pass or Fail; not tested with reason = the two Not tested results;
