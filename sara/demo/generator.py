@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from sara.core.locations import scope_node
 from sara.core.models import (
     Asset, AssetClass, Client, Contract, Defect, Field, Frequency, Location, Manufacturer, Site, SeverityLevel,
     SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
@@ -204,7 +205,7 @@ def generate(seed: int) -> dict:
                                           billing_mode="fixed_per_round", fixed_amount=Decimal("950.00"))
                 elif code == "DEMO-S1" and sub_name == "Intruder Detection" and fcode == "6M":
                     for building in ("Block A", "Block B"):
-                        rules_api.upsert_rule(**common, scope_level1=[building],
+                        rules_api.upsert_rule(**common, scope_location_ids=[scope_node(site.pk, building).pk],
                                               client_wo=f"C-{wo}-{building[-1]}", contractor_wo=f"K-{wo}-{building[-1]}")
                 else:
                     rules_api.upsert_rule(**common, client_wo="C-" + wo, contractor_wo="K-" + wo)
@@ -235,6 +236,7 @@ def dump() -> dict:
     sub_name = dict(ClassGroup.objects.values_list("id", "name"))
     site_code = dict(contract.sites.values_list("id", "code"))
     class_name = dict(AssetClass.objects.values_list("id", "name"))
+    nodes = Location.objects.in_bulk()
 
     assets = list(Asset.objects.filter(site__contract=contract).select_related(
         "site", "location", "asset_class").order_by("asset_ref"))
@@ -294,8 +296,8 @@ def dump() -> dict:
         ],
         "work_order_rules": [
             {"site": site_code[r["site_id"]], "subsystem": sub_name[r["class_group_id"]],
-             "frequency": freq_code[r["frequency_id"]], "scope_buildings": sorted(r["scope_level1"]),
-             "scope_level": r["scope_level2"], "client_wo": r["client_wo"], "contractor_wo": r["contractor_wo"],
+             "frequency": freq_code[r["frequency_id"]], "scope_buildings": sorted(nodes[i].level1 for i in r["scope_location_ids"]),
+             "scope_level": "".join(nodes[i].level2 for i in r["scope_location_ids"]) if len(r["scope_location_ids"]) == 1 else "", "client_wo": r["client_wo"], "contractor_wo": r["contractor_wo"],
              "valid_from": str(r["valid_from"]), "valid_to": None if r["valid_to"] is None else str(r["valid_to"]),
              "billable": r["billable"], "billing_mode": r["billing_mode"],
              "fixed_amount": None if r["fixed_amount"] is None else str(r["fixed_amount"])}

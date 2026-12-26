@@ -897,6 +897,18 @@
   },
   "locations": [
     {
+      "area": "",
+      "building": "Block A",
+      "level": "",
+      "site": "DEMO-S1"
+    },
+    {
+      "area": "",
+      "building": "Block B",
+      "level": "",
+      "site": "DEMO-S1"
+    },
+    {
       "area": "Main",
       "building": "Admin",
       "level": "Ground",

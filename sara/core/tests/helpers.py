@@ -47,3 +47,14 @@ def migrate_latest():
 
     executor = MigrationExecutor(connection)
     executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+def rebuild_database():
+    """Drop every table and migrate from scratch: transactional tests that flush the database also
+    remove migrated data (ready-made fields, presets), so migration and e2e tests rebuild around them."""
+    from django.core.management import call_command
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+    call_command("migrate", verbosity=0)

@@ -1,5 +1,9 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.signals import m2m_changed
+from django.dispatch import receiver
+
+from sara.core.locations import is_scope_node
 
 from sara.core.models import Timestamped
 
@@ -15,11 +19,9 @@ class WorkOrderRule(Timestamped):
     site = models.ForeignKey("core.Site", on_delete=models.PROTECT, related_name="work_order_rules")
     class_group = models.ForeignKey("core.ClassGroup", on_delete=models.PROTECT, related_name="work_order_rules")
     frequency = models.ForeignKey("core.Frequency", on_delete=models.PROTECT, related_name="work_order_rules")
-    scope_level1 = models.JSONField(
-        default=list, blank=True, help_text="Level 1 location values this rule covers. Empty means the whole site."
-    )
-    scope_level2 = models.CharField(
-        max_length=100, blank=True, default="", help_text="Only with exactly one level 1 value."
+    scope_locations = models.ManyToManyField(
+        "core.Location", blank=True, related_name="work_order_rules",
+        help_text="Scope nodes this rule covers. Blank means the whole site.",
     )
     client_wo = models.CharField("client work order", max_length=100, blank=True)
     contractor_wo = models.CharField("contractor work order", max_length=100, blank=True)
@@ -35,10 +37,15 @@ class WorkOrderRule(Timestamped):
     def __str__(self):
         return f"Rule {self.pk}: {self.site} {self.class_group} {self.frequency}"
 
+    def scope_nodes(self):
+        """The rule's scope as Location rows: the pending (not yet saved) links when set, else the saved ones."""
+        pending = getattr(self, "_pending_scope", None)
+        if pending is not None:
+            return list(pending)
+        return list(self.scope_locations.all()) if self.pk else []
+
     def describe(self):
-        scope = ", ".join(self.scope_level1) or "whole site"
-        if self.scope_level2:
-            scope += f" {self.scope_level2}"
+        scope = ", ".join(" / ".join(n.path()) for n in self.scope_nodes()) or "whole site"
         end = self.valid_to or "open"
         wo = f" client WO {self.client_wo}" if self.client_wo else ""
         return f"rule #{self.pk} ({self.class_group} {self.frequency}, {scope}, {self.valid_from} to {end}{wo})"
@@ -52,21 +59,18 @@ class WorkOrderRule(Timestamped):
         if self.pk:
             others = others.exclude(pk=self.pk)
         mine = self.class_group
+        mine_scope = self.scope_nodes()
         my_ancestors = {g.pk for g in mine.ancestors()}
         return [
             o for o in others
             if groups_related(mine.pk, my_ancestors, o.class_group_id, {g.pk for g in o.class_group.ancestors()})
             and ranges_intersect(self.valid_from, self.valid_to, o.valid_from, o.valid_to)
-            and scopes_intersect(self.scope_level1, self.scope_level2, o.scope_level1, o.scope_level2)
+            and scopes_intersect(mine_scope, o.scope_nodes())
         ]
 
     def clean(self):
         errors = {}
-        level1 = self.scope_level1
-        if not isinstance(level1, list) or not all(isinstance(b, str) and b for b in level1):
-            raise ValidationError({"scope_level1": "Must be a list of level 1 location values."})
-        if self.scope_level2 and len(level1) != 1:
-            errors["scope_level2"] = "A level 2 value can only be set when the rule is scoped to exactly one level 1 value."
+        errors.update(scope_errors(self.site_id, self.scope_nodes()))
         if self.billing_mode == self.BillingMode.FIXED_PER_ROUND and self.fixed_amount is None:
             errors["fixed_amount"] = "A fixed amount is required for fixed per round billing."
         if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
@@ -83,3 +87,32 @@ class WorkOrderRule(Timestamped):
                     + ". Rules for the same site and frequency, and the same class group or one inside the other,"
                     " must not overlap in scope and dates."
                 )
+
+
+def scope_errors(site_id, nodes) -> dict:
+    """Rule 3: every link is on the rule's site and is a scope node; links are all level-1 nodes or
+    exactly one level-2 node."""
+    errors = {}
+    for n in nodes:
+        if n.site_id != site_id:
+            errors["scope_locations"] = f"{n} is not on the rule's site."
+            break
+        if not is_scope_node(n):
+            errors["scope_locations"] = f"{n} is not a scope node (a level 1 or level 2 location)."
+            break
+    if "scope_locations" not in errors and any(n.level2 for n in nodes):
+        if len(nodes) != 1:
+            errors["scope_locations"] = "A level 2 scope can only be a single location; otherwise link level 1 locations only."
+    return errors
+
+
+@receiver(m2m_changed, sender=WorkOrderRule.scope_locations.through)
+def _check_scope_links(sender, instance, action, pk_set, reverse, **kwargs):
+    """Refuse a link to a location that is not a scope node on the rule's site, whatever path adds it."""
+    if action != "pre_add" or reverse or not pk_set:
+        return
+    from sara.core.models import Location
+
+    errs = scope_errors(instance.site_id, list(Location.objects.filter(pk__in=pk_set)))
+    if errs:
+        raise ValidationError(errs)

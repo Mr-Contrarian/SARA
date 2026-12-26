@@ -49,7 +49,7 @@ def test_demo_meets_brief_shape():
     assert any(c.rate_variant_required for c in classes)
     rules = rules_api.list_rules(contract.pk)
     assert {r["billing_mode"] for r in rules} == {"fixed_per_round", "per_asset"}
-    assert any(r["scope_level1"] for r in rules)
+    assert any(r["scope_location_ids"] for r in rules)
     assert contract.severity_scale.source_preset.is_preset
     assert contract.labour_rates.count() == 1
 
