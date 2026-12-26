@@ -355,15 +355,6 @@ def test_work_orders_each_and_higher_supersedes(w):
     assert sorted(f.code for f in res.frequencies.all()) == ["12M", "6M"]
 
 
-def test_two_copies_imported_separately(w):
-    first = rounds_api.allocate  # noqa: F841
-    rid = rounds_api.plan_round(w.site.pk, "T 2", ["6M"], date(2027, 6, 1), date(2027, 6, 30))
-    c1, c2 = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "subsystem", "subsystems": ["Access Control"]},
-                                      {"technicians": ["DT1"], "by": "rest"}]) \
-        if False else (None, None)
-    assert rid
-
-
 def test_all_or_nothing(w, monkeypatch):
     w.stage([(w.refs[0], dict(GOOD)),
              (w.refs[1], {**GOOD, "result": "Fail - defect raised", "defect_description": "x",
