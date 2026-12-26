@@ -11,8 +11,8 @@ class WorkOrderRule(Timestamped):
         PER_ASSET = "per_asset", "Per asset"
         FIXED_PER_ROUND = "fixed_per_round", "Fixed amount per round"
 
-    contract = models.ForeignKey("core.Contract", on_delete=models.CASCADE, related_name="work_order_rules")
-    site = models.ForeignKey("core.Site", on_delete=models.CASCADE, related_name="work_order_rules")
+    contract = models.ForeignKey("core.Contract", on_delete=models.PROTECT, related_name="work_order_rules")
+    site = models.ForeignKey("core.Site", on_delete=models.PROTECT, related_name="work_order_rules")
     class_group = models.ForeignKey("core.ClassGroup", on_delete=models.PROTECT, related_name="work_order_rules")
     frequency = models.ForeignKey("core.Frequency", on_delete=models.PROTECT, related_name="work_order_rules")
     scope_level1 = models.JSONField(

@@ -38,3 +38,12 @@ def make_asset(site=None, **kwargs):
 
 def freq(code="6M"):
     return Frequency.objects.get(code=code)
+
+
+def migrate_latest():
+    """Bring every app to its newest migration (migration tests leave older states behind)."""
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())

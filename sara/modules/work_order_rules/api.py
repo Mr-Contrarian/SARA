@@ -70,3 +70,9 @@ def rules_matching(
             continue
         out.append(r.pk)
     return out
+
+
+def delete_site_rules(site_id: int) -> int:
+    """Delete every work order rule of a site; returns the number removed."""
+    count, _ = WorkOrderRule.objects.filter(site_id=site_id).delete()
+    return count

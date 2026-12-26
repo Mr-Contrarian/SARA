@@ -217,3 +217,14 @@ def generate(copy_id: int) -> bytes:
 def workbook_to_json(data: bytes) -> dict:
     """Normalise a round workbook into stable plain data (spec 11b.3)."""
     return _workbook_to_json(data)
+
+
+def delete_site_rounds(site_id: int) -> int:
+    """Delete a site's rounds with their copies, children first; returns the rounds removed.
+
+    Refused (ProtectedError) while results or defects still depend on a round: remove those first.
+    """
+    CopyAsset.objects.filter(copy__round__site_id=site_id).delete()
+    WorkbookCopy.objects.filter(round__site_id=site_id).delete()
+    count, _ = Round.objects.filter(site_id=site_id).delete()
+    return count

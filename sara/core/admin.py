@@ -1,9 +1,45 @@
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.utils import unquote
+from django.db.models import ProtectedError
+from django.http import HttpResponseRedirect
+from django.urls import reverse
 from django.db.models import Q
 
 from . import containers, models
 from .fields import field_for_role, fields_for_class
+
+REFUSED_DELETE = "This record has service evidence or dependent records. Make it inactive instead."
+
+
+class ProtectedDeleteMixin:
+    """A delete that service evidence or other records depend on is refused with one plain message
+    (spec 5, integrity rule 1); a record with nothing depending on it can still be deleted."""
+
+    def delete_view(self, request, object_id, extra_context=None):
+        obj = self.get_object(request, unquote(object_id))
+        if obj is not None and request.method == "POST":
+            *_, protected = self.get_deleted_objects([obj], request)
+            if protected:
+                self.message_user(request, REFUSED_DELETE, messages.ERROR)
+                opts = self.model._meta
+                return HttpResponseRedirect(reverse(f"admin:{opts.app_label}_{opts.model_name}_change", args=[obj.pk]))
+        return super().delete_view(request, object_id, extra_context)
+
+    def delete_queryset(self, request, queryset):
+        try:
+            super().delete_queryset(request, queryset)
+        except ProtectedError:
+            self.message_user(request, REFUSED_DELETE, messages.ERROR)
+
+
+class MakeInactiveMixin(ProtectedDeleteMixin):
+    """Clients and contracts are made inactive, never bulk-deleted."""
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -93,7 +129,7 @@ def accept_suggested_parent(modeladmin, request, queryset):
 
 
 @admin.register(models.Asset)
-class AssetAdmin(admin.ModelAdmin):
+class AssetAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
     form = AssetForm
     list_display = ("asset_ref", "description", "site", "location", "asset_class", "status")
     list_filter = ("status", "site", "asset_class__group")
@@ -153,9 +189,35 @@ class AssetAdmin(admin.ModelAdmin):
 
 
 @admin.register(models.Contract)
-class ContractAdmin(admin.ModelAdmin):
+class ContractAdmin(MakeInactiveMixin, admin.ModelAdmin):
     list_display = ("number", "name", "client", "status", "start_date", "end_date")
     list_filter = ("status", "client")
+    actions = ["make_inactive"]
+
+    @admin.action(description="Make inactive")
+    def make_inactive(self, request, queryset):
+        count = 0
+        for contract in queryset:
+            contract.status = models.Contract.Status.CLOSED
+            contract.save()
+            count += 1
+        self.message_user(request, f"{count} contract(s) made inactive.")
+
+
+@admin.register(models.Client)
+class ClientAdmin(MakeInactiveMixin, admin.ModelAdmin):
+    list_display = ("code", "name", "active")
+    list_filter = ("active",)
+    actions = ["make_inactive"]
+
+    @admin.action(description="Make inactive")
+    def make_inactive(self, request, queryset):
+        count = 0
+        for client in queryset:
+            client.active = False
+            client.save()
+            count += 1
+        self.message_user(request, f"{count} client(s) made inactive.")
 
 
 class SeverityLevelInline(admin.TabularInline):
@@ -170,7 +232,7 @@ class SeverityScaleAdmin(admin.ModelAdmin):
 
 
 @admin.register(models.Site)
-class SiteAdmin(admin.ModelAdmin):
+class SiteAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
     list_display = ("code", "name", "contract")
     fieldsets = (
         (None, {"fields": ("contract", "name", "code", "address", "access_notes")}),
@@ -236,7 +298,7 @@ class FieldAdmin(admin.ModelAdmin):
 
 
 @admin.register(models.Round)
-class RoundAdmin(admin.ModelAdmin):
+class RoundAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
     list_display = ("site", "period_label", "status", "planned_start", "planned_end")
     list_filter = ("status", "site")
 
@@ -247,7 +309,6 @@ class DefectAdmin(admin.ModelAdmin):
     list_filter = ("status", "needs_inspection")
 
 
-admin.site.register(models.Client)
 admin.site.register(models.Frequency)
 admin.site.register(models.Manufacturer)
 admin.site.register(models.Technician)

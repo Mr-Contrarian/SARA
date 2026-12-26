@@ -12,11 +12,14 @@ from decimal import Decimal
 from django.db import transaction
 
 from sara.core.models import (
-    Asset, AssetClass, Client, Contract, Field, Frequency, Location, Manufacturer, Site, SeverityLevel,
+    Asset, AssetClass, Client, Contract, Defect, Field, Frequency, Location, Manufacturer, Site, SeverityLevel,
     SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
 )
 from sara.modules.class_library import api as class_api
 from sara.modules.pricing import api as pricing_api
+from sara.modules.quotes import api as quotes_api
+from sara.modules.returns import api as returns_api
+from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules import api as rules_api
 
 CLIENT_CODE = "DEMO"
@@ -55,8 +58,21 @@ def demo_exists() -> bool:
 @transaction.atomic
 def reset() -> None:
     """Remove the demo client and everything under it, and the demo's classes and people."""
-    # Assets protect their locations and classes, so they go first.
-    Asset.objects.filter(site__contract__client__code=CLIENT_CODE).delete()
+    # Nothing cascades into evidence (spec 5), so the demo's records go child-first.
+    contracts = list(Contract.objects.filter(client__code=CLIENT_CODE))
+    for contract in contracts:
+        quotes_api.delete_contract_quotes(contract.pk)
+        for site in list(contract.sites.all()):
+            returns_api.delete_site_results(site.pk)
+            Defect.objects.filter(round__site=site).delete()
+            Defect.objects.filter(asset__site=site).delete()
+            Defect.objects.filter(location__site=site).delete()
+            rounds_api.delete_site_rounds(site.pk)
+            rules_api.delete_site_rules(site.pk)
+            Asset.objects.filter(site=site).delete()
+            Location.objects.filter(site=site).delete()
+            site.delete()
+        contract.delete()
     Client.objects.filter(code=CLIENT_CODE).delete()
     # Fields protect their value list, and the list protects its group.
     Field.objects.filter(key__in=DEMO_FIELD_KEYS).delete()

@@ -10,7 +10,7 @@ class Return(Timestamped):
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
 
-    copy = models.ForeignKey("rounds.WorkbookCopy", on_delete=models.CASCADE, related_name="returns")
+    copy = models.ForeignKey("rounds.WorkbookCopy", on_delete=models.PROTECT, related_name="returns")
     file = models.FileField(upload_to="returns/")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -34,9 +34,9 @@ class RoundResult(Timestamped):
         REMOVED = "Removed", "Removed"
         NEW_ASSET = "New asset", "New asset"
 
-    round = models.ForeignKey("core.Round", on_delete=models.CASCADE, related_name="results")
-    asset = models.ForeignKey("core.Asset", on_delete=models.CASCADE, related_name="results")
-    source_return = models.ForeignKey(Return, on_delete=models.CASCADE, related_name="results")
+    round = models.ForeignKey("core.Round", on_delete=models.PROTECT, related_name="results")
+    asset = models.ForeignKey("core.Asset", on_delete=models.PROTECT, related_name="results")
+    source_return = models.ForeignKey(Return, on_delete=models.PROTECT, related_name="results")
     work_order_rule = models.ForeignKey(
         "work_order_rules.WorkOrderRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

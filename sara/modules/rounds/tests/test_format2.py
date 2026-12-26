@@ -285,3 +285,11 @@ def test_round_copy_generated_before_upgrade_regenerates_as_format_2(media_root)
     meta = {r[0].value: r[1].value for r in wb["Meta"].iter_rows(min_col=1, max_col=2)}
     assert copy.version == 2 and meta["sara_format"] == "2" and meta["workbook_version"] == "2"
     assert Asset.objects.filter(site=site).count() == 1
+
+
+@pytest.fixture(autouse=True)
+def _restore_latest_schema():
+    yield
+    from sara.core.tests.helpers import migrate_latest
+
+    migrate_latest()

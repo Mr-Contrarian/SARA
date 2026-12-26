@@ -18,6 +18,7 @@ class Client(Timestamped):
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=40, unique=True)
     notes = models.TextField(blank=True)
+    active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["code"]
@@ -41,7 +42,7 @@ class Contract(Timestamped):
         SUPERSEDE = "supersede", "Higher frequency supersedes"
         EACH = "each", "Bill each frequency"
 
-    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="contracts")
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="contracts")
     name = models.CharField(max_length=200)
     number = models.CharField(max_length=60, blank=True)
     start_date = models.DateField(null=True, blank=True)
@@ -66,7 +67,7 @@ class Contract(Timestamped):
 
 
 class Site(Timestamped):
-    contract = models.ForeignKey(Contract, on_delete=models.CASCADE, related_name="sites")
+    contract = models.ForeignKey(Contract, on_delete=models.PROTECT, related_name="sites")
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=40)
     address = models.TextField(blank=True)
@@ -97,7 +98,7 @@ class Site(Timestamped):
 class Location(Timestamped):
     """Four levels (spec 5). Level 1 is required; levels 2-4 are filled left to right, never NULL."""
 
-    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="locations")
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="locations")
     level1 = models.CharField(max_length=100)
     level2 = models.CharField(max_length=100, blank=True, default="")
     level3 = models.CharField(max_length=100, blank=True, default="")
@@ -388,7 +389,7 @@ class Asset(Timestamped):
         REMOVED = "removed", "Removed"
         REPLACED = "replaced", "Replaced"
 
-    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="assets")
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="assets")
     location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name="assets")
     asset_class = models.ForeignKey(AssetClass, on_delete=models.PROTECT, related_name="assets")
     parent = models.ForeignKey(
@@ -475,7 +476,7 @@ class Round(Timestamped):
         APPROVED = "approved", "Approved"
         CLOSED = "closed", "Closed"
 
-    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="rounds")
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="rounds")
     period_label = models.CharField(max_length=60)
     frequencies = models.ManyToManyField(Frequency, related_name="rounds", blank=True)
     planned_start = models.DateField(null=True, blank=True)
@@ -538,11 +539,11 @@ class Defect(Timestamped):
         RECTIFIED = "rectified", "Rectified"
         CLOSED = "closed", "Closed"
 
-    asset = models.ForeignKey(Asset, null=True, blank=True, on_delete=models.SET_NULL, related_name="defects")
+    asset = models.ForeignKey(Asset, null=True, blank=True, on_delete=models.PROTECT, related_name="defects")
     location = models.ForeignKey(
-        Location, null=True, blank=True, on_delete=models.SET_NULL, related_name="defects"
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="defects"
     )
-    round = models.ForeignKey(Round, null=True, blank=True, on_delete=models.SET_NULL, related_name="defects")
+    round = models.ForeignKey(Round, null=True, blank=True, on_delete=models.PROTECT, related_name="defects")
     description = models.TextField()
     severity = models.ForeignKey(SeverityLevel, on_delete=models.PROTECT, related_name="defects")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)

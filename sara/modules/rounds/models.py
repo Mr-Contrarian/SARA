@@ -106,7 +106,7 @@ class WorkbookCopy(Timestamped):
         IMPORTED = "imported", "Imported"
         VOID = "void", "Void"
 
-    round = models.ForeignKey("core.Round", on_delete=models.CASCADE, related_name="copies")
+    round = models.ForeignKey("core.Round", on_delete=models.PROTECT, related_name="copies")
     copy_number = models.PositiveIntegerField()
     technicians = models.ManyToManyField("core.Technician", related_name="copies", blank=True)
     allocation = models.JSONField(default=dict, blank=True)
@@ -127,7 +127,7 @@ class WorkbookCopy(Timestamped):
 
 class CopyAsset(Timestamped):
     copy = models.ForeignKey(WorkbookCopy, on_delete=models.CASCADE, related_name="copy_assets")
-    asset = models.ForeignKey("core.Asset", on_delete=models.CASCADE, related_name="copy_assets")
+    asset = models.ForeignKey("core.Asset", on_delete=models.PROTECT, related_name="copy_assets")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["copy", "asset"], name="uniq_asset_per_copy")]
