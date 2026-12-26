@@ -1,0 +1,593 @@
+"""What each returned row means (stage 3b-2 brief 4.3 and 4.4, clarifications 5 to 9).
+
+`evaluate(ret)` is pure: it reads the staged rows, the register and the resolutions already given, and
+returns one RowEval per row with the exceptions found and the plan approval would carry out. The same
+function runs at upload, after each resolution and again at approval, so they cannot disagree.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+
+from django.core.exceptions import ValidationError
+
+from sara.core import fields as core_fields
+from sara.core.models import (
+    Asset, AssetClass, AssetClassAlias, ClassGroup, Field, Frequency, Location, Manufacturer,
+    ManufacturerAlias, Round, SeverityLevel, Technician,
+)
+import sara.modules.rounds.api as rounds_api
+import sara.modules.work_order_rules.api as rules_api
+
+from . import reader
+from .models import ReturnRow, RoundResult
+
+RESULTS = {v.lower(): v for v in RoundResult.Result.values}
+PASS, FAIL, REMOVED, NEW = (
+    RoundResult.Result.PASS, RoundResult.Result.FAIL, RoundResult.Result.REMOVED, RoundResult.Result.NEW_ASSET)
+LEVEL_KEYS = ("level1", "level2", "level3", "level4")
+
+# kind -> (allowed actions, rank in the 4.4 table)
+KINDS = {
+    "unknown_asset": ["skip_row"],
+    "duplicate_row": ["skip_row"],
+    "read_only_changed": ["accept"],
+    "bad_value": ["skip_row"],
+    "new_location": ["accept", "pick", "skip_row"],
+    "unknown_class": ["pick", "skip_row"],
+    "class_changed": ["accept", "skip_row"],
+    "unknown_manufacturer": ["pick", "skip_row"],
+    "missing_required": ["skip_row"],
+    "unknown_initials": ["accept", "skip_row"],
+    "defect_on_pass": ["accept", "skip_row"],
+    "parent_unresolved": ["accept", "skip_row"],
+    "child_elsewhere": ["accept"],
+    "container_has_children": ["accept", "skip_row"],
+    "duplicate_value": ["skip_row"],
+    "no_result": ["accept", "skip_row"],
+    "no_work_order": ["accept", "skip_row"],
+    "not_billable": ["accept"],
+}
+RANK = {k: i for i, k in enumerate(KINDS)}
+
+
+@dataclass
+class Finding:
+    kind: str
+    message: str  # without the "{sheet} row {row}: " prefix
+    col: int = 0
+
+
+@dataclass
+class RowEval:
+    row: ReturnRow
+    findings: list = field(default_factory=list)
+    asset: Asset | None = None
+    class_id: int | None = None
+    levels: tuple | None = None          # the four level texts the asset ends up at (None: unknown yet)
+    location_id: int | None = None       # an existing location, or None when it must be created
+    create_location: bool = False
+    set_values: dict = field(default_factory=dict)
+    clear_values: list = field(default_factory=list)
+    rate_variant: str | None = None
+    parent_barcode: str | None = None    # None = unchanged
+    changes: list = field(default_factory=list)
+    class_changed: bool = False
+    result: str = ""
+    initials: str = ""
+    technician_ids: list = field(default_factory=list)
+    date_serviced: date | None = None
+    notes: str = ""
+    evidence: dict = field(default_factory=dict)
+    frequency_ids: list = field(default_factory=list)
+    work_orders: list = field(default_factory=list)  # (frequency_id, rule_id)
+    defect: dict | None = None
+    alias: tuple | None = None           # (written text, manufacturer id) to save as an alias
+    barcode: str = ""
+
+
+class Ctx:
+    def __init__(self, ret):
+        self.ret = ret
+        info = self.info = rounds_api.copy_info(ret.copy_id)
+        self.round = Round.objects.select_related("site__contract").get(pk=info["round_id"])
+        self.site = self.round.site
+        self.contract = self.site.contract
+        self.columns = {c["key"]: c for c in info["columns"]}
+        self.at = info["generated_at"]
+        self.copy_assets = rounds_api.copy_asset_ids(ret.copy_id)
+        self.fields = {f.key: f for f in Field.objects.filter(active=True)}
+        self.barcode_key = getattr(core_fields.field_for_role("barcode"), "key", None)
+        self.mfr_key = getattr(core_fields.field_for_role("manufacturer"), "key", None)
+        self.freqs = list(self.round.frequencies.order_by("months"))
+        self.supersede = self.contract.multi_frequency_rule == self.contract.MultiFrequencyRule.SUPERSEDE
+        self.levels = {s.name.lower(): s for s in SeverityLevel.objects.filter(scale__contract=self.contract)}
+        self.techs = {t.initials.lower(): t for t in Technician.objects.all()}
+        self.locations = {
+            (l.level1, l.level2, l.level3, l.level4): l for l in Location.objects.filter(site=self.site)}
+        self.location_by_id = {l.pk: l for l in self.locations.values()}
+        # classes under each subsystem root: lookup tables
+        groups = {g.pk: g for g in ClassGroup.objects.all()}
+        self.groups = groups
+        self.root_of = {}
+        for gid in groups:
+            g = gid
+            while groups[g].parent_id:
+                g = groups[g].parent_id
+            self.root_of[gid] = g
+        self.root_by_title = {reader.sheet_title(groups[g].name): g for g in set(self.root_of.values())}
+        self.classes = list(AssetClass.objects.select_related("group"))
+        self.class_by_id = {c.pk: c for c in self.classes}
+        aliases = {}
+        for a in AssetClassAlias.objects.all():
+            aliases.setdefault(a.alias.strip().lower(), []).append(a.asset_class_id)
+        self.class_aliases = aliases
+        self.issued = {}
+        if info["file"]:
+            for s in reader.read_sheets(reader.load(info["file"])):
+                self.issued[s.title] = {r.ref: r.cells for r in s.rows if r.ref}
+
+    def label(self, key):
+        c = self.columns.get(key)
+        if c and c["label"]:
+            return c["label"]
+        if key in LEVEL_KEYS:
+            return getattr(self.site, f"level{key[-1]}_name") or key
+        if rounds_api.core_label(key):
+            return rounds_api.core_label(key)
+        return self.fields[key].label if key in self.fields else key
+
+    def class_path(self, ac):
+        names, gid = [], ac.group_id
+        while self.groups[gid].parent_id:
+            names.append(self.groups[gid].name)
+            gid = self.groups[gid].parent_id
+        return " / ".join(names[::-1] + [ac.name])
+
+    def classes_under(self, root_id):
+        return [c for c in self.classes if self.root_of[c.group_id] == root_id]
+
+    def match_class(self, root_id, text):
+        """Exact name, display path or alias (case-insensitive) of a class under the subsystem."""
+        wanted = text.strip().lower()
+        if not wanted or wanted == "other":
+            return None
+        under = self.classes_under(root_id)
+        for hit in (
+            [c for c in under if self.class_path(c).lower() == wanted],
+            [c for c in under if c.name.lower() == wanted],
+            [c for c in under if c.pk in set(self.class_aliases.get(wanted, []))],
+        ):
+            if len(hit) == 1:
+                return hit[0]
+        return None
+
+    def class_display(self, ac):
+        return self.class_path(ac)
+
+    def location_of(self, levels):
+        return self.locations.get(tuple(levels) + ("",) * (4 - len(levels)))
+
+
+def _text(cells, key):
+    return (cells.get(key) or "").strip()
+
+
+def _parse_date(text):
+    try:
+        return date.fromisoformat(text.strip()[:10])
+    except ValueError:
+        return None
+
+
+def _bad(ctx, key, value, col):
+    label = ctx.label(key)
+    return Finding("bad_value", f"{label}: '{value}' is not a valid {label}.", col)
+
+
+def evaluate(ret) -> list[RowEval]:
+    ctx = Ctx(ret)
+    rows = list(ret.rows.select_related("asset__location", "asset__asset_class").order_by("id"))
+    res = {}
+    prefixes = {r.id: f"{r.sheet} row {r.row_number}: " for r in rows}
+    for e in ret.exceptions.all():
+        bare = e.message
+        if e.row_id in prefixes and bare.startswith(prefixes[e.row_id]):
+            bare = bare[len(prefixes[e.row_id]):]
+        res.setdefault(e.row_id, {})[(e.kind, bare)] = e
+    sheet_keys = {}
+    for s in reader.read_sheets(reader.load(_file_bytes(ret))):
+        sheet_keys[s.title] = s.keys
+    # Prepass: barcodes of new rows whose class is a container (a child may name one of them).
+    new_containers = {}
+    for row in rows:
+        if row.kind == ReturnRow.Kind.NEW and ctx.barcode_key:
+            ac = _class_for(ctx, row, res.get(row.id, {}))[0]
+            code = _text(row.cells, ctx.barcode_key)
+            if ac is not None and ac.container and code:
+                new_containers.setdefault(code.lower(), row.id)
+    seen_unique = {}
+    out = []
+    for row in rows:
+        out.append(_row(ctx, row, res.get(row.id, {}), sheet_keys.get(row.sheet, []), new_containers, seen_unique, out))
+    return out
+
+
+def _file_bytes(ret):
+    ret.file.open("rb")
+    try:
+        return ret.file.read()
+    finally:
+        ret.file.close()
+
+
+def _class_for(ctx, row, rows_res):
+    """(class, finding) for a new row or a changed class on an existing one; the pick wins."""
+    root = ctx.root_by_title.get(row.sheet)
+    text = _text(row.cells, "asset_class")
+    if root is None:
+        return None, None
+    ac = ctx.match_class(root, text)
+    if ac is not None:
+        return ac, None
+    msg = f"class '{text}' is not a class of {ctx.groups[root].name}."
+    picked = rows_res.get(("unknown_class", msg))
+    if picked is not None and picked.resolution == "pick" and picked.picked_id in ctx.class_by_id:
+        return ctx.class_by_id[picked.picked_id], Finding("unknown_class", msg)
+    return None, Finding("unknown_class", msg)
+
+
+def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
+    ev = RowEval(row)
+    cells = row.cells
+    f = ev.findings
+
+    def add(kind, message, col=0):
+        f.append(Finding(kind, message, col))
+
+    def resolution(kind, message):
+        e = rres.get((kind, message))
+        return e.resolution if e else ""
+
+    col_of = {k: i for i, k in enumerate(keys)}
+    ev.asset = row.asset
+    info_ref = cells.get("asset_ref", "")
+    if row.kind == ReturnRow.Kind.BLANK and row.asset_id is None and not info_ref:
+        return ev
+    if info_ref and row.asset_id is None:
+        add("unknown_asset", f"asset {info_ref} is not on this copy.")
+        return ev
+    if cells.get("_duplicate"):
+        add("duplicate_row", f"asset {info_ref} appears twice; this row is ignored unless you accept it instead.")
+        return ev
+    if row.kind == ReturnRow.Kind.BLANK:
+        return ev
+    asset = row.asset
+    is_new = row.kind == ReturnRow.Kind.NEW
+    issued = {} if is_new else ctx.issued.get(row.sheet, {}).get(asset.asset_ref, {})
+    changed_row = row.checksum_ok is False  # the checksum failed: the technician corrected a pre-filled value
+    root = ctx.root_by_title.get(row.sheet)
+    ev.result = ""
+    levels_now = tuple(
+        (getattr(asset.location, k) if asset else "") for k in LEVEL_KEYS)
+
+    # -- which pre-filled columns carry a change ---------------------------------------------
+    changed = {}
+    for key in keys:
+        if key in rounds_api.ENTRY_KEYS or key == "subsystem":
+            continue
+        new_v = _text(cells, key)
+        if is_new:
+            if new_v:
+                changed[key] = (None, new_v)
+        elif changed_row:
+            old_v = _text(issued, key)
+            if new_v != old_v and rounds_api.cell_text(cells.get(key)) != rounds_api.cell_text(issued.get(key)):
+                changed[key] = (old_v, new_v)
+    for key, (old_v, new_v) in list(changed.items()):
+        col = ctx.columns.get(key)
+        if col and col["read_only"] and not is_new:
+            add("read_only_changed", f"{ctx.label(key)} is read-only; the change to '{new_v}' will not be applied.",
+                col_of.get(key, 0))
+            del changed[key]
+
+    # -- class -----------------------------------------------------------------------------
+    ac = asset.asset_class if asset else None
+    if is_new or "asset_class" in changed:
+        found, finding = _class_for(ctx, row, rres)
+        if is_new and not _text(cells, "asset_class"):
+            add("missing_required", f"{ctx.label('asset_class')} is required.", col_of.get("asset_class", 0))
+        elif finding is not None:
+            f.append(Finding(finding.kind, finding.message, col_of.get("asset_class", 0)))
+        if found is not None:
+            if not is_new and found.pk != asset.asset_class_id:
+                ev.class_changed = True
+                add("class_changed", f"class changes from {ctx.class_display(asset.asset_class)} to "
+                    f"{ctx.class_display(found)}.", col_of.get("asset_class", 0))
+                ac = found
+            elif is_new:
+                ac = found
+    ev.class_id = ac.pk if ac else None
+
+    # -- location --------------------------------------------------------------------------
+    level_keys = [k for k in LEVEL_KEYS if k in keys]
+    if is_new:
+        levels = tuple(_text(cells, k) for k in LEVEL_KEYS)
+    else:
+        levels = tuple(_text(cells, k) if k in changed else levels_now[i] for i, k in enumerate(LEVEL_KEYS))
+    if (is_new or any(k in changed for k in LEVEL_KEYS)) and any(k in changed for k in LEVEL_KEYS) or is_new:
+        if not levels[0]:
+            add("missing_required", f"{ctx.label('level1')} is required.", col_of.get("level1", 0))
+        else:
+            gap = next((i for i in range(1, 4) if levels[i] and not levels[i - 1]), None)
+            if gap is not None:
+                add("bad_value", f"{ctx.label(LEVEL_KEYS[gap])}: '{levels[gap]}' is not a valid "
+                    f"{ctx.label(LEVEL_KEYS[gap])}.", col_of.get(LEVEL_KEYS[gap], 0))
+            else:
+                existing = ctx.location_of(levels)
+                if existing is not None:
+                    ev.levels, ev.location_id = levels, existing.pk
+                else:
+                    path = " / ".join(p for p in levels if p)
+                    msg = f"location {path} is new."
+                    add("new_location", msg, col_of.get(next((k for k in level_keys), ""), 0))
+                    r = rres.get(("new_location", msg))
+                    if r is not None and r.resolution == "pick" and r.picked_id in ctx.location_by_id:
+                        loc = ctx.location_by_id[r.picked_id]
+                        ev.levels, ev.location_id = (loc.level1, loc.level2, loc.level3, loc.level4), loc.pk
+                    elif r is not None and r.resolution == "accept":
+                        ev.levels, ev.create_location = levels, True
+                    else:
+                        ev.levels = None
+    elif asset is not None:
+        ev.levels, ev.location_id = levels_now, asset.location_id
+
+    # -- rate variant, parent, field values -----------------------------------------------------
+    if "rate_variant" in changed:
+        ev.rate_variant = changed["rate_variant"][1]
+    if "parent_barcode" in changed:
+        ev.parent_barcode = changed["parent_barcode"][1]
+    elif not is_new and changed_row and "parent_barcode" in keys and not _text(cells, "parent_barcode") \
+            and _text(issued, "parent_barcode"):
+        ev.parent_barcode = ""
+    if not is_new and "parent_barcode" in keys and changed_row and "parent_barcode" not in changed \
+            and _text(issued, "parent_barcode") and not _text(cells, "parent_barcode"):
+        ev.parent_barcode = ""
+    if is_new and "parent_barcode" in changed:
+        ev.parent_barcode = changed["parent_barcode"][1]
+
+    def clean(key, text):
+        return core_fields.clean_values(
+            ac, {key: text}, client_id=ctx.contract.client_id, asset_id=asset.pk if asset else None, at=ctx.at)
+
+    # the manufacturer field: name or alias, else a pick
+    def mfr(text, key):
+        wanted = text.strip().lower()
+        m = Manufacturer.objects.filter(name__iexact=wanted).first()
+        if m is None:
+            a = ManufacturerAlias.objects.filter(alias__iexact=wanted).select_related("manufacturer").first()
+            m = a.manufacturer if a else None
+        if m is not None:
+            return m.name
+        msg = f"manufacturer '{text}' is not in the list."
+        add("unknown_manufacturer", msg, col_of.get(key, 0))
+        r = rres.get(("unknown_manufacturer", msg))
+        if r is not None and r.resolution == "pick":
+            picked = Manufacturer.objects.filter(pk=r.picked_id).first()
+            if picked is not None:
+                ev.alias = (text.strip(), picked.pk)
+                return picked.name
+        return None
+
+    values = {}
+    if ac is not None:
+        for key in keys:
+            fld = ctx.fields.get(key)
+            if fld is None:
+                continue
+            text = _text(cells, key)
+            if key in changed or (not is_new and False):
+                pass
+            if not text and key not in changed:
+                continue
+            if key in changed and not text:  # a cleared cell removes the value
+                if not is_new:
+                    ev.clear_values.append(key)
+                    ev.changes.append({"key": key, "label": ctx.label(key), "old": changed[key][0], "new": ""})
+                continue
+            if not text:
+                continue
+            try:
+                if key == ctx.mfr_key and fld.role == Field.Role.MANUFACTURER:
+                    name = mfr(text, key)
+                    if name is None:
+                        continue
+                    value = clean(key, name)[key]
+                else:
+                    value = clean(key, text).get(key)
+            except ValidationError as e:
+                if key in changed:
+                    for msg in e.messages:
+                        label = ctx.label(key)
+                        add("bad_value", msg if msg.startswith(label) or msg.startswith(fld.label) or " is already used by " in msg
+                            else f"{label}: '{text}' is not a valid {label}.", col_of.get(key, 0))
+                        if " is already used by " in msg:
+                            pass
+                value = None
+                if key not in changed and text:
+                    values[key] = text  # unchanged cell: keep what was written as evidence
+                continue
+            if value is None:
+                continue
+            values[key] = value
+            if key in changed:
+                ev.set_values[key] = value
+                if not is_new:
+                    ev.changes.append({"key": key, "label": ctx.label(key), "old": changed[key][0], "new": str(value)})
+        # the same unique value twice in one return
+        for key, value in ev.set_values.items():
+            if ctx.fields[key].unique:
+                token = (key, str(value).lower())
+                if token in seen_unique and seen_unique[token] != row.id:
+                    other = next((d.row.row_number for d in done if d.row.id == seen_unique[token]), "?")
+                    add("duplicate_value", f"{ctx.label(key)} {value} is also on row {other}.", col_of.get(key, 0))
+                else:
+                    seen_unique[token] = row.id
+    ev.evidence = {**values}
+    for key, (old_v, new_v) in changed.items():
+        if key in ("asset_class", "parent_barcode", "rate_variant") or key in LEVEL_KEYS:
+            if not is_new:
+                ev.changes.append({"key": key, "label": ctx.label(key), "old": old_v, "new": new_v})
+    if ac is not None and ac.rate_variant_required and not (
+            ev.rate_variant if ev.rate_variant is not None else (asset.rate_variant if asset else "")
+            ) and (is_new or "rate_variant" in changed or not (asset and asset.rate_variant)):
+        add("missing_required", f"{ctx.label('rate_variant')} is required.", col_of.get("rate_variant", 0))
+    if ac is not None and ac.container and ctx.barcode_key and is_new and not (
+            values.get(ctx.barcode_key) or ev.set_values.get(ctx.barcode_key)):
+        add("missing_required", f"{ctx.label(ctx.barcode_key)} is required.", col_of.get(ctx.barcode_key, 0))
+    if ctx.barcode_key:
+        ev.barcode = str(ev.set_values.get(ctx.barcode_key)
+                         or ((asset.values or {}).get(ctx.barcode_key, "") if asset else ""))
+
+    # -- entry columns: result, initials, date, defect ------------------------------------------
+    raw_result = _text(cells, "result")
+    result = ""
+    if raw_result:
+        result = RESULTS.get(raw_result.lower(), "")
+        if not result or (is_new and result == REMOVED):
+            add("bad_value", f"{ctx.label('result')}: '{raw_result}' is not a valid {ctx.label('result')}.",
+                col_of.get("result", 0))
+            result = ""
+    elif is_new:
+        result = NEW
+    ev.result = result
+    initials = _text(cells, "tech_initials")
+    ev.initials = initials
+    when = _text(cells, "date_serviced")
+    ev.notes = _text(cells, "tech_notes")
+    filled = bool(raw_result)
+    required = ["tech_initials", "date_serviced"] if filled else []
+    if result == FAIL:
+        required += ["defect_description", "defect_severity"]
+    for key, col in ctx.columns.items():
+        if filled and col["required"] and key not in required and not _text(cells, key) and key in keys \
+                and key not in ("subsystem",):
+            if not (key in LEVEL_KEYS and key in changed):
+                required.append(key)
+    for key in required:
+        if key in keys and not _text(cells, key):
+            add("missing_required", f"{ctx.label(key)} is required.", col_of.get(key, 0))
+        elif key not in keys and key in ("tech_initials", "date_serviced"):
+            add("missing_required", f"{ctx.label(key)} is required.", 0)
+    if when:
+        ev.date_serviced = _parse_date(when)
+        if ev.date_serviced is None:
+            add("bad_value", f"{ctx.label('date_serviced')}: '{when}' is not a valid {ctx.label('date_serviced')}.",
+                col_of.get("date_serviced", 0))
+    severity = None
+    sev_text = _text(cells, "defect_severity")
+    if sev_text:
+        severity = ctx.levels.get(sev_text.lower())
+        if severity is None:
+            add("bad_value", f"{ctx.label('defect_severity')}: '{sev_text}' is not a valid "
+                f"{ctx.label('defect_severity')}.", col_of.get("defect_severity", 0))
+    if initials:
+        parts = [p.strip() for p in initials.split("/") if p.strip()]
+        known = [ctx.techs[p.lower()] for p in parts if p.lower() in ctx.techs]
+        ev.technician_ids = [t.pk for t in known]
+        if len(known) != len(parts) or not parts:
+            add("unknown_initials", f"initials '{initials}' are not all technicians.", col_of.get("tech_initials", 0))
+    defect_text = any(_text(cells, k) for k in (
+        "defect_description", "defect_severity", "defect_material", "defect_labour", "defect_plant"))
+    if result and result != FAIL and defect_text:
+        msg = f"a defect is described but the result is {result}."
+        add("defect_on_pass", msg, col_of.get("defect_description", 0))
+        if resolution("defect_on_pass", msg) == "accept":
+            for key in ("defect_description", "defect_severity"):
+                if not _text(cells, key):
+                    add("missing_required", f"{ctx.label(key)} is required.", col_of.get(key, 0))
+    raise_defect = result == FAIL or (
+        result and any(e.kind == "defect_on_pass" and e.resolution == "accept" for e in rres.values()))
+    if raise_defect and severity is not None and _text(cells, "defect_description"):
+        ev.defect = {
+            "description": _text(cells, "defect_description"), "severity_id": severity.pk,
+            "material": _text(cells, "defect_material"), "labour": _text(cells, "defect_labour"),
+            "plant": _text(cells, "defect_plant"),
+        }
+    if row.kind == ReturnRow.Kind.CHANGED_ONLY and (ev.changes or ev.set_values or ev.clear_values):
+        add("no_result", "values were changed but no result was given.")
+
+    # -- parent barcode ---------------------------------------------------------------------
+    pb = ev.parent_barcode
+    if pb:
+        parent = _parent(ctx, pb)
+        in_return = new_containers.get(pb.lower())
+        if parent is None and in_return is None:
+            add("parent_unresolved", f"parent barcode {pb} is not a container on this site.",
+                col_of.get("parent_barcode", 0))
+        elif ev.levels is not None:
+            where = parent.location if parent is not None else next(
+                (d.levels for d in done if d.row.id == in_return), None)
+            plevels = (where.level1, where.level2, where.level3, where.level4) if parent is not None else where
+            if plevels is not None and tuple(plevels) != tuple(ev.levels):
+                add("child_elsewhere", "the asset is not at its parent's location.", col_of.get("parent_barcode", 0))
+
+    # -- removal of a container with children ---------------------------------------------------
+    if result == REMOVED and asset is not None:
+        n = Asset.objects.filter(parent=asset, status=Asset.Status.ACTIVE).count()
+        if n:
+            add("container_has_children", f"{n} active assets are inside this container.")
+
+    # -- work orders (Pass and Fail only) -------------------------------------------------------
+    if result in (PASS, FAIL) and ev.class_id and ev.levels is not None and ev.date_serviced and ctx.freqs:
+        _work_orders(ctx, ev, rres, add)
+    return ev
+
+
+def _parent(ctx, barcode):
+    if not ctx.barcode_key:
+        return None
+    return Asset.objects.filter(
+        site=ctx.site, status=Asset.Status.ACTIVE, asset_class__container=True,
+        **{f"values__{ctx.barcode_key}__iexact": barcode}).select_related("location").first()
+
+
+def _work_orders(ctx, ev, rres, add):
+    matches = {}
+    for fq in ctx.freqs:
+        matches[fq.pk] = rules_api.rules_matching_levels(
+            ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced)
+    if not hasattr(ctx, "billable"):
+        ctx.billable = {r["id"]: r.get("billable", True) for r in rules_api.list_rules(ctx.contract.pk)}
+    billable = ctx.billable
+    due = sorted(ctx.freqs, key=lambda x: -x.months)
+    if ctx.supersede:
+        top = next((fq for fq in due if matches[fq.pk]), None)
+        targets = [top] if top else [due[0]]
+    else:
+        targets = list(reversed(due))
+    accepted = []
+    for fq in targets:
+        ids = matches[fq.pk]
+        if len(ids) == 1:
+            ev.work_orders.append((fq.pk, ids[0]))
+            if not billable.get(ids[0], True):
+                msg = f"the work order rule for {fq.code} is not billable."
+                add("not_billable", msg)
+        else:
+            msg = f"no single work order rule covers {fq.code}."
+            add("no_work_order", msg)
+            if (rres.get(("no_work_order", msg)) or _Blank).resolution == "accept":
+                accepted.append(fq.pk)
+    ev.frequency_ids = sorted(
+        {fq.pk for fq in ctx.freqs if matches[fq.pk]} | set(accepted),
+        key=lambda pk: next(fq.months for fq in ctx.freqs if fq.pk == pk))
+
+
+class _Blank:
+    resolution = ""
+
+
+def for_return(ret):
+    """(evaluations, context) for a staged return."""
+    return evaluate(ret)

@@ -1,0 +1,9 @@
+<table class="grid">
+  <thead><tr><th>Asset</th><th>Result</th><th>Technicians</th><th>Date</th><th>Frequencies</th><th>Work orders</th><th>Notes</th></tr></thead>
+  <tbody>
+  {% for r in data.results %}<tr><td>{{ r.asset_ref|default:"new" }}</td><td>{{ r.result }}</td><td>{{ r.tech_initials }}</td><td>{{ r.date_serviced }}</td>
+    <td>{{ r.frequencies|join:", " }}</td>
+    <td>{% for w in r.work_orders %}{{ w.frequency }}: {{ w.client_wo }} / {{ w.contractor_wo }}{% if not forloop.last %}; {% endif %}{% endfor %}</td><td>{{ r.tech_notes }}</td></tr>
+  {% empty %}<tr class="empty-row"><td colspan="7">No results.</td></tr>{% endfor %}
+  </tbody>
+</table>

@@ -1,7 +1,8 @@
 """Public interface of Sheet Designer and Round Generator. Other modules use only this file and events.py."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -20,7 +21,7 @@ from sara.core.models import (
 )
 
 from . import workbook
-from .models import CORE_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
+from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
 
 ALLOCATE_BY = ("all", "subsystem", "level1", "assets")
@@ -189,6 +190,8 @@ def generate(copy_id: int) -> bytes:
         raise ValidationError("Copy is imported")
     if copy.status == WorkbookCopy.Status.VOID:
         raise ValidationError("Copy is void")
+    if copy.returns.filter(status="staged").exists():  # reverse link of returns.Return; no import of returns
+        raise ValidationError(f"Copy {copy.copy_number} has a return waiting for review. Approve or reject it first.")
     contract = copy.round.site.contract
     if not SeverityScale.objects.filter(contract=contract).exists():
         raise ValidationError("Contract has no severity scale: set one up before issuing workbooks.")
@@ -231,3 +234,106 @@ def delete_site_rounds(site_id: int) -> int:
     WorkbookCopy.objects.filter(round__site_id=site_id).delete()
     count, _ = Round.objects.filter(site_id=site_id).delete()
     return count
+
+
+# -- reading a returned workbook back (stage 3b-2 brief 13.2) ------------------------------------
+ENTRY_KEYS = ROUND_ENTRY_KEYS
+
+
+def row_checksum(asset_ref: str, pairs: list[tuple[str, str]]) -> str:
+    """The row checksum the generator writes in column B (`pairs` are the pre-filled `(key, text)`)."""
+    return workbook.row_checksum(asset_ref, pairs)
+
+
+def cell_text(value) -> str:
+    """A cell value as the generator writes it into the checksum: None -> '', dates -> YYYY-MM-DD,
+    numbers as plain normalised decimals, anything else `str`."""
+    if value is None:
+        return ""
+    if isinstance(value, (date, datetime)):
+        return value.date().isoformat() if isinstance(value, datetime) else value.isoformat()
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float, Decimal)):
+        d = Decimal(str(value))
+        if not d.is_finite():
+            return str(value)
+        text = format(d.normalize(), "f")
+        return "0" if text in ("-0", "") else text
+    return str(value)
+
+
+def core_label(key: str) -> str:
+    """The default label of a core column (spec 5a.5); "" for level columns and non-core keys."""
+    return CORE_LABELS.get(key, "")
+
+
+def copy_info(copy_id: int) -> dict:
+    """What the import needs to know about a copy: identity, state, the issued file's bytes and the
+    columns of the template in use."""
+    copy = WorkbookCopy.objects.select_related("round__site__contract").get(pk=copy_id)
+    contract = copy.round.site.contract
+    template = SheetTemplate.objects.filter(contract=contract, active=True).first()
+    columns = []
+    if template is not None:
+        columns = [
+            {"key": f.key, "label": f.label, "read_only": f.read_only, "required": f.required}
+            for f in template.fields.order_by("order", "id") if not f.hidden
+        ]
+    data = b""
+    if copy.file:
+        copy.file.open("rb")
+        try:
+            data = copy.file.read()
+        finally:
+            copy.file.close()
+    return {
+        "round_id": copy.round_id, "copy_number": copy.copy_number, "status": copy.status,
+        "version": copy.version, "checksum": copy.checksum, "generated_at": copy.generated_at,
+        "site_id": copy.round.site_id, "site_code": copy.round.site.code,
+        "period_label": copy.round.period_label, "file": data, "columns": columns,
+        "template_version": template.version if template else None,
+    }
+
+
+def copy_asset_ids(copy_id: int) -> set[int]:
+    return set(CopyAsset.objects.filter(copy_id=copy_id).values_list("asset_id", flat=True))
+
+
+def add_copy_asset(copy_id: int, asset_id: int) -> None:
+    CopyAsset.objects.get_or_create(copy_id=copy_id, asset_id=asset_id)
+
+
+def open_copies() -> list[dict]:
+    """Copies that can take an upload (issued or returned, with a workbook), as {id, label}."""
+    copies = WorkbookCopy.objects.filter(status__in=["issued", "returned"]).exclude(file="").select_related(
+        "round__site").order_by("round__site__code", "round__period_label", "copy_number")
+    return [{"id": c.pk, "label": f"{c.round.site.code} {c.round.period_label} copy {c.copy_number}"}
+            for c in copies]
+
+
+def set_copy_status(copy_id: int, status: str) -> None:
+    """Set a copy's status and keep the round's status in step (the round rules stay here).
+
+    returned: an issued round becomes returned. issued (a rejected return): a returned round goes back
+    to issued when no copy of it is still returned. imported: the round is approved once every copy that
+    is not void is imported."""
+    if status not in WorkbookCopy.Status.values:
+        raise ValidationError(f"Unknown copy status: {status}")
+    copy = WorkbookCopy.objects.select_related("round").get(pk=copy_id)
+    copy.status = status
+    copy.save(update_fields=["status", "updated_at"])
+    rnd = copy.round
+    siblings = rnd.copies.exclude(status=WorkbookCopy.Status.VOID)
+    new = rnd.status
+    if status == WorkbookCopy.Status.RETURNED and rnd.status == Round.Status.ISSUED:
+        new = Round.Status.RETURNED
+    elif status == WorkbookCopy.Status.ISSUED and rnd.status == Round.Status.RETURNED:
+        if not rnd.copies.filter(status=WorkbookCopy.Status.RETURNED).exists():
+            new = Round.Status.ISSUED
+    elif status == WorkbookCopy.Status.IMPORTED:
+        if siblings.exists() and not siblings.exclude(status=WorkbookCopy.Status.IMPORTED).exists():
+            new = Round.Status.APPROVED
+    if new != rnd.status:
+        rnd.status = new
+        rnd.save(update_fields=["status", "updated_at"])

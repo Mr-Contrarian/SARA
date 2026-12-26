@@ -1,0 +1,7 @@
+<table class="grid">
+  <thead><tr><th>Sheet</th><th class="num">Row</th><th>Location</th><th>Class</th><th>Barcode</th><th>Parent barcode</th></tr></thead>
+  <tbody>
+  {% for a in data.new_assets %}<tr><td>{{ a.sheet }}</td><td class="num">{{ a.row }}</td><td>{{ a.location }}</td><td>{{ a.asset_class }}</td><td>{{ a.barcode }}</td><td>{{ a.parent_barcode }}</td></tr>
+  {% empty %}<tr class="empty-row"><td colspan="6">No new assets.</td></tr>{% endfor %}
+  </tbody>
+</table>

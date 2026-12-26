@@ -75,7 +75,19 @@ def _valid_on(qs, on: date):
 def rules_matching(site_id: int, asset_class_id: int, frequency_id: int, location_id: int, on: date) -> list[int]:
     """Ids of rules valid on `on` for this site and frequency whose group is the class's group or an
     ancestor of it, and whose scope covers the location (no links = the whole site)."""
-    location = Location.objects.get(pk=location_id)
+    return _matching(site_id, asset_class_id, frequency_id, Location.objects.get(pk=location_id), on)
+
+
+def rules_matching_levels(
+    site_id: int, asset_class_id: int, frequency_id: int, levels: tuple[str, ...], on: date
+) -> list[int]:
+    """As rules_matching, for a location that may not exist yet (its four level texts, level 1 first)."""
+    padded = tuple(levels) + ("",) * (4 - len(levels))
+    where = Location(site_id=site_id, level1=padded[0], level2=padded[1], level3=padded[2], level4=padded[3])
+    return _matching(site_id, asset_class_id, frequency_id, where, on)
+
+
+def _matching(site_id, asset_class_id, frequency_id, location, on) -> list[int]:
     rules = _valid_on(
         WorkOrderRule.objects.filter(
             site_id=site_id, frequency_id=frequency_id, class_group_id__in=_group_ids(asset_class_id)

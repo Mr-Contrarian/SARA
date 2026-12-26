@@ -1,7 +1,26 @@
-"""Public interface of Return Review (stage 3 fills this in)."""
+"""Public interface of Return Review (stage 3b-2).
+
+Staging writes only ReturnRow and ReturnException; approval alone writes the register, results and
+defects (brief 3.5). Every function that writes runs inside `audit.acting_user`, so calls outside a
+request record the user (clarification 1).
+"""
 from __future__ import annotations
 
-from .models import RoundResult
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
+
+import sara.modules.rounds.api as rounds_api
+import sara.modules.work_order_rules.api as rules_api
+from sara.core.audit import acting_user
+from sara.core.models import (
+    Asset, Frequency, Location, Manufacturer, ManufacturerAlias, SeverityLevel, Technician, Defect,
+)
+
+from . import evaluate as ev_mod
+from . import reader
+from .models import Return, ReturnException, ReturnRow, ResultWorkOrder, RoundResult
 
 
 def result_values() -> list[str]:
@@ -10,12 +29,355 @@ def result_values() -> list[str]:
 
 
 def delete_site_results(site_id: int) -> int:
-    """Delete a site's results and returns, children first (nothing cascades into evidence, spec 5).
+    """Delete a site's work orders, results and returns, children first (nothing cascades into evidence).
 
     For a demo reset or a datafix; returns the number of results removed.
     """
-    from .models import Return
-
-    count, _ = RoundResult.objects.filter(round__site_id=site_id).delete()
+    ResultWorkOrder.objects.filter(result__round__site_id=site_id).delete()
+    count = RoundResult.objects.filter(round__site_id=site_id).count()
+    RoundResult.objects.filter(round__site_id=site_id).delete()
     Return.objects.filter(copy__round__site_id=site_id).delete()
     return count
+
+
+# -- upload and staging ------------------------------------------------------------------------
+def stage_return(copy_id: int, data: bytes, user) -> int:
+    """Check and stage a returned workbook. Refuses with ValidationError (nothing stored)."""
+    info = rounds_api.copy_info(copy_id)
+    _wb, _meta, sheets = reader.check_workbook(copy_id, info, data)
+    if Return.objects.filter(copy_id=copy_id, status=Return.Status.STAGED).exists():
+        raise ValidationError(f"Copy {info['copy_number']} already has a return waiting for review. Reject it first.")
+    with acting_user(user), transaction.atomic():
+        ret = Return(copy_id=copy_id, uploaded_by=user)
+        ret.file.save(f"return_{info['site_code']}_copy{info['copy_number']}.xlsx", ContentFile(data), save=False)
+        ret.save()
+        rounds_api.set_copy_status(copy_id, "returned")
+        _store_rows(ret, copy_id, sheets)
+        _refresh(ret)
+        ret.checked_at = timezone.now()
+        ret.save()
+    return ret.pk
+
+
+def _store_rows(ret, copy_id, sheets):
+    on_copy = {a.asset_ref: a for a in Asset.objects.filter(pk__in=rounds_api.copy_asset_ids(copy_id))}
+    seen = set()
+    for sheet in sheets:
+        for row in sheet.rows:
+            cells = {k: v for k, v in row.cells.items() if v.strip()}
+            if row.ref:
+                ok = reader.checksum_holds(sheet, row)
+                asset = on_copy.get(row.ref)
+                if cells.get("result"):
+                    kind = ReturnRow.Kind.RESULT
+                elif not ok:
+                    kind = ReturnRow.Kind.CHANGED_ONLY
+                else:
+                    kind = ReturnRow.Kind.BLANK
+                cells["asset_ref"] = row.ref
+                if asset is not None:
+                    if row.ref in seen:
+                        cells["_duplicate"] = True
+                    seen.add(row.ref)
+                elif kind == ReturnRow.Kind.BLANK:
+                    kind = ReturnRow.Kind.RESULT  # an unknown asset is always reported
+                ReturnRow.objects.create(
+                    return_ref=ret, sheet=sheet.title, row_number=row.number, asset=asset, cells=cells,
+                    checksum_ok=ok, kind=kind)
+            elif any(v.strip() for k, v in row.cells.items() if k != "subsystem"):
+                ReturnRow.objects.create(
+                    return_ref=ret, sheet=sheet.title, row_number=row.number, cells=cells,
+                    checksum_ok=None, kind=ReturnRow.Kind.NEW)
+
+
+def _refresh(ret):
+    """Run the checks, bring the stored exceptions in step with them, return the evaluations."""
+    evals = ev_mod.evaluate(ret)
+    existing = {(e.row_id, e.kind, e.message): e for e in ret.exceptions.all()}
+    keep = set()
+    for ev in evals:
+        prefix = f"{ev.row.sheet} row {ev.row.row_number}: "
+        for fnd in sorted(ev.findings, key=lambda x: ev_mod.RANK[x.kind]):
+            key = (ev.row.pk, fnd.kind, prefix + fnd.message)
+            if key in keep:
+                continue
+            keep.add(key)
+            if key not in existing:
+                existing[key] = ReturnException.objects.create(
+                    return_ref=ret, row=ev.row, kind=fnd.kind, message=key[2], actions=ev_mod.KINDS[fnd.kind])
+    for key, exc in existing.items():
+        if key not in keep:
+            exc.delete()
+    skipped = set(ReturnException.objects.filter(
+        return_ref=ret, resolution=ReturnException.Resolution.SKIP_ROW).values_list("row_id", flat=True))
+    for ev in evals:
+        want = ev.row.pk in skipped
+        if ev.row.skipped != want:
+            ev.row.skipped = want
+            ev.row.save()
+    return evals
+
+
+def _staged(return_id):
+    ret = Return.objects.select_related("copy__round__site__contract").get(pk=return_id)
+    if ret.status != Return.Status.STAGED:
+        raise ValidationError(f"This return is already {ret.status}.")
+    return ret
+
+
+def _left(ret):
+    return ret.exceptions.filter(resolution="", row__skipped=False).count()
+
+
+# -- resolve, reject -------------------------------------------------------------------------------
+def resolve(exception_id: int, action: str, user, picked_id: int | None = None) -> None:
+    exc = ReturnException.objects.select_related("return_ref", "row").get(pk=exception_id)
+    ret = _staged(exc.return_ref_id)
+    if action not in exc.actions:
+        raise ValidationError("That action is not allowed for this exception.")
+    if action == "pick" and picked_id not in {c["id"] for c in pick_choices(exc.pk)}:
+        raise ValidationError("That choice is not valid for this exception.")
+    with acting_user(user), transaction.atomic():
+        exc.resolution = action
+        exc.picked_id = picked_id if action == "pick" else None
+        exc.resolved_by = user
+        exc.resolved_at = timezone.now()
+        exc.save()
+        _refresh(ret)
+
+
+def pick_choices(exception_id: int) -> list[dict]:
+    """The valid choices of a `pick` exception as {id, name}."""
+    exc = ReturnException.objects.select_related("return_ref", "row").get(pk=exception_id)
+    ctx = ev_mod.Ctx(exc.return_ref)
+    if exc.kind == "unknown_class":
+        root = ctx.root_by_title.get(exc.row.sheet)
+        return sorted(
+            ({"id": c.pk, "name": ctx.class_path(c)} for c in ctx.classes_under(root)), key=lambda d: d["name"])
+    if exc.kind == "new_location":
+        return [{"id": loc.pk, "name": " / ".join(loc.path())} for loc in ctx.locations.values()]
+    if exc.kind == "unknown_manufacturer":
+        return [{"id": m.pk, "name": m.name} for m in Manufacturer.objects.order_by("name")]
+    return []
+
+
+def reject(return_id: int, user) -> None:
+    ret = _staged(return_id)
+    with acting_user(user), transaction.atomic():
+        ret.status = Return.Status.REJECTED
+        ret.rejected_by = user
+        ret.rejected_at = timezone.now()
+        ret.save()
+        rounds_api.set_copy_status(ret.copy_id, "issued")
+
+
+# -- review --------------------------------------------------------------------------------------
+def _changes_asset(ev) -> bool:
+    return bool(ev.changes or ev.set_values or ev.clear_values or ev.parent_barcode is not None)
+
+
+def review(return_id: int) -> dict:
+    ret = Return.objects.select_related("copy__round__site__contract").get(pk=return_id)
+    evals = ev_mod.evaluate(ret)
+    ctx = ev_mod.Ctx(ret)
+    order = {s.title: i for i, s in enumerate(reader.read_sheets(reader.load(ev_mod._file_bytes(ret))))}
+    freq = {f.pk: f for f in Frequency.objects.all()}
+    rules = {r["id"]: r for r in rules_api.list_rules(ctx.contract.pk)}
+    exceptions = [{
+        "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
+        "actions": e.actions, "resolution": e.resolution, "picked_id": e.picked_id,
+    } for e in sorted(
+        ret.exceptions.select_related("row"),
+        key=lambda e: (order.get(e.row.sheet, 99), e.row.row_number, ev_mod.RANK[e.kind], e.pk))]
+    new_assets, changes, results, defects, removals, changed = [], [], [], [], [], set()
+    reported = set()
+    for ev in sorted(evals, key=lambda v: (order.get(v.row.sheet, 99), v.row.row_number)):
+        if ev.row.skipped:
+            continue
+        row, where = ev.row, {"sheet": ev.row.sheet, "row": ev.row.row_number}
+        ref = ev.asset.asset_ref if ev.asset else ""
+        is_new = row.kind == ReturnRow.Kind.NEW
+        if is_new:
+            new_assets.append({
+                **where, "location": " / ".join(p for p in (ev.levels or ()) if p),
+                "asset_class": ctx.class_display(ctx.class_by_id[ev.class_id]) if ev.class_id else "",
+                "values": {k: str(v) for k, v in ev.set_values.items()}, "parent_barcode": ev.parent_barcode or "",
+                "barcode": ev.barcode, "rate_variant": ev.rate_variant or ""})
+        elif _changes_asset(ev):
+            changed.add(ev.asset.pk)
+        for ch in ev.changes:
+            changes.append({**where, "asset_ref": ref, **ch})
+        if ev.result and (is_new or ev.asset is not None) and not row.cells.get("_duplicate"):
+            if not is_new:
+                reported.add(ev.asset.pk)
+            results.append({
+                **where, "asset_ref": ref, "result": ev.result, "tech_initials": ev.initials,
+                "date_serviced": ev.date_serviced.isoformat() if ev.date_serviced else "", "tech_notes": ev.notes,
+                "frequencies": [freq[f].code for f in ev.frequency_ids],
+                "work_orders": [{"frequency": freq[f].code, "client_wo": rules[r]["client_wo"],
+                                 "contractor_wo": rules[r]["contractor_wo"]} for f, r in ev.work_orders]})
+        if ev.defect:
+            defects.append({
+                **where, "asset_ref": ref, "description": ev.defect["description"],
+                "severity": SeverityLevel.objects.get(pk=ev.defect["severity_id"]).name,
+                "material": ev.defect["material"], "labour": ev.defect["labour"], "plant": ev.defect["plant"]})
+        if ev.result == ev_mod.REMOVED and ev.asset is not None:
+            removals.append({**where, "asset_ref": ref})
+    not_reported = [
+        {"asset_ref": a.asset_ref, "location": str(a.location), "asset_class": ctx.class_display(a.asset_class)}
+        for a in Asset.objects.filter(pk__in=ctx.copy_assets - reported).select_related(
+            "location", "asset_class").order_by("asset_ref")]
+    summary = {
+        "new_assets": len(new_assets), "changed_assets": len(changed), "results": len(results),
+        "work_orders": sum(len(r["work_orders"]) for r in results), "defects": len(defects),
+        "removed": len(removals), "not_reported": len(not_reported), "exceptions_left": _left(ret)}
+    return {"summary": summary, "exceptions": exceptions, "new_assets": new_assets, "changes": changes,
+            "results": results, "defects": defects, "removals": removals, "not_reported": not_reported}
+
+
+# -- approval ------------------------------------------------------------------------------------
+def approve(return_id: int, user) -> dict:
+    with acting_user(user), transaction.atomic():
+        ret = Return.objects.select_for_update().get(pk=return_id)
+        ret = _staged(ret.pk)
+        evals = _refresh(ret)
+        left = _left(ret)
+        if left:
+            raise ValidationError(f"Resolve every exception before approving ({left} left).")
+        return _apply(ret, [e for e in evals if not e.row.skipped], user)
+
+
+def _plain(values):
+    return {k: (v if isinstance(v, (bool, int, float, str)) or v is None else str(v)) for k, v in values.items()}
+
+
+def _apply(ret, evals, user):
+    copy, rnd = ret.copy, ret.copy.round
+    ctx = ev_mod.Ctx(ret)
+    site = rnd.site
+    counts = {"new_assets": 0, "changed_assets": 0, "results": 0, "work_orders": 0, "defects": 0,
+              "removed": 0, "not_reported": 0}
+
+    picked = {}
+    for e in evals:
+        if e.alias:
+            text, mid = e.alias
+            if picked.setdefault(text.lower(), (text, mid))[1] != mid:
+                raise ValidationError(f"Manufacturer '{text}' is picked as two different manufacturers.")
+
+    # 1. new locations, once each
+    made = {}
+    for e in evals:
+        if e.create_location and e.levels:
+            made[tuple(e.levels)] = made.get(tuple(e.levels)) or Location.objects.get_or_create(
+                site=site, level1=e.levels[0], level2=e.levels[1], level3=e.levels[2], level4=e.levels[3])[0].pk
+
+    def where(e):
+        return e.location_id or made[tuple(e.levels)]
+
+    # 2. new assets; parents once all exist
+    created, by_barcode = {}, {}
+    for e in evals:
+        if e.row.kind != ReturnRow.Kind.NEW:
+            continue
+        asset = Asset.objects.create(
+            site=site, location_id=where(e), asset_class_id=e.class_id, values=dict(e.set_values),
+            rate_variant=e.rate_variant or "")
+        rounds_api.add_copy_asset(copy.pk, asset.pk)
+        e.asset = created[e.row.pk] = asset
+        if e.barcode:
+            by_barcode[e.barcode.lower()] = asset
+        counts["new_assets"] += 1
+
+    def set_parent(asset, barcode):
+        parent = by_barcode.get(barcode.lower()) if barcode else None
+        if barcode and parent is None:
+            parent = ev_mod._parent(ctx, barcode)
+        if parent is not None:
+            node = parent
+            while node is not None and node.pk != asset.pk:
+                node = node.parent
+            if node is not None or parent.site_id != asset.site_id or not parent.asset_class.container:
+                parent = None
+        asset.parent = parent
+        return True
+
+    for e in evals:
+        if e.row.kind == ReturnRow.Kind.NEW and e.parent_barcode:
+            if set_parent(e.asset, e.parent_barcode):
+                e.asset.save()
+
+    # 3. changes to existing assets
+    for e in evals:
+        if e.row.kind == ReturnRow.Kind.NEW or e.asset is None or not _changes_asset(e) and not e.class_changed:
+            continue
+        asset = Asset.objects.get(pk=e.asset.pk)
+        values = dict(asset.values or {})
+        values.update(e.set_values)
+        for key in e.clear_values:
+            values.pop(key, None)
+        asset.values = values
+        if e.levels is not None and where(e) != asset.location_id:
+            asset.location_id = where(e)
+        if e.class_changed and e.class_id:
+            asset.asset_class_id = e.class_id
+        if e.rate_variant is not None:
+            asset.rate_variant = e.rate_variant
+        if e.parent_barcode is not None:
+            set_parent(asset, e.parent_barcode)
+        asset.save()
+        e.asset = asset
+        counts["changed_assets"] += 1
+    for text, mid in picked.values():
+        if not (Manufacturer.objects.filter(name__iexact=text).exists()
+                or ManufacturerAlias.objects.filter(alias__iexact=text).exists()):
+            ManufacturerAlias.objects.create(manufacturer_id=mid, alias=text)
+
+    # 4 to 7. results, work orders, defects, removals
+    freq = {f.pk: f for f in Frequency.objects.all()}
+    reported = set()
+    for e in evals:
+        if not e.result or e.asset is None or e.row.cells.get("_duplicate"):
+            continue
+        res = RoundResult.objects.create(
+            round=rnd, asset=e.asset, source_return=ret, result=e.result, values=_plain(e.evidence),
+            tech_initials=e.initials, date_serviced=e.date_serviced, tech_notes=e.notes)
+        res.technicians.set(Technician.objects.filter(pk__in=e.technician_ids))
+        if e.row.kind == ReturnRow.Kind.RESULT:
+            reported.add(e.asset.pk)
+        if e.result in (ev_mod.PASS, ev_mod.FAIL):
+            res.frequencies.set([freq[f] for f in e.frequency_ids])
+            for fid, rid in e.work_orders:
+                ResultWorkOrder.objects.create(result=res, frequency=freq[fid], rule_id=rid)
+                counts["work_orders"] += 1
+        counts["results"] += 1
+        if e.defect:
+            Defect.objects.create(
+                asset=e.asset, location_id=e.asset.location_id, round=rnd, description=e.defect["description"],
+                severity_id=e.defect["severity_id"], material_required=e.defect["material"],
+                labour_required=e.defect["labour"], plant_required=e.defect["plant"])
+            counts["defects"] += 1
+        if e.result == ev_mod.REMOVED:
+            for child in Asset.objects.filter(parent=e.asset, status=Asset.Status.ACTIVE):
+                child.parent = None
+                child.save()
+            e.asset.status = Asset.Status.REMOVED
+            e.asset.save()
+            counts["removed"] += 1
+    counts["not_reported"] = len(ctx.copy_assets - reported)
+
+    # 8. close the return
+    ret.status = Return.Status.APPROVED
+    ret.approved_by = user
+    ret.approved_at = timezone.now()
+    ret.save()
+    rounds_api.set_copy_status(copy.pk, "imported")
+    return counts
+
+
+def result_work_orders(round_id: int) -> list[dict]:
+    rows = ResultWorkOrder.objects.filter(result__round_id=round_id).select_related(
+        "result__asset", "frequency", "rule")
+    out = sorted(rows, key=lambda r: (r.result.asset.asset_ref, r.frequency.months))
+    return [{"asset_ref": r.result.asset.asset_ref, "frequency": r.frequency.code, "rule_id": r.rule_id,
+             "client_wo": r.rule.client_wo, "contractor_wo": r.rule.contractor_wo} for r in out]

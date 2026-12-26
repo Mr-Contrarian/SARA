@@ -1,0 +1,13 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Reject return - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Reject return {% help_icon "return-review.rejecting-and-re-uploading" %}</h1>
+<p>Reject the return for {{ title }}? Nothing it contains will be written. The copy goes back to issued so the technician can fix the same file and it can be uploaded again.</p>
+<form method="post" action="">{% csrf_token %}
+  <button type="submit" class="btn btn-primary">Reject return</button>
+  <a class="btn" href="{% url 'returns:return_detail' ret.pk %}">Cancel</a>
+</form>
+</div>
+{% endblock %}

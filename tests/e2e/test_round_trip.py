@@ -5,14 +5,19 @@ before and after so the run does not depend on, or disturb, any other test. Step
 later stages and stay xfail until then; a later stage replaces an xfail with real assertions and
 must not change steps 1 to 3 except to add checks."""
 import io
+import re
 from datetime import date
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import override_settings
 from openpyxl import load_workbook
 
-from sara.core.models import Asset, Contract, Frequency, Site
+from sara.core.models import AuditEntry, Asset, Contract, Defect, Frequency, Round, Site
+from sara.modules.returns import api as returns_api
+from sara.modules.returns.models import Return, ReturnException, ResultWorkOrder, RoundResult
 from sara.core.tests.helpers import rebuild_database
 from sara.modules.class_library import api as class_api
 from sara.modules.rounds import api as rounds_api
@@ -166,20 +171,129 @@ def test_4_import(world):
     the Pass rows become results with the technician's initials and date; "AB/CD" becomes two technicians on one result;
     the Fail row becomes a result plus a defect with its severity, material, labour and plant, tech notes on the result;
     the corrected serial is proposed as a change, not applied; Removed, Not tested and New asset rows are proposed as such;
-    unreported assets get no result and are listed as unreported (spec 9)."""
-    pytest.xfail("not built: stage 3b-2")
+    unreported assets get no result and are listed as unreported (spec 9).
+
+    3b-2 (brief section 8 wins): "AB/CD" are not technicians; the exceptions are `unknown_initials` on that row and
+    `no_result` on the corrected-serial row, found from the asset refs, and no others. A copy_number changed in Meta
+    and an edited Meta row are refused; nothing is written to the register by staging."""
+    user = get_user_model().objects.create_user("coordinator")
+    world["user"] = user
+    original, copy_id = world["original"], world["copy_id"]
+
+    def meta_edit(data, key, value):
+        wb = load_workbook(io.BytesIO(data))
+        for row in wb["Meta"].iter_rows(min_col=1, max_col=2):
+            if row[0].value == key:
+                row[1].value = value
+        out = io.BytesIO()
+        wb.save(out)
+        return out.getvalue()
+
+    with pytest.raises(ValidationError, match="not the copy you chose"):
+        returns_api.stage_return(copy_id, meta_edit(original, "copy_number", "2"), user)
+    with pytest.raises(ValidationError, match="Meta sheet has been changed; it cannot be imported"):
+        returns_api.stage_return(copy_id, meta_edit(world["returned"], "template_version", "99"), user)
+    assert not Return.objects.exists()
+
+    before = list(Asset.objects.order_by("pk").values_list("pk", "asset_ref", "location_id", "values"))
+    ret = returns_api.stage_return(copy_id, world["returned"], user)
+    world["return_id"] = ret
+    assert list(Asset.objects.order_by("pk").values_list("pk", "asset_ref", "location_id", "values")) == before
+    assert not RoundResult.objects.exists() and not Defect.objects.exists()
+    info = rounds_api.copy_info(copy_id)
+    assert info["status"] == "returned"
+    assert Round.objects.get(pk=world["round_id"]).status == "returned"
+    refs = world["refs"]
+    found = sorted((e.kind, e.row.asset.asset_ref) for e in ReturnException.objects.filter(return_ref_id=ret))
+    assert found == sorted([("unknown_initials", refs[4]), ("no_result", refs[5])])
+    with pytest.raises(ValidationError, match="already has a return waiting for review. Reject it first."):
+        returns_api.stage_return(copy_id, world["returned"], user)
+    assert Return.objects.count() == 1
 
 
 def test_5_review(world):
     """Stage 3b-2. The review screen lists every proposed change from step 4 with accept and reject; a rejected serial change
-    leaves the asset as it was; nothing is written to the asset register before approval (spec 9)."""
-    pytest.xfail("not built: stage 3b-2")
+    leaves the asset as it was; nothing is written to the asset register before approval (spec 9).
+
+    3b-2: review() shows the proposal; approve() is refused until both exceptions are resolved (accept)."""
+    refs, user, ret = world["refs"], world["user"], world["return_id"]
+    r = returns_api.review(ret)
+    assert len(r["new_assets"]) == 1
+    (change,) = r["changes"]
+    assert (change["asset_ref"], change["key"], change["old"], change["new"]) == (
+        refs[5], "serial", Asset.objects.get(asset_ref=refs[5]).values["serial"], "CORRECTED-001")
+    assert len(r["results"]) == 8
+    by_ref = {x["asset_ref"]: x for x in r["results"]}
+    for ref in (*refs[:5],):
+        assert [w["frequency"] for w in by_ref[ref]["work_orders"]] == ["6M", "12M"]
+        assert by_ref[ref]["frequencies"] == ["6M", "12M"]
+    assert by_ref[refs[6]]["result"] == "Removed" and by_ref[refs[7]]["result"] == "Not tested - no access"
+    assert by_ref[refs[6]]["work_orders"] == [] and by_ref[refs[7]]["work_orders"] == []
+    (defect,) = r["defects"]
+    assert (defect["asset_ref"], defect["material"], defect["labour"], defect["plant"]) == (
+        refs[3], "1 x detector", "1 hour", "Ladder")
+    assert [x["asset_ref"] for x in r["removals"]] == [refs[6]]
+    copy_ids = rounds_api.copy_asset_ids(world["copy_id"])
+    assert {n["asset_ref"] for n in r["not_reported"]} == (
+        set(Asset.objects.filter(pk__in=copy_ids).values_list("asset_ref", flat=True)) - {*refs[:5], refs[6], refs[7]})
+    assert refs[5] in {n["asset_ref"] for n in r["not_reported"]}  # changed_only: still not reported
+    assert r["summary"]["exceptions_left"] == 2
+    with pytest.raises(ValidationError, match=r"Resolve every exception before approving \(2 left\)\."):
+        returns_api.approve(ret, user)
+    for e in r["exceptions"]:
+        assert e["resolution"] == "" and "accept" in e["actions"]
+        returns_api.resolve(e["id"], "accept", user)
+    assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
+    assert Asset.objects.get(asset_ref=refs[5]).values["serial"] != "CORRECTED-001"  # nothing written yet
 
 
 def test_6_approve(world):
     """Stage 3b-2. Approving writes the accepted changes to the register with one audit entry each, links results to the
-    return, creates the new asset with the next asset ref, and refuses a second approval of the same return (spec 9, data-model 9)."""
-    pytest.xfail("not built: stage 3b-2")
+    return, creates the new asset with the next asset ref, and refuses a second approval of the same return (spec 9, data-model 9).
+
+    3b-2: approve() writes the register, results, work orders (2 per Pass or Fail), the open defect; audit entries carry
+    the user; the copy is imported and the round approved."""
+    refs, user, ret = world["refs"], world["user"], world["return_id"]
+    counts = returns_api.approve(ret, user)
+    assert counts == {"new_assets": 1, "changed_assets": 1, "results": 8, "work_orders": 10, "defects": 1,
+                      "removed": 1, "not_reported": counts["not_reported"]}
+    assert counts["not_reported"] == len(rounds_api.copy_asset_ids(world["copy_id"])) - 1 - 7  # new asset is reported
+    assert Asset.objects.get(asset_ref=refs[5]).values["serial"] == "CORRECTED-001"
+    assert Asset.objects.get(asset_ref=refs[6]).status == "removed"
+    new = Asset.objects.exclude(asset_ref__in=Asset.objects.filter(
+        pk__in=rounds_api.copy_asset_ids(world["copy_id"])).exclude(values__description="Added by the technician")
+        .values_list("asset_ref", flat=True)).get(values__description="Added by the technician")
+    assert re.fullmatch(r"A\d{6}", new.asset_ref)
+    assert (new.location.level1, new.location.level2, new.location.level3) == ("Block A", "Ground", "Main")
+    assert new.asset_class.name == "Demo Card Reader"
+    assert new.pk in rounds_api.copy_asset_ids(world["copy_id"])
+    results = RoundResult.objects.filter(round_id=world["round_id"])
+    assert results.count() == 8
+    by_ref = {x.asset.asset_ref: x for x in results}
+    assert by_ref[new.asset_ref].result == "New asset"
+    assert by_ref[refs[4]].tech_initials == "AB/CD" and by_ref[refs[4]].technicians.count() == 0
+    for ref in (*refs[:4], refs[6], refs[7]):
+        assert [t.initials for t in by_ref[ref].technicians.all()] == ["DT1"] and by_ref[ref].tech_initials == "DT1"
+    assert by_ref[refs[3]].tech_notes == "Needs a longer bracket" and by_ref[refs[3]].result == "Fail - defect raised"
+    assert ResultWorkOrder.objects.count() == 10
+    assert all(r.work_orders.count() == 2 for r in results.filter(result__in=["Pass", "Fail - defect raised"]))
+    (defect,) = Defect.objects.all()
+    assert (defect.status, defect.material_required, defect.labour_required, defect.plant_required) == (
+        "open", "1 x detector", "1 hour", "Ladder")
+    assert defect.asset.asset_ref == refs[3] and defect.round_id == world["round_id"]
+    for model, pk in ((Asset, new.pk), (Asset, Asset.objects.get(asset_ref=refs[5]).pk),
+                      (RoundResult, by_ref[refs[0]].pk)):
+        entries = AuditEntry.objects.filter(model=model._meta.label, object_id=str(pk))
+        assert entries.exists() and entries.order_by("-pk").first().user_id == user.pk  # the approval's own entry
+    assert rounds_api.copy_info(world["copy_id"])["status"] == "imported"
+    assert Round.objects.get(pk=world["round_id"]).status == "approved"
+    assert Return.objects.get(pk=ret).status == "approved" and Return.objects.get(pk=ret).approved_by_id == user.pk
+    flat = returns_api.result_work_orders(world["round_id"])
+    assert len(flat) == 10 == ResultWorkOrder.objects.count()
+    assert [(f["asset_ref"], f["frequency"]) for f in flat] == sorted(
+        ((f["asset_ref"], f["frequency"]) for f in flat), key=lambda t: (t[0], ["6M", "12M"].index(t[1])))
+    with pytest.raises(ValidationError, match="already approved"):
+        returns_api.approve(ret, user)
 
 
 def test_7_billing(world):
