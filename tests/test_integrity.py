@@ -82,3 +82,88 @@ def test_admin_deletes_a_record_with_nothing_depending_on_it(admin_client):
     assert resp.status_code == 200
     from sara.core.models import Site
     assert not Site.objects.filter(pk=site.pk).exists()
+
+
+# ---- 2.2 no disagreeing copies --------------------------------------------------------------
+
+from django.db import IntegrityError, connection, transaction  # noqa: E402
+
+from sara.core.models import Asset, Location, Site  # noqa: E402
+from sara.core.tests.helpers import make_asset, make_site  # noqa: E402
+
+ASSET_MSG = "The asset's site must be its location's site."
+RULE_MSG = "The rule's contract must be its site's contract."
+
+
+def test_asset_site_must_be_its_locations_site_through_the_orm():
+    world = build_evidence()
+    other = make_site(world["contract"])
+    with pytest.raises(IntegrityError, match="must be its location's site"):
+        with transaction.atomic():
+            make_asset(other, location=world["location"])
+    with pytest.raises(IntegrityError, match=ASSET_MSG.replace("'", "'")):
+        with transaction.atomic():
+            Asset.objects.filter(pk=world["asset"].pk).update(site=other)
+    with pytest.raises(IntegrityError, match="must be its location's site"):
+        with transaction.atomic():
+            Asset.objects.filter(pk=world["asset"].pk).update(location=Location.objects.create(site=other, level1="X"))
+
+
+def test_asset_site_check_through_raw_sql():
+    world = build_evidence()
+    other = make_site(world["contract"])
+    with pytest.raises(IntegrityError, match="must be its location's site"):
+        with transaction.atomic(), connection.cursor() as cur:
+            cur.execute("UPDATE core_asset SET site_id = %s WHERE id = %s", [other.pk, world["asset"].pk])
+
+
+def test_location_cannot_change_site_while_assets_are_on_it():
+    world = build_evidence()
+    other = make_site(world["contract"])
+    with pytest.raises(IntegrityError, match="cannot move to another site"):
+        with transaction.atomic():
+            Location.objects.filter(pk=world["location"].pk).update(site=other)
+    empty = Location.objects.create(site=world["site"], level1="Empty")
+    Location.objects.filter(pk=empty.pk).update(site=other)  # nothing on it: allowed
+
+
+def test_rule_contract_must_be_its_sites_contract_through_the_orm_and_raw_sql():
+    from sara.modules.work_order_rules.models import WorkOrderRule
+
+    world = build_evidence()
+    other_contract = make_site().contract
+    with pytest.raises(IntegrityError, match="must be its site's contract"):
+        with transaction.atomic():
+            WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=other_contract)
+    with pytest.raises(IntegrityError, match="must be its site's contract"):
+        with transaction.atomic(), connection.cursor() as cur:
+            cur.execute("UPDATE work_order_rules_workorderrule SET contract_id = %s WHERE id = %s",
+                        [other_contract.pk, world["rule"].pk])
+    with pytest.raises(IntegrityError, match="must be its site's contract"):
+        with transaction.atomic():
+            WorkOrderRule.objects.create(
+                contract=other_contract, site=world["site"], class_group=world["rule"].class_group,
+                frequency=world["rule"].frequency, valid_from=world["rule"].valid_from)
+
+
+def test_site_cannot_change_contract_while_rules_exist():
+    world = build_evidence()
+    other_contract = make_site().contract
+    with pytest.raises(IntegrityError, match="cannot move to another contract"):
+        with transaction.atomic():
+            Site.objects.filter(pk=world["site"].pk).update(contract=other_contract)
+
+
+def test_trigger_messages_are_exact():
+    world = build_evidence()
+    other = make_site(world["contract"])
+    with pytest.raises(IntegrityError) as exc:
+        with transaction.atomic():
+            Asset.objects.filter(pk=world["asset"].pk).update(site=other)
+    assert ASSET_MSG in str(exc.value)
+    from sara.modules.work_order_rules.models import WorkOrderRule
+
+    with pytest.raises(IntegrityError) as exc:
+        with transaction.atomic():
+            WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=make_site().contract)
+    assert RULE_MSG in str(exc.value)
