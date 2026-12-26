@@ -1,35 +1,74 @@
-{% load static help %}<!doctype html>
+{% load static help shell %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}SARA{% endblock %}</title>
 <link rel="stylesheet" href="{% static 'core/sara.css' %}">
 </head>
-<body>
-<header class="topbar">
-  <a class="brand" href="{% url 'setup_home' %}">SARA</a>
-  <nav>
-    <a href="{% url 'setup_home' %}">Setup</a>
-    <a href="{% url 'help_index' %}">User guide</a>
-    <a href="{% url 'admin:index' %}">Admin</a>
-  </nav>
+<body class="{{ shell_body_class }}">
+<div class="shell-frame{% if not user.is_authenticated %} shell-bare{% endif %}">
+<header class="shell-header">
+  <a class="shell-product" href="/">SARA</a>
+  {% if shell_company %}<span class="shell-company">{{ shell_company }}</span>{% endif %}
   {% if user.is_authenticated %}
-  <details class="profile-menu">
-    <summary>{{ user.get_username }}</summary>
-    <form method="post" action="{% url 'help_mode_toggle' %}">
-      {% csrf_token %}
-      <input type="hidden" name="next" value="{{ request.get_full_path }}">
-      <button type="submit" id="help-mode-toggle">Help Mode: {% if user.profile.help_mode %}on (turn off){% else %}off (turn on){% endif %}</button>
-    </form>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
-  </details>
+  <div class="shell-user">
+    <a class="shell-link" href="{% url 'help_index' %}">User guide</a>
+    <details class="profile-menu">
+      <summary>{{ user.get_username }}</summary>
+      <div class="profile-body">
+        <form method="post" action="{% url 'help_mode_toggle' %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button type="submit" id="help-mode-toggle">Help Mode: {% if user.profile.help_mode %}on (turn off){% else %}off (turn on){% endif %}</button>
+        </form>
+        <form method="post" action="{% url 'prefs' %}" class="prefs-form">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <fieldset>
+            <legend>Text size {% help_icon "getting-around.text-size-and-density" %}</legend>
+            {% for value, label in shell_text_sizes %}
+            <label><input type="radio" name="text_size" value="{{ value }}"{% if value == shell_text_size %} checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+          </fieldset>
+          <fieldset>
+            <legend>Density</legend>
+            {% for value, label in shell_densities %}
+            <label><input type="radio" name="density" value="{{ value }}"{% if value == shell_density %} checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+          </fieldset>
+          <button type="submit">Save preferences</button>
+        </form>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+      </div>
+    </details>
+  </div>
   {% endif %}
 </header>
-<main>{% block content %}{% endblock %}</main>
+{% if user.is_authenticated %}
+<nav class="shell-rail" aria-label="Sections">
+  <a data-nav="home" href="/" title="Home"{% if shell_active == "home" %} class="active"{% endif %}>{% icon "home" %}<span class="visually-hidden">Home</span></a>
+  {% for section in shell_menu %}
+  <a data-section="{{ section.key }}" href="/s/{{ section.key }}/" title="{{ section.name }}"{% if shell_active == section.key %} class="active"{% endif %}>{% icon section.key %}<span class="visually-hidden">{{ section.name }}</span></a>
+  {% endfor %}
+</nav>
+{% for section in shell_menu %}
+<div class="shell-flyout" data-section="{{ section.key }}" hidden>
+  <h2>{{ section.name }}</h2>
+  {% for entry in section.entries %}
+  <a href="{{ entry.url }}">{{ entry.label }}{% if entry.admin %} <span class="tag">admin</span>{% endif %}</a>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endif %}
+<main id="page">{% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}{% block content %}{% endblock %}</main>
+<footer class="shell-footer"><span>SARA {{ shell_version }}</span></footer>
+</div>
 <aside id="help-panel" hidden>
   <button type="button" id="help-panel-close">Close</button>
   <div id="help-panel-body"></div>
 </aside>
 <script src="{% static 'core/help.js' %}"></script>
+<script src="{% static 'core/shell.js' %}"></script>
 </body>
 </html>

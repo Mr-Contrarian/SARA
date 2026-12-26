@@ -600,8 +600,27 @@ class AuditEntry(Timestamped):
 
 
 class UserProfile(Timestamped):
+    TEXT_SIZES = [("s", "Small"), ("m", "Normal"), ("l", "Large")]
+    DENSITIES = [("comfortable", "Comfortable"), ("compact", "Compact")]
+
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile")
     help_mode = models.BooleanField(default=False)
+    text_size = models.CharField(max_length=1, choices=TEXT_SIZES, default="m")
+    density = models.CharField(max_length=12, choices=DENSITIES, default="comfortable")
 
     def __str__(self):
         return f"Profile of {self.user}"
+
+
+class GridPreference(Timestamped):
+    """A user's chosen columns (keys, in order) for one list screen (spec 11c rule 7)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="grid_preferences")
+    screen_key = models.CharField(max_length=80)
+    columns = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "screen_key"], name="uniq_grid_pref_per_user_screen")]
+
+    def __str__(self):
+        return f"{self.user} {self.screen_key}"

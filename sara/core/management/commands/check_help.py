@@ -50,11 +50,18 @@ def problems():
                 found.append(f"module {entry['label']}: help page '{page}' is not a guide page")
         if entry["help_key"] and entry["help_key"] not in keys:
             found.append(f"module {entry['label']}: setup help key '{entry['help_key']}' has no guide heading")
-    from sara.core.views import CORE_SECTIONS
+    from sara.core import screens
 
-    for section in CORE_SECTIONS:
-        if section["help_key"] not in keys:
-            found.append(f"setup section '{section['name']}': help key '{section['help_key']}' has no guide heading")
+    for screen in screens.registered():
+        if isinstance(screen, screens.ListScreen):
+            if screen.help_key not in keys:
+                found.append(f"screen {screen.key}: help key '{screen.help_key}' has no guide heading")
+        else:
+            for panel in screen.panels:
+                if panel.help_key and panel.help_key not in keys:
+                    found.append(
+                        f"screen {screen.key} panel {panel.key}: help key '{panel.help_key}' has no guide heading"
+                    )
     return found
 
 

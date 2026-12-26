@@ -82,8 +82,8 @@ def test_help_index_lists_pages(logged):
 def test_help_mode_toggle_requires_post_and_login(client, logged, user):
     assert logged.get("/help/mode/").status_code == 405
     assert type(client)().post("/help/mode/").status_code == 302
-    response = logged.post("/help/mode/", {"next": "/setup/"})
-    assert response.status_code == 302 and response["Location"] == "/setup/"
+    response = logged.post("/help/mode/", {"next": "/s/setup/"})
+    assert response.status_code == 302 and response["Location"] == "/s/setup/"
     assert UserProfile.objects.get(user=user).help_mode is True
     logged.post("/help/mode/", HTTP_REFERER="http://testserver/help/")
     assert UserProfile.objects.get(user=user).help_mode is False
@@ -91,7 +91,7 @@ def test_help_mode_toggle_requires_post_and_login(client, logged, user):
 
 def test_help_mode_toggle_refuses_offsite_redirect(logged):
     response = logged.post("/help/mode/", {"next": "https://evil.example/x"})
-    assert response["Location"] == "/setup/"
+    assert response["Location"] == "/"
 
 
 def render_icon(user, key):
@@ -114,32 +114,18 @@ def test_help_icon_on_renders_link(user):
     )
 
 
-def test_setup_shows_icons_only_in_help_mode(logged, user):
-    page = logged.get("/setup/").content.decode()
-    assert "help-icon" not in page.replace("a.help-icon", "")
+def test_home_shows_icons_only_in_help_mode(logged, user):
+    page = logged.get("/").content.decode()
+    assert "data-help-key" not in page
     UserProfile.objects.filter(user=user).update(help_mode=True)
-    page = logged.get("/setup/").content.decode()
-    assert page.count('class="help-icon"') >= 11
-    assert 'href="/help/work-order-rules/#overview"' in page
-    assert 'href="/help/contract-builder/#clients-and-contracts"' in page
+    page = logged.get("/").content.decode()
+    assert 'href="/help/getting-around/#menu-and-home"' in page
+    assert 'href="/help/getting-around/#needs-you"' in page
     assert "help-mode-toggle" in page
 
 
-def test_setup_requires_login(client):
-    assert client.get("/setup/").status_code == 302
-
-
-def test_setup_has_one_section_per_module_and_core_sections(logged):
-    page = logged.get("/setup/").content.decode()
-    for name in ("Class Library", "Work Order Rules", "Return Review", "Rate Card and Labour Card", "Quote Builder",
-                 "Reports", "Clients and contracts", "Sites and locations", "Assets", "Severity scales"):
-        assert f'data-section="{name}"' in page, name
-
-
-def test_setup_menu_links_resolve(logged):
-    page = logged.get("/setup/").content.decode()
-    assert "/admin/work_order_rules/workorderrule/" in page
-    assert "/admin/core/asset/" in page
+def test_home_requires_login(client):
+    assert client.get("/").status_code == 302
 
 
 def test_check_help_passes_on_repo():

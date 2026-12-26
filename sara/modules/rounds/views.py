@@ -1,48 +1,173 @@
-"""Round screens (stage 2 brief, section 5): list, round page, allocate, generate, download."""
+"""Round screens (stage 2 brief section 5, rebuilt in the shell by stage 3a brief section 7)."""
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_POST
 
-from sara.core.models import Round
+from sara.core import screens
+from sara.core.models import Asset, AuditEntry, Round
+from sara.core.roles import require_perm
+from sara.core.templatetags.shell import COPY_TONES, ROUND_TONES, badge
 
 from . import api
-from .models import WorkbookCopy
+from .models import CopyAsset, WorkbookCopy
+from .screens import ROUND_LIST, ROUND_RECORD, register_all
+
+register_all()
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ALLOCATE_CHOICES = [("all", "All assets"), ("subsystem", "Subsystem"), ("level1", "Level 1 (top location)"), ("assets", "Asset refs")]
 MAX_COPIES = 50
+OPEN_STATUSES = ["planned", "issued", "returned", "approved"]
+LIFECYCLE = [(value, label) for value, label in Round.Status.choices]
+HISTORY_LIMIT = 50
+
+VIEW = "core.view_round"
+CHANGE = "rounds.change_workbookcopy"
 
 
 def _errors(exc):
     return exc.messages if hasattr(exc, "messages") else [str(exc)]
 
 
-@login_required
+def _filters_html(q, status):
+    options = [("open", "Open"), ("all", "All")] + list(Round.Status.choices)
+    opts = format_html_join(
+        "", '<option value="{}"{}>{}</option>',
+        ((v, " selected" if v == status else "", label) for v, label in options),
+    )
+    return format_html(
+        '<form method="get" class="filter-form"><label>Search <input type="search" name="q" value="{}"></label> '
+        '<label>Status <select name="status">{}</select></label> <button type="submit" class="btn">Filter</button></form>',
+        q, opts,
+    )
+
+
+@require_perm(VIEW)
 def round_list(request):
-    rounds = Round.objects.select_related("site").order_by("site__code", "period_label")
-    return render(request, "rounds/round_list.html", {"rounds": rounds})
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "open")
+    live = ~Q(copies__status=WorkbookCopy.Status.VOID)
+    rounds = (
+        Round.objects.select_related("site__contract__client")
+        .prefetch_related("frequencies")
+        .annotate(
+            n_copies=Count("copies", filter=live, distinct=True),
+            n_assets=Count("copies__copy_assets__asset", filter=live, distinct=True),
+        )
+        .order_by("site__code", "period_label")
+    )
+    if status == "open":
+        rounds = rounds.filter(status__in=OPEN_STATUSES)
+    elif status != "all" and status in dict(Round.Status.choices):
+        rounds = rounds.filter(status=status)
+    if q:
+        rounds = rounds.filter(
+            Q(site__code__icontains=q) | Q(site__name__icontains=q) | Q(period_label__icontains=q)
+            | Q(site__contract__client__name__icontains=q)
+        )
+    rows = [{
+        "round": f"{r.site.code} {r.period_label}",
+        "site": r.site.name,
+        "client": r.site.contract.client.name,
+        "frequencies": ", ".join(f.code for f in sorted(r.frequencies.all(), key=lambda f: f.months)),
+        "copies": r.n_copies,
+        "assets": r.n_assets,
+        "due": r.planned_end.isoformat() if r.planned_end else "",
+        "status": badge(r.get_status_display(), ROUND_TONES.get(r.status, "neutral")),
+        "url": reverse("rounds:round_detail", args=[r.pk]),
+    } for r in rounds]
+    return screens.render_list(
+        request, ROUND_LIST, rows, filters_html=_filters_html(q, status), empty="No rounds match.",
+        crumbs=[("Home", "/")],
+    )
 
 
-@login_required
+def covers_text(copy, level1_name):
+    """What a copy covers (brief 7.3)."""
+    alloc = copy.allocation or {}
+    by, values = alloc.get("by", "all"), alloc.get("values", [])
+    if by == "subsystem":
+        return "Subsystem: " + ", ".join(values)
+    if by == "level1":
+        return f"{level1_name}: " + ", ".join(values)
+    if by == "assets":
+        return f"{len(values)} asset ref(s)"
+    return "All assets"
+
+
+def split_text(copies, level1_name):
+    """How the round's copies are split (brief 7.3); empty with no copies."""
+    kinds = {(c.allocation or {}).get("by", "all") for c in copies}
+    if not kinds:
+        return ""
+    if len(kinds) > 1:
+        return "Mixed"
+    return {"all": "All assets", "subsystem": "Subsystem", "level1": level1_name, "assets": "Asset refs"}.get(
+        kinds.pop(), "All assets"
+    )
+
+
+def _history(rnd, copy_ids):
+    entries = AuditEntry.objects.filter(
+        Q(model="core.Round", object_id=str(rnd.pk))
+        | Q(model="rounds.WorkbookCopy", object_id__in=[str(i) for i in copy_ids])
+    ).select_related("user").order_by("-at", "-id")[:HISTORY_LIMIT]
+    return [{
+        "time": timezone.localtime(e.at).strftime("%Y-%m-%d %H:%M"),
+        "user": e.user.get_username() if e.user else "system",
+        "action": e.get_action_display(),
+        "model": e.model,
+    } for e in entries]
+
+
+@require_perm(VIEW)
 def round_detail(request, round_id):
-    rnd = get_object_or_404(Round.objects.select_related("site"), pk=round_id)
-    copies = []
-    for c in rnd.copies.annotate(n_assets=Count("copy_assets")).prefetch_related("technicians"):
-        copies.append({
-            "obj": c,
-            "technicians": ", ".join(sorted(t.initials for t in c.technicians.all())),
-            "generated": bool(c.file),
-        })
-    return render(request, "rounds/round_detail.html", {
+    rnd = get_object_or_404(Round.objects.select_related("site__contract__client"), pk=round_id)
+    level1 = rnd.site.level1_name
+    all_copies = list(rnd.copies.annotate(n_assets=Count("copy_assets")).prefetch_related("technicians"))
+    copies = [{
+        "obj": c,
+        "technicians": ", ".join(sorted(t.initials for t in c.technicians.all())),
+        "covers": covers_text(c, level1),
+        "generated": bool(c.file),
+        "tone": COPY_TONES.get(c.status, "neutral"),
+    } for c in all_copies]
+    live = [c for c in all_copies if c.status != WorkbookCopy.Status.VOID]
+    allocated = CopyAsset.objects.filter(copy__in=live).values_list("asset_id", flat=True)
+    unallocated = Asset.objects.filter(site=rnd.site, status=Asset.Status.ACTIVE).exclude(pk__in=allocated).count()
+    order = [v for v, _ in LIFECYCLE]
+    here = order.index(rnd.status)
+    lifecycle = [
+        {"label": label, "state": "done" if i < here else "now" if i == here else ""}
+        for i, (_, label) in enumerate(LIFECYCLE)
+    ]
+    context = {
         "round": rnd,
         "frequencies": ", ".join(f.code for f in rnd.frequencies.order_by("months")),
+        "lifecycle": lifecycle,
         "copies": copies,
-        "can_generate": any(c["obj"].status not in ("imported", "void") for c in copies),
-    })
+        "split": split_text(live, level1),
+        "unallocated": unallocated,
+        "history": _history(rnd, [c.pk for c in all_copies]),
+    }
+    actions = []
+    if request.user.has_perm(CHANGE):
+        actions = [
+            {"label": "Allocate", "url": reverse("rounds:allocate", args=[rnd.pk]), "method": "get", "primary": False},
+            {"label": "Generate workbooks", "url": reverse("rounds:generate", args=[rnd.pk]), "method": "post", "primary": True},
+        ]
+    title = f"{rnd.site.code} {rnd.period_label}"
+    return screens.render_record(
+        request, ROUND_RECORD, context, title,
+        badge={"label": rnd.get_status_display(), "tone": ROUND_TONES.get(rnd.status, "neutral")},
+        actions=actions, crumbs=[("Home", "/"), ("Rounds", reverse("rounds:round_list"))],
+    )
 
 
 def _form_rows(count, data=None, existing=None):
@@ -66,7 +191,7 @@ def _form_rows(count, data=None, existing=None):
     return rows
 
 
-@login_required
+@require_perm(CHANGE)
 def allocate(request, round_id):
     rnd = get_object_or_404(Round.objects.select_related("site"), pk=round_id)
     errors = []
@@ -100,12 +225,16 @@ def allocate(request, round_id):
         rows = _form_rows(count, existing=existing)
         if rnd.status != Round.Status.PLANNED:
             errors = [f"Round is already issued (status: {rnd.status}); copies can no longer change."]
+    title = f"{rnd.site.code} {rnd.period_label}"
     return render(request, "rounds/allocate.html", {
         "round": rnd, "rows": rows, "count": len(rows), "errors": errors, "choices": ALLOCATE_CHOICES,
+        "crumbs": [("Home", "/"), ("Rounds", reverse("rounds:round_list")),
+                   (title, reverse("rounds:round_detail", args=[rnd.pk]))],
+        "crumb_here": "Allocate",
     })
 
 
-@login_required
+@require_perm(CHANGE)
 @require_POST
 def generate(request, round_id):
     rnd = get_object_or_404(Round, pk=round_id)
@@ -124,7 +253,7 @@ def generate(request, round_id):
     return redirect("rounds:round_detail", round_id=rnd.pk)
 
 
-@login_required
+@require_perm(VIEW)
 def download(request, copy_id):
     copy = get_object_or_404(WorkbookCopy.objects.select_related("round__site"), pk=copy_id)
     if not copy.file:

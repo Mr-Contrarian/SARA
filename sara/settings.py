@@ -52,6 +52,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "sara.core.context.shell",
             ],
         },
     },
@@ -83,8 +84,11 @@ MEDIA_ROOT = Path(os.environ.get("SARA_MEDIA_ROOT") or BASE_DIR / "media")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/accounts/login/"
-LOGIN_REDIRECT_URL = "/setup/"
+LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+# The install's company name, shown in the shell header (spec 11c rule 1). Empty hides it.
+SARA_COMPANY_NAME = os.environ.get("SARA_COMPANY_NAME", "")
 
 # The user guide (spec 12) ships in the repo and works offline.
 GUIDE_DIR = BASE_DIR / "docs" / "guide"
