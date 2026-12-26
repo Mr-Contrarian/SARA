@@ -301,10 +301,22 @@ class ValueListAdmin(admin.ModelAdmin):
     inlines = [ValueListItemInline]
 
 
+class FieldAdminForm(forms.ModelForm):
+    class Meta:
+        model = models.Field
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The brief wants no pre-selected choice on a new field.
+        self.fields["audience"].error_messages["required"] = "Choose who sees this field: customer or internal."
+
+
 @admin.register(models.Field)
 class FieldAdmin(admin.ModelAdmin):
-    list_display = ("label", "key", "type", "role", "unique", "active", "order")
-    list_filter = ("type", "active")
+    form = FieldAdminForm
+    list_display = ("label", "key", "type", "role", "audience", "unique", "active", "order")
+    list_filter = ("type", "audience", "active")
     filter_horizontal = ("applies_to_groups", "applies_to_classes")
 
 

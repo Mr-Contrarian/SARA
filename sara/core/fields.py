@@ -19,6 +19,14 @@ def fields_for_class(asset_class):
     return [f for f in Field.objects.filter(active=True).order_by("order", "key") if f.applies_to(asset_class)]
 
 
+def customer_field_keys() -> list[str]:
+    """Keys of the active fields whose audience is customer, in field order (spec 5a.3)."""
+    return list(
+        Field.objects.filter(active=True, audience=Field.Audience.CUSTOMER).order_by("order", "key")
+        .values_list("key", flat=True)
+    )
+
+
 def field_for_role(role):
     """The active field with this role, or None."""
     if not role:

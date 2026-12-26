@@ -403,6 +403,11 @@ class Field(Timestamped):
         BARCODE = "barcode", "Barcode"
         CONDITION = "condition", "Condition"
         NOTES = "notes", "Notes"
+        CLIENT_ASSET_ID = "client_asset_id", "Client asset ID"
+
+    class Audience(models.TextChoices):
+        CUSTOMER = "customer", "Customer"
+        INTERNAL = "internal", "Internal"
 
     key = models.CharField(max_length=60, unique=True, validators=[KEY_VALIDATOR])
     label = models.CharField(max_length=100)
@@ -412,6 +417,12 @@ class Field(Timestamped):
     applies_to_groups = models.ManyToManyField(ClassGroup, blank=True, related_name="fields")
     applies_to_classes = models.ManyToManyField(AssetClass, blank=True, related_name="fields")
     unique = models.BooleanField(default=False, help_text="No two active assets of one client may share a value.")
+    audience = models.CharField(
+        max_length=10, choices=Audience.choices, blank=False,
+        error_messages={"blank": "Choose who sees this field: customer or internal.",
+                        "null": "Choose who sees this field: customer or internal."},
+        help_text="Customer fields appear on customer reports; internal fields stay inside the company.",
+    )
     active = models.BooleanField(default=True)
     order = models.IntegerField(default=0)
     help_text = models.TextField(blank=True)

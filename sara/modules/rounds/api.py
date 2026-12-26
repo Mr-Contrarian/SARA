@@ -60,7 +60,10 @@ def default_template(contract_id: int) -> int:
     tpl = SheetTemplate.objects.create(contract_id=contract_id, name="Default", version=1, active=True)
     keys = list(CORE_KEYS[:7]) + _active_field_keys() + list(CORE_KEYS[7:])
     for order, key in enumerate(keys, start=1):
-        TemplateField.objects.create(template=tpl, key=key, label="", order=order, required=key in REQUIRED_KEYS)
+        TemplateField.objects.create(
+            template=tpl, key=key, label="", order=order, required=key in REQUIRED_KEYS,
+            read_only=key == "client_asset_id",  # the client's own ID is not for technicians to type (brief 3.2)
+        )
     return tpl.pk
 
 
