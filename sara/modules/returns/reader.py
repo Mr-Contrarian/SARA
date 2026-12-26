@@ -57,7 +57,7 @@ def read_meta(wb) -> dict:
         k = ws.cell(r, 1).value
         if k not in (None, ""):
             meta[str(k).strip()] = rounds_api.cell_text(ws.cell(r, 2).value).strip()
-    if "sara_format" not in meta:
+    if not meta.get("sara_format"):  # missing or blank: not a SARA workbook (4.1.1)
         raise ValidationError(NOT_SARA)
     return meta
 

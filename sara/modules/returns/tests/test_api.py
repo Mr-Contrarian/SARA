@@ -103,6 +103,8 @@ def test_refusals(w):
     out = io.BytesIO()
     wb.save(out)
     refused(out.getvalue(), "This is not a SARA round workbook.")
+    refused(meta(w.data, sara_format=""), "This is not a SARA round workbook.")
+    refused(meta(w.data, sara_format="  "), "This is not a SARA round workbook.")
     refused(meta(w.data, sara_format="2"), "This workbook is format 2; SARA imports format 3 only. Generate a new copy.")
     refused(meta(w.data, copy_number="2"), "This workbook is copy 2 of round DEMO-S1 T 1, not the copy you chose.")
     refused(meta(w.data, round_id="99999"), "This workbook's round is not in SARA.")
