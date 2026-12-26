@@ -368,6 +368,12 @@ Business Central (resource groups, work types, project-specific prices) handle i
    pick the right class, location or manufacturer (picking a manufacturer saves the written text
    as an alias). Anything else: reject the return; the technician corrects the same file and it
    is uploaded again. Editing cells in Return Review is later (section 16).
+7. Field realities (Caleb, 2026-12-27): technicians discover locations on site, so the
+   workbook's location dropdowns warn rather than refuse, and a typed location comes back as a
+   new location for the coordinator to confirm. An exception fixed once can be applied to every
+   exception like it, and routine kinds accepted in one step. A return can be sent back: the
+   technician gets his own file with each problem cell highlighted and commented, fixes it in
+   place, and it is uploaded again.
 
 ## 10. Reports
 
@@ -500,7 +506,18 @@ module's own menu, help and report entries through the registry below.
    later Edit mode can reorder and hide panels and fields without rewriting screens. Edit mode
    itself is not in v1 (section 16); in v1 the layout is fixed apart from the list columns of
    rule 7.
-9. The visual reference is `docs/design/shell-mockup.html` (fictional data, opens in a
+9. Add beside the list (Caleb, 2026-12-27): adding a record never opens a blank page that
+   hides what already exists. One shared component in core, used by every list screen in
+   Setup and Contracts (and by any later module without extra code):
+   - Tree records (class groups and classes, locations): the tree stays visible; Add opens an
+     inline row under the selected node, which sets the parent; after saving, the new item
+     shows in the tree and the add row stays open under the same parent for the next one.
+   - Flat lists (fields, value lists and items, frequencies, technicians, manufacturers, rate
+     lines, client class codes, work order rules): an add row at the foot of the visible list;
+     after saving it stays open for the next.
+   - Records too large for a row (client, contract, site with its level names, sheet
+     template): a side panel over the list, never a separate page; the list stays visible.
+10. The visual reference is `docs/design/shell-mockup.html` (fictional data, opens in a
    browser). Screens follow its layout, patterns and tokens; they need not match it pixel for
    pixel. Where the mock-up and this section differ, this section wins.
 
@@ -582,13 +599,22 @@ pass before any commit to a stage branch and before every merge to main.
    as two allocated copies imports each copy separately (docs/briefs/stage-3b2.md). The
    Assurance Report's split by date and initials moves to stage 4 with the other reports
    (Caleb, 2026-12-26).
-4. Rate Card, Labour Card, Quote Builder, reports: Accept: the Assurance Report groups by
-   attendance date and technician initials; Billing Report totals (per-asset and
-   lump sum) match a hand calculation on demo data; unpriced items show as exceptions; a quote
-   with a needs_inspection defect excludes it; labour lines follow the 8b lookup order.
+3b-3. Field realities (Caleb, 2026-12-27): location dropdowns warn instead of refuse; a sheet for
+   every subsystem the site's work order rules cover, even with no assets yet; demo data for
+   every demo subsystem; fix once for all similar exceptions and accept routine ones in one step;
+   send a return back to the technician as his own file annotated; asset list filters per
+   location level (docs/briefs/stage-3b3.md).
+4. Billing lines and reports (thin; Quote Builder moved to 4c, Caleb 2026-12-27): Accept: the
+   Assurance Report groups by attendance date and technician initials; Billing Report totals
+   (per-asset and lump sum) match a hand calculation on demo data; unpriced items show as
+   exceptions; the four reports and the billing export run on demo data.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
-   shell; a module added in a test registers a menu entry that appears in its section.
+   shell; a module added in a test registers a menu entry that appears in its section and a
+   list screen that gets add-beside-the-list (11c.9) with no code of its own; every setup and
+   contract list screen follows 11c.9.
+4c. Quote Builder (section 8c), from the defect estimates captured since 3b-2. Accept: a quote
+   with a needs_inspection defect excludes it; labour lines follow the 8b lookup order.
 5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline.
 
 ### 13a. Build order rule (Caleb, 2026-12-26)
@@ -675,6 +701,16 @@ sections 7 to 9.
 - 2026-12-26 (Caleb): 3b-2 scope agreed: thin exception handling (9.6); the Assurance Report
   split moves to stage 4; carry-overs from 3b-1 grading (a test per protected link, database
   refusals for a class or manufacturer renamed to an alias and for a rule scope link off-site).
+
+- 2026-12-27 (Caleb): stage 3b-3 (field realities, 9.7) before stage 4. Send back gives the
+  technician his own file annotated (not a separate list). Stage 4 decisions: Quote Builder moves
+  to stage 4c; PDF output is the browser's print to PDF from a print stylesheet until stage 5
+  (no new package); an unpriced result is an exception resolved by accept (recorded, no billing
+  line, listed under the Billing Report's exceptions), skip row, or fixing the rate card and
+  re-checking the return before approval.
+
+- 2026-12-27 (Caleb): add beside the list (11c.9) is a platform rule for stage 4b, across every
+  setup and contract screen; no admin stopgap before then.
 
 ## 15. Open questions
 
