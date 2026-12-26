@@ -23,6 +23,7 @@ CORE_MENU = [
     _entry("setup", "Severity scales", "admin:core_severityscale_changelist", "core.view_severityscale"),
     _entry("setup", "Technicians", "admin:core_technician_changelist", "core.view_technician"),
     _entry("contracts", "Clients", "admin:core_client_changelist", "core.view_client"),
+    _entry("contracts", "Client class codes", "admin:core_clientclasscode_changelist", "core.view_clientclasscode"),
     _entry("contracts", "Contracts", "admin:core_contract_changelist", "core.view_contract"),
     _entry("contracts", "Sites", "admin:core_site_changelist", "core.view_site"),
     _entry("contracts", "Locations", "admin:core_location_changelist", "core.view_location"),

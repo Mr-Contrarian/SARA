@@ -270,6 +270,41 @@ class AssetClassAlias(Timestamped):
         super().save(*args, **kwargs)
 
 
+class ClientClassCode(Timestamped):
+    """The client's own classification code for a subsystem/group or a class (spec 5a, ClientClassCode).
+
+    Configuration, not evidence: it goes with its client (CASCADE; brief 9a.7)."""
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="class_codes")
+    class_group = models.ForeignKey(ClassGroup, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    asset_class = models.ForeignKey(AssetClass, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    code = models.CharField(max_length=60)
+
+    class Meta:
+        ordering = ["client__code", "code"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(class_group__isnull=False, asset_class__isnull=True)
+                           | models.Q(class_group__isnull=True, asset_class__isnull=False)),
+                name="client_class_code_one_target",
+                violation_error_message="Choose either a class group or an asset class, not both and not neither.",
+            ),
+            models.UniqueConstraint(
+                fields=["client", "class_group"], condition=models.Q(class_group__isnull=False),
+                name="uniq_client_class_group_code",
+                violation_error_message="This client already has a code for that class group.",
+            ),
+            models.UniqueConstraint(
+                fields=["client", "asset_class"], condition=models.Q(asset_class__isnull=False),
+                name="uniq_client_asset_class_code",
+                violation_error_message="This client already has a code for that asset class.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.client.code} {self.asset_class or self.class_group}: {self.code}"
+
+
 class Manufacturer(Timestamped):
     name = models.CharField(max_length=150, unique=True)
 

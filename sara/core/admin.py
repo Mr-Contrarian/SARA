@@ -204,6 +204,12 @@ class ContractAdmin(MakeInactiveMixin, admin.ModelAdmin):
         self.message_user(request, f"{count} contract(s) made inactive.")
 
 
+@admin.register(models.ClientClassCode)
+class ClientClassCodeAdmin(admin.ModelAdmin):
+    list_display = ("client", "class_group", "asset_class", "code")
+    list_filter = ("client",)
+
+
 @admin.register(models.Client)
 class ClientAdmin(MakeInactiveMixin, admin.ModelAdmin):
     list_display = ("code", "name", "active")
