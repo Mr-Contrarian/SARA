@@ -304,3 +304,73 @@ why.
 - Stage page `projects/sara/stage-3b2` (project-record): plan, decisions, deviations, questions.
 - Final message: branch and last commit; `make check` summary (tests, per-module coverage);
   scenario result per step; anything not done and why; questions with your options.
+
+## 13. Clarifications (from a dry run against the code, before the build started)
+
+These win over sections 1 to 12 where they differ.
+
+1. Audit user. Add to `core/audit.py` a context manager `acting_user(user)` that `_current_user()`
+   checks before the request. Every `returns.api` function that writes runs inside it, so api
+   calls outside a request (tests, the scenario) record the user. This core change is allowed.
+2. `rounds.api` additions are allowed (returns still imports only `rounds.api` from rounds):
+   `row_checksum(asset_ref, pairs)`; `ENTRY_KEYS` (= `ROUND_ENTRY_KEYS`); `cell_text(value) ->
+   str` (None -> "", date or datetime -> YYYY-MM-DD, int or float -> the same text the
+   generator writes for numbers, anything else `str`); `copy_info(copy_id) -> dict` (round_id,
+   copy_number, status, version, checksum, generated_at, site_code, period_label, file bytes of
+   the issued workbook, and the template columns with key, label, read_only, required of the
+   template used at generation); `copy_asset_ids(copy_id)`, `add_copy_asset(copy_id, asset_id)`,
+   `set_copy_status(copy_id, status)`. Rounds keeps the round status rules it owns; returns
+   asks through the api.
+3. Row checksum pairs: the sheet's row-1 keys from column C on, minus `ENTRY_KEYS`, in column
+   order, each value through `cell_text`. A row without an asset ref is `new` only when a cell
+   other than `subsystem` is filled (blank rows carry the subsystem pre-filled).
+4. Meta check (4.1.6): recompute the generator's payload from Meta (`round_id`,
+   `copy_number`, `workbook_version`, `template_version` as integers) and each sheet's columns A
+   and B; refuse when it, or the Meta `checksum` cell, differs from the copy's stored checksum.
+   Meta values are text: compare as integers. In section 8 the Meta edit changes
+   `template_version`.
+5. Changes (4.3.1): a change is a pre-filled column whose value differs from the same cell of
+   the copy's issued workbook (`copy_info` file bytes), compared after `cell_text` and
+   cleaning. A change is applied over the register's value. A coordinator's edit to the
+   register after generation is therefore never reverted by an unedited cell. Class text also
+   matches the display path the sheet shows (for example "Panels / Power supply").
+6. Approval writes cleaned values directly and does not call `Asset.full_clean()` (its
+   `clean_values` has no `at`, so a retired item would fail). Values are cleaned with
+   `at=copy generated_at`; site, location and parent rules are checked in code.
+7. Higher frequency supersedes: every frequency due is matched; only the highest frequency
+   with a matching rule gets a `ResultWorkOrder`; `frequencies` lists every frequency due that
+   has a matching rule or an accepted `no_work_order`. A lower frequency with no rule raises
+   nothing under supersede.
+8. `resolve()` with `pick` re-runs the location, class and work order checks of that row;
+   exceptions that no longer apply are deleted, new ones added. A row whose location or class is
+   unresolved raises no `no_work_order` until it is resolved.
+9. More `bad_value` cases, message `{label}: '{value}' is not a valid {label}.`: a result not in
+   the list, an unreadable date serviced, a severity not on the contract's scale, `Removed` on a
+   new row. More `missing_required` cases: a new container without a barcode, a rate variant
+   when the class requires one, a template-required column on a result row, a severity on an
+   accepted `defect_on_pass` (so a defect can always be built).
+10. Ordering: exceptions by sheet (workbook order), row, then the order of the 4.4 table, several
+    `bad_value`s in column order; new asset refs issued in sheet then row order; `review` lists
+    in sheet and row order, `not_reported` by asset ref; `summary` holds the 6.9 counts plus
+    `exceptions_left`.
+11. The same written manufacturer text picked as two different manufacturers is refused at
+    approval: `Manufacturer '{text}' is picked as two different manufacturers.` A new location
+    named on several rows is created once.
+12. `ReturnException.row` is CASCADE. `returns.api.delete_site_results` deletes
+    `ResultWorkOrder`, then results, then returns (rows and exceptions go with them). Section
+    2.3's trigger lives in a `work_order_rules` migration (allowed).
+13. Section 2.1 covers every PROTECT foreign key in `sara` whose target is Client, Contract,
+    Site, Location, Asset, Round, WorkbookCopy, Return, RoundResult, Defect or WorkOrderRule,
+    found through `_meta` so a new link is covered automatically; a link the test cannot build
+    fails the test (not skipped). Do not reuse the one shared chain of `tests/evidence.py`.
+14. Reject: the round goes back to `issued` when no copy of it is `returned`. Re-generating a
+    copy whose return is staged is refused by `rounds.api.generate` with `Copy {n} has a return
+    waiting for review. Approve or reject it first.`
+15. Section 8 wins over 3b-1 section 8 and the step docstrings: "AB/CD" are not technicians;
+    accepting `unknown_initials` links none. Update the docstrings of steps 4 to 6 to what they
+    now assert. The expected exceptions are `unknown_initials` on the AB/CD row and `no_result`
+    on the corrected-serial row, found from the asset refs the scenario used (not hard-coded row
+    numbers), and no others.
+16. Rule billable means the work order rule's flag; the class flag is for stage 4.
+17. Deferred to stage 4 (do not build): "unpriced" exceptions, import golden files, events, the
+    registry's exception providers.
