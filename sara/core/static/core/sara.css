@@ -6,7 +6,7 @@
   --pad: 1rem; --row: .55em;
 }
 * { box-sizing: border-box; }
-body { font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; margin: 0; color: var(--ink); background: var(--bg); font-size: 14px; }
+body { font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; margin: 0; color: var(--ink); background: var(--bg); }
 body.ts-s { font-size: 13px; }
 body.ts-m { font-size: 14px; }
 body.ts-l { font-size: 16px; }

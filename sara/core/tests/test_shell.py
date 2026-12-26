@@ -294,3 +294,9 @@ def test_record_panels_render_in_order_with_required(client, coord, tmp_path):
     html = screens.render_record(request, rec, {"history": []}, "Title").content.decode()
     assert html.index('data-panel="one"') < html.index('data-panel="two"')
     assert 'data-panel="one" data-required="1"' in html and 'data-panel="two" data-required' not in html
+
+
+def test_setup_redirects_to_home(client):
+    response = client.get("/setup/")
+    assert response.status_code == 302
+    assert response["Location"] == "/"

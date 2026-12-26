@@ -1,9 +1,11 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("setup/", RedirectView.as_view(url="/", permanent=False), name="setup_redirect"),
     path("s/<slug:key>/", views.section_page, name="section"),
     path("prefs/", views.prefs, name="prefs"),
     path("prefs/columns/<str:screen_key>/", views.grid_columns, name="grid_columns"),
