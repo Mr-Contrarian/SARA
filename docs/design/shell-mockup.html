@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SARA – shell mock-up (draft)</title>
+<style>
+:root{
+  --ink:#16202a; --ink-2:#3d4b58; --muted:#6b7a88; --line:#d9e0e6; --line-2:#e9eef2;
+  --bg:#f3f5f7; --surface:#ffffff; --rail:#17222c; --rail-ink:#9fb0bf; --rail-hi:#ffffff;
+  --head:#1d2a35; --accent:#0e7c7b; --accent-soft:#e3f2f1; --amber:#b86e00; --amber-soft:#fdf1dc;
+  --red:#b3261e; --red-soft:#fbe6e4; --green:#2e7d32; --green-soft:#e5f3e6;
+  --row:36px; --pad:16px; --r:6px;
+  font-family:"Segoe UI",-apple-system,"Helvetica Neue",Arial,sans-serif; color:var(--ink);
+}
+body.compact{--row:30px; --pad:12px}
+body.ts-s{font-size:13px} body.ts-l{font-size:16px} body.ts-l .ptitle h1{font-size:23px}
+body.dark{--ink:#e6ecf1; --ink-2:#c2ccd5; --muted:#8c9aa7; --line:#2f3d49; --line-2:#26323c; --bg:#111a21; --surface:#18232c;
+  --rail:#0b1218; --head:#0f171e; --accent-soft:#123634; --amber-soft:#3a2a10; --red-soft:#3b1a18; --green-soft:#16301a}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);font-size:14px}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* frame */
+.app{display:grid;grid-template-columns:56px auto 1fr;grid-template-rows:48px 1fr 28px;height:100vh}
+header{grid-column:1/-1;background:var(--head);color:#fff;display:flex;align-items:center;gap:16px;padding:0 14px 0 0}
+.brand{width:56px;height:48px;display:grid;place-items:center;background:var(--accent);font-weight:700;letter-spacing:.06em}
+.prod{font-weight:600;letter-spacing:.02em} .co{color:#9fb0bf;border-left:1px solid #3a4956;padding-left:14px}
+.search{margin-left:auto;background:#2a3a47;border:1px solid #3a4956;border-radius:var(--r);padding:6px 10px;width:300px;color:#fff}
+.search::placeholder{color:#8fa1b1}
+.hbtn{background:none;border:1px solid #3a4956;color:#dfe7ee;border-radius:var(--r);padding:5px 10px;cursor:pointer}
+.hbtn.on{background:var(--amber);border-color:var(--amber);color:#fff}
+.avatar{width:30px;height:30px;border-radius:50%;background:#3a4956;display:grid;place-items:center;font-size:12px}
+
+.rail{background:var(--rail);display:flex;flex-direction:column;align-items:center;padding-top:6px;gap:2px;position:relative;z-index:5}
+.rail button{width:44px;height:44px;border:0;background:none;color:var(--rail-ink);border-radius:var(--r);cursor:pointer;display:grid;place-items:center;position:relative}
+.rail button:hover,.rail button.active{background:#24323e;color:var(--rail-hi)}
+.rail button.active::before{content:"";position:absolute;left:-6px;top:10px;bottom:10px;width:3px;background:var(--accent);border-radius:2px}
+.rail svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail .tip{position:absolute;left:52px;background:#0b1218;color:#fff;padding:4px 8px;border-radius:4px;white-space:nowrap;font-size:12px;opacity:0;pointer-events:none}
+.rail button:hover .tip{opacity:1}
+.rail .sep{height:1px;width:28px;background:#2b3945;margin:6px 0}
+
+/* tree panel */
+.tree{background:var(--surface);border-right:1px solid var(--line);width:248px;overflow:auto;padding:8px 0}
+.tree.hidden{width:0;padding:0;border:0;overflow:hidden}
+.tree h4{margin:0;padding:8px 14px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
+.sec>button{width:100%;display:flex;align-items:center;gap:8px;border:0;background:none;padding:7px 14px;cursor:pointer;font-weight:600;text-align:left}
+.sec>button:hover{background:var(--line-2)}
+.sec>button .chev{margin-left:auto;transition:transform .15s;color:var(--muted)}
+.sec.open>button .chev{transform:rotate(90deg)}
+.sec ul{list-style:none;margin:0 0 4px;padding:0;display:none}
+.sec.open ul{display:block}
+.sec li a{display:block;padding:5px 14px 5px 38px;color:var(--ink-2);border-left:3px solid transparent}
+.sec li a:hover{background:var(--line-2);text-decoration:none}
+.sec li a.here{border-left-color:var(--accent);background:var(--accent-soft);color:var(--ink);font-weight:600}
+.sec li a .later{float:right;font-size:11px;color:var(--muted)}
+
+/* flyout (hybrid) */
+.fly{position:absolute;left:56px;top:48px;bottom:28px;width:250px;background:var(--surface);border-right:1px solid var(--line);box-shadow:6px 0 18px rgba(0,0,0,.12);z-index:4;padding:10px 0;display:none}
+.fly.show{display:block}
+.fly h3{margin:0 14px 8px;font-size:15px;display:flex;align-items:center;justify-content:space-between}
+.fly a{display:block;padding:7px 18px;color:var(--ink-2)} .fly a:hover{background:var(--line-2);text-decoration:none}
+.fly .pin{font-size:12px;border:1px solid var(--line);background:none;border-radius:4px;cursor:pointer;padding:2px 6px}
+
+main{overflow:auto;padding:0 0 40px}
+footer{grid-column:1/-1;background:var(--surface);border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:18px;padding:0 14px}
+
+/* page chrome */
+.crumbs{padding:12px 24px 0;color:var(--muted);font-size:12px}
+.crumbs a{color:var(--muted)}
+.ptitle{display:flex;align-items:center;gap:12px;padding:4px 24px 12px}
+.ptitle h1{font-size:20px;margin:0;font-weight:600}
+.toolbar{display:flex;gap:6px;margin-left:auto}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--ink-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.on{background:var(--amber-soft);border-color:var(--amber);color:var(--amber)}
+.wrap{padding:0 24px}
+
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b-draft{background:var(--line-2);color:var(--ink-2)} .b-issued{background:var(--accent-soft);color:var(--accent)}
+.b-back{background:var(--amber-soft);color:var(--amber)} .b-done{background:var(--green-soft);color:var(--green)}
+.b-err{background:var(--red-soft);color:var(--red)} .b-warn{background:var(--amber-soft);color:var(--amber)}
+
+/* grid */
+.gridbar{display:flex;gap:8px;align-items:center;padding:8px 0}
+.gridbar input{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:5px 9px;width:240px}
+.grid{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.grid th{text-align:left;font-weight:600;font-size:12px;color:var(--ink-2);background:var(--line-2);padding:0 10px;height:var(--row);border-bottom:1px solid var(--line);white-space:nowrap;user-select:none}
+.grid td{padding:0 10px;height:var(--row);border-bottom:1px solid var(--line-2);white-space:nowrap}
+.grid tr:hover td{background:var(--accent-soft);cursor:pointer}
+.grid td.num,.grid th.num{text-align:right;font-variant-numeric:tabular-nums}
+.colpick{position:relative}
+.colmenu{position:absolute;right:0;top:36px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 20px rgba(0,0,0,.12);padding:8px;z-index:3;width:220px;display:none}
+.colmenu.show{display:block}
+.colmenu label{display:flex;gap:8px;align-items:center;padding:4px 6px;cursor:grab;border-radius:4px}
+.colmenu label:hover{background:var(--line-2)}
+.colmenu .hint{font-size:12px;color:var(--muted);padding:4px 6px}
+
+/* record view: panel cards */
+.record{display:grid;grid-template-columns:190px 1fr;gap:20px;padding:0 24px}
+.cardnav{position:sticky;top:0;align-self:start;border-left:2px solid var(--line);padding-top:4px}
+.cardnav a{display:block;padding:6px 12px;color:var(--ink-2);margin-left:-2px;border-left:2px solid transparent}
+.cardnav a.here{border-left-color:var(--accent);color:var(--ink);font-weight:600}
+.cardnav a.off{color:var(--muted);text-decoration:line-through}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:14px}
+.panel>h2{margin:0;font-size:14px;font-weight:600;padding:10px var(--pad);border-bottom:1px solid var(--line-2);display:flex;align-items:center;gap:8px}
+.panel .body{padding:var(--pad)}
+.handle,.eye{display:none;border:0;background:none;cursor:pointer;color:var(--muted);padding:2px 4px}
+.editing .handle{display:inline-block;cursor:grab}
+.editing .eye{display:inline-block;margin-left:auto}
+.editing .panel{outline:1px dashed var(--amber);outline-offset:2px}
+.panel.dragging{opacity:.4}
+.panel.hiddenp{display:none}
+.editing .panel.hiddenp{display:block;opacity:.45}
+.editbar{display:none;background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber);border-radius:var(--r);padding:8px 12px;margin:0 24px 14px;align-items:center;gap:10px}
+.editing .editbar{display:flex}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 24px}
+.f label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.f div{font-weight:500}
+.steps{display:flex;gap:0;margin:2px 0 4px}
+.steps span{flex:1;text-align:center;padding:6px 4px;font-size:12px;border-bottom:3px solid var(--line);color:var(--muted)}
+.steps span.done{border-color:var(--accent);color:var(--ink-2)} .steps span.now{border-color:var(--amber);color:var(--ink);font-weight:600}
+
+/* home + section pages */
+.home{padding:20px 24px;display:grid;grid-template-columns:2fr 1fr;gap:20px}
+.secgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.sectile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;cursor:pointer;display:flex;gap:12px;align-items:flex-start}
+.sectile:hover{border-color:var(--accent)}
+.sectile svg{width:26px;height:26px;stroke:var(--accent);fill:none;stroke-width:1.6;flex:none}
+.sectile b{display:block;margin-bottom:3px} .sectile small{color:var(--muted);line-height:1.35;display:block}
+.queue .panel .body{padding:0}
+.qi{display:flex;gap:10px;align-items:center;padding:9px var(--pad);border-bottom:1px solid var(--line-2)}
+.qi:last-child{border:0} .qi span.t{flex:1}
+.modlist{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.modlist a{display:flex;gap:12px;padding:12px var(--pad);border-bottom:1px solid var(--line-2);color:var(--ink)}
+.modlist a:last-child{border:0} .modlist a:hover{background:var(--accent-soft);text-decoration:none}
+.modlist small{color:var(--muted);margin-left:auto}
+
+/* class tree */
+.ctree{list-style:none;padding-left:18px;margin:0} .ctree.root{padding-left:0}
+.ctree li{padding:3px 0} .ctree .n{display:inline-flex;gap:6px;align-items:center;padding:3px 8px;border-radius:4px}
+.ctree .n:hover{background:var(--line-2)} .ctree .g{font-weight:600} .ctree .c{color:var(--ink-2)}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
+
+.issue{color:var(--red)} .note{color:var(--muted);font-size:12px}
+.helpdot{display:none;width:16px;height:16px;border-radius:50%;background:var(--amber);color:#fff;font-size:11px;font-weight:700;align-items:center;justify-content:center;margin-left:4px;cursor:help}
+body.help .helpdot{display:inline-flex}
+.placeholder{margin:20px 24px;padding:40px;border:1px dashed var(--line);border-radius:var(--r);color:var(--muted);text-align:center;background:var(--surface)}
+
+/* tweaks */
+.tweaks{position:fixed;right:16px;bottom:40px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18);width:270px;z-index:20;font-size:13px}
+.tweaks h5{margin:0;padding:9px 12px;border-bottom:1px solid var(--line-2);display:flex;justify-content:space-between;font-size:13px}
+.tweaks .b{padding:10px 12px;display:grid;gap:10px}
+.tweaks .seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tweaks .seg.two{grid-template-columns:1fr 1fr}
+.tweaks .seg button{border:0;background:none;padding:5px 2px;cursor:pointer;font-size:12px}
+.tweaks .seg button.on{background:var(--accent);color:#fff}
+.tweaks.min .b{display:none}
+.tweaks p{margin:0;color:var(--muted);font-size:12px;line-height:1.4}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">SA</div>
+    <span class="prod">SARA</span><span class="co">Demo Security Services Pty Ltd</span>
+    <input class="search" placeholder="Search assets, barcodes, rounds, sites…  (Ctrl K)">
+    <button class="hbtn" id="helpBtn" title="Help Mode shows a ? next to every control">Help Mode</button>
+    <div class="avatar" title="Caleb (coordinator) – sign out">CH</div>
+  </header>
+  <nav class="rail" id="rail"></nav>
+  <aside class="tree" id="tree"></aside>
+  <main id="main"></main>
+  <div class="fly" id="fly"></div>
+  <footer><span>SARA 0.3.0 (mock-up)</span><span>Install: demo</span><span style="margin-left:auto">All data fictional</span></footer>
+</div>
+
+<div class="tweaks" id="tweaks">
+  <h5>Mock-up controls <button class="btn" style="padding:0 6px" id="twMin">–</button></h5>
+  <div class="b">
+    <div><b>Navigation</b>
+      <div class="seg" id="navSeg"><button data-v="tree">Cascading</button><button data-v="dash">Sections</button><button data-v="hybrid">Hybrid</button></div>
+    </div>
+    <p id="navNote"></p>
+    <div><b>Density</b><div class="seg two" id="denSeg"><button data-v="comfy">Comfortable</button><button data-v="compact">Compact</button></div></div>
+    <div><b>Text size</b><div class="seg" id="tsSeg"><button data-v="s">Small</button><button data-v="m">Normal</button><button data-v="l">Large</button></div></div>
+    <div><b>Theme</b><div class="seg two" id="thSeg"><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+    <p>Try: Rounds → open 2027-H1 → <b>Personalise</b> to drag panels; on the Rounds list use <b>Columns</b>.</p>
+  </div>
+</div>
+
+<script>
+const ICONS={
+ home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+ setup:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ contracts:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+ rounds:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 14h3"/>',
+ returns:'<path d="M4 14v6h16v-6"/><path d="M12 3v12M7 10l5 5 5-5"/>',
+ quotes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+ reports:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>'
+};
+const ico=k=>`<svg viewBox="0 0 24 24">${ICONS[k]}</svg>`;
+// Sections in spec 11c order; entries as a module registry would declare them. stage = when the screen arrives.
+const SECTIONS=[
+ {k:'setup',n:'Setup',d:'Your asset model: class tree, fields, value lists.',m:[['Class tree','classtree'],['Fields','fields'],['Value lists',null,'4b'],['Manufacturers',null,'4b'],['Severity scales',null,'4b']]},
+ {k:'contracts',n:'Contracts',d:'Clients, sites, work order rules and rates.',m:[['Clients',null,'4b'],['Contracts',null,'4b'],['Sites and locations',null,'4b'],['Work order rules',null,'4b'],['Rate card',null,'4'],['Labour card',null,'4'],['Sheet templates',null,'4b']]},
+ {k:'rounds',n:'Rounds',d:'Plan service rounds and issue workbooks.',m:[['Rounds','rounds'],['Plan a round',null,'3']]},
+ {k:'returns',n:'Returns',d:'Check returned workbooks before they update the register.',m:[['Return Review','review'],['Upload a return',null,'3']]},
+ {k:'quotes',n:'Quotes',d:'Defect quotes from failed results.',m:[['Defect quotes',null,'4']]},
+ {k:'reports',n:'Reports',d:'Register, assurance, defects and billing.',m:[['Asset Register',null,'4'],['Assurance',null,'4'],['Defect Report',null,'4'],['Billing Report',null,'4'],['Billing export',null,'4']]},
+ {k:'admin',n:'Admin',d:'Users, permissions and the audit trail.',m:[['Users and roles',null,'3'],['Audit log',null,'3']]}
+];
+const ROUNDS=[
+ {id:'2027-H1',site:'DEMO-S1 · Riverside Campus',client:'Northgate Health (demo)',freq:'6M, 12M',copies:2,assets:61,status:['Issued','b-issued'],due:'2027-03-31'},
+ {id:'2026-H2',site:'DEMO-S1 · Riverside Campus',client:'Northgate Health (demo)',freq:'6M',copies:2,assets:59,status:['Closed','b-done'],due:'2026-09-30'},
+ {id:'2027-Q1',site:'DEMO-S2 · Harbour Depot',client:'Portline Logistics (demo)',freq:'3M',copies:1,assets:38,status:['Returned – 4 issues','b-back'],due:'2027-01-31'},
+ {id:'2027-Q2',site:'DEMO-S2 · Harbour Depot',client:'Portline Logistics (demo)',freq:'3M',copies:0,assets:38,status:['Draft','b-draft'],due:'2027-04-30'}
+];
+const COLS=[['id','Round'],['site','Site'],['client','Client'],['freq','Frequencies'],['copies','Copies'],['assets','Assets'],['due','Due'],['status','Status']];
+const S=JSON.parse(localStorage.getItem('sara-mock')||'{}');
+S.nav=S.nav||'hybrid'; S.den=S.den||'comfy'; S.th=S.th||'light'; S.ts=S.ts||'m'; S.open=S.open||{rounds:true,returns:true};
+S.cols=S.cols||['id','site','freq','copies','assets','due','status'];
+S.panels=S.panels||['summary','copies','allocation','history']; S.hidden=S.hidden||[];
+const save=()=>localStorage.setItem('sara-mock',JSON.stringify(S));
+const $=s=>document.querySelector(s);
+const hd=t=>`<span class="helpdot" title="${t}">?</span>`;
+
+function secOf(route){for(const s of SECTIONS)for(const m of s.m)if(m[1]===route)return s.k;
+  if(route.startsWith('round/'))return 'rounds'; if(route.startsWith('sec/'))return route.slice(4); return null}
+
+function renderRail(route){
+  const cur=secOf(route);
+  $('#rail').innerHTML=`<button data-go="home" class="${route==='home'?'active':''}">${ico('home')}<span class="tip">Home</span></button><div class="sep"></div>`+
+   SECTIONS.map(s=>`<button data-sec="${s.k}" class="${cur===s.k?'active':''}">${ico(s.k)}<span class="tip">${s.n}</span></button>`).join('');
+}
+function renderTree(route){
+  const t=$('#tree');
+  if(S.nav!=='tree'){t.classList.add('hidden');return}
+  t.classList.remove('hidden');
+  t.innerHTML=`<h4><span>Menu</span><a href="#" id="collapseAll">Collapse all</a></h4>`+SECTIONS.map(s=>`
+   <div class="sec ${S.open[s.k]?'open':''}" data-k="${s.k}"><button>${s.n}<span class="chev">›</span></button>
+   <ul>${s.m.map(m=>`<li><a href="#${m[1]||'later/'+encodeURIComponent(m[0])+'/'+m[2]}" class="${m[1]&&(route===m[1]||(m[1]==='rounds'&&route.startsWith('round/')))?'here':''}">${m[0]}${m[1]?'':`<span class="later">Stage ${m[2]}</span>`}</a></li>`).join('')}</ul></div>`).join('');
+}
+function showFly(k){
+  const s=SECTIONS.find(x=>x.k===k),f=$('#fly');
+  f.innerHTML=`<h3>${s.n}</h3>`+s.m.map(m=>`<a href="#${m[1]||'later/'+encodeURIComponent(m[0])+'/'+m[2]}">${m[0]}${m[1]?'':` <span class="note">· Stage ${m[2]}</span>`}</a>`).join('')+
+   `<div style="padding:10px 18px"><a href="#sec/${k}" class="note">Open ${s.n} page →</a></div>`;
+  f.classList.add('show');
+}
+const hideFly=()=>$('#fly').classList.remove('show');
+
+/* ---------- pages ---------- */
+function page(route){
+  if(route==='home')return home();
+  if(route.startsWith('sec/'))return secPage(route.slice(4));
+  if(route==='rounds')return roundsList();
+  if(route.startsWith('round/'))return roundRecord(decodeURIComponent(route.slice(6)));
+  if(route==='review')return review();
+  if(route==='classtree')return classTree();
+  if(route==='fields')return fieldsPage();
+  if(route.startsWith('later/')){const [,n,st]=route.split('/');return crumbs([decodeURIComponent(n)])+`<div class="ptitle"><h1>${decodeURIComponent(n)}</h1></div><div class="placeholder">This screen arrives in Stage ${st}. In the shell it will use the same list and record layouts as Rounds.</div>`}
+  return home();
+}
+const crumbs=a=>`<div class="crumbs"><a href="#home">Home</a> › ${a.join(' › ')}</div>`;
+function home(){
+  return `<div class="home"><div>
+   <h2 style="margin:0 0 12px;font-size:16px">Sections</h2>
+   <div class="secgrid">${SECTIONS.map(s=>`<div class="sectile" data-goto="sec/${s.k}">${ico(s.k)}<div><b>${s.n}</b><small>${s.d}</small></div></div>`).join('')}</div>
+  </div><div class="queue">
+   <h2 style="margin:0 0 12px;font-size:16px">Needs you${hd('Work waiting on your role, newest first.')}</h2>
+   <div class="panel"><div class="body">
+    <div class="qi"><span class="badge b-back">Review</span><span class="t"><a href="#review">DEMO-S2 2027-Q1 copy 1</a> returned with 4 issues</span></div>
+    <div class="qi"><span class="badge b-warn">Suggest</span><span class="t">9 assets have a suggested parent container</span></div>
+    <div class="qi"><span class="badge b-issued">Due</span><span class="t"><a href="#round/2027-H1">DEMO-S1 2027-H1</a> due back 31 Mar</span></div>
+    <div class="qi"><span class="badge b-draft">Draft</span><span class="t">DEMO-S2 2027-Q2 not yet allocated</span></div>
+   </div></div>
+   <h2 style="margin:18px 0 12px;font-size:16px">Recent</h2>
+   <div class="modlist"><a href="#round/2027-H1">Round 2027-H1 <small>Rounds</small></a><a href="#classtree">Class tree <small>Setup</small></a><a href="#fields">Fields <small>Setup</small></a></div>
+  </div></div>`;
+}
+function secPage(k){
+  const s=SECTIONS.find(x=>x.k===k);
+  return crumbs([s.n])+`<div class="ptitle"><h1>${s.n}</h1><span class="note">${s.d}</span></div><div class="wrap"><div class="modlist">`+
+   s.m.map(m=>`<a href="#${m[1]||'later/'+encodeURIComponent(m[0])+'/'+m[2]}"><b>${m[0]}</b><small>${m[1]?'Open':'Arrives in Stage '+m[2]}</small></a>`).join('')+`</div></div>`;
+}
+function roundsList(){
+  const head=S.cols.map(c=>`<th class="${['copies','assets'].includes(c)?'num':''}">${COLS.find(x=>x[0]===c)[1]}</th>`).join('');
+  const rows=ROUNDS.map(r=>`<tr data-goto="round/${r.id}">`+S.cols.map(c=>c==='status'?`<td><span class="badge ${r.status[1]}">${r.status[0]}</span></td>`:`<td class="${['copies','assets'].includes(c)?'num':''}">${c==='id'?`<b>${r[c]}</b>`:r[c]}</td>`).join('')+'</tr>').join('');
+  return crumbs(['Rounds'])+`<div class="ptitle"><h1>Rounds</h1><div class="toolbar"><button class="btn primary">+ Plan a round</button></div></div>
+  <div class="wrap"><div class="gridbar"><input placeholder="Filter rounds…"><select class="btn"><option>All sites</option><option>DEMO-S1</option><option>DEMO-S2</option></select>
+   <select class="btn"><option>Open rounds</option><option>All</option></select>
+   <div class="colpick" style="margin-left:auto"><button class="btn" id="colBtn">Columns ▾</button>
+    <div class="colmenu" id="colMenu"><div class="hint">Tick to show, drag to reorder. Saved for you only.</div>
+     ${[...S.cols,...COLS.map(c=>c[0]).filter(c=>!S.cols.includes(c))].map(c=>`<label draggable="true" data-c="${c}"><input type="checkbox" ${S.cols.includes(c)?'checked':''} ${c==='id'?'disabled':''}> ${COLS.find(x=>x[0]===c)[1]}</label>`).join('')}
+    </div></div></div>
+  <table class="grid"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>
+  <p class="note">${ROUNDS.length} rounds · click a row to open it</p></div>`;
+}
+const PANELS={
+ summary:['Summary',r=>`<div class="steps"><span class="done">Planned</span><span class="done">Allocated</span><span class="now">Issued</span><span>Returned</span><span>Reviewed</span><span>Closed</span></div>
+   <div class="fields" style="margin-top:14px"><div class="f"><label>Site</label><div>${r.site}</div></div><div class="f"><label>Client</label><div>${r.client}</div></div>
+   <div class="f"><label>Period</label><div>${r.id}</div></div><div class="f"><label>Frequencies${hd('Tasks for every frequency are listed on the Tasks sheet.')}</label><div>${r.freq}</div></div>
+   <div class="f"><label>Assets in round</label><div>${r.assets}</div></div><div class="f"><label>Due back</label><div>${r.due}</div></div></div>`],
+ copies:['Workbook copies',r=>`<table class="grid"><thead><tr><th>Copy</th><th>Technicians</th><th>Covers</th><th class="num">Assets</th><th>Version</th><th>Status</th><th></th></tr></thead><tbody>
+   <tr><td><b>1</b></td><td>DT1</td><td>Building: Block A</td><td class="num">34</td><td>v1 · 26 Dec 2026</td><td><span class="badge b-issued">Issued</span></td><td><a href="#">Download .xlsx</a></td></tr>
+   <tr><td><b>2</b></td><td>DT2</td><td>Building: Block B</td><td class="num">27</td><td>v1 · 26 Dec 2026</td><td><span class="badge b-issued">Issued</span></td><td><a href="#">Download .xlsx</a></td></tr></tbody></table>`],
+ allocation:['Allocation',r=>`<p style="margin:0 0 8px">Split by <b>Building</b> (the site's level 1 name). Every asset is in exactly one copy.${hd('SARA refuses an allocation that leaves an asset out or puts it in two copies.')}</p>
+   <div class="fields"><div class="f"><label>Copy 1</label><div>Block A · DT1</div></div><div class="f"><label>Copy 2</label><div>Block B · DT2</div></div><div class="f"><label>Unallocated</label><div style="color:var(--green)">0 assets</div></div></div>`],
+ history:['History',r=>`<div class="qi"><span class="note">26 Dec 09:14</span><span class="t">Workbooks generated (v1) by CH</span></div><div class="qi"><span class="note">26 Dec 09:12</span><span class="t">Allocated into 2 copies by CH</span></div><div class="qi"><span class="note">26 Dec 09:05</span><span class="t">Round planned by CH</span></div>`]
+};
+function roundRecord(id){
+  const r=ROUNDS.find(x=>x.id===id)||ROUNDS[0];
+  return crumbs(['<a href="#rounds">Rounds</a>',r.id])+`<div class="ptitle"><h1>Round ${r.id}</h1><span class="badge ${r.status[1]}">${r.status[0]}</span>
+   <div class="toolbar"><button class="btn">Allocate</button><button class="btn primary">Generate workbooks</button><button class="btn" id="persBtn">Personalise</button></div></div>
+   <div class="editbar"><b>Personalising this screen.</b> Drag panels by ⋮⋮ to reorder, use the eye to hide. Required panels cannot be hidden.
+     <span style="margin-left:auto"></span><button class="btn" id="resetLay">Reset</button><button class="btn primary" id="doneLay">Done</button></div>
+   <div class="record"><div class="cardnav">${S.panels.map(p=>`<a href="#round/${r.id}" data-jump="${p}" class="${S.hidden.includes(p)?'off':''}">${PANELS[p][0]}</a>`).join('')}</div>
+   <div id="panels">${S.panels.map(p=>`<section class="panel ${S.hidden.includes(p)?'hiddenp':''}" draggable="false" data-p="${p}" id="p-${p}">
+     <h2><button class="handle" title="Drag">⋮⋮</button>${PANELS[p][0]}${p==='summary'?' <span class="tag">required</span>':''}<button class="eye" data-eye="${p}" title="Show / hide">${S.hidden.includes(p)?'Show':'Hide'}</button></h2>
+     <div class="body">${PANELS[p][1](r)}</div></section>`).join('')}</div></div>`;
+}
+function review(){
+  const rows=[['A000031','Block A / Ground / Store 2','Demo Motion Detector','Pass','','—'],
+   ['A000044','Block A / Level 1 / Plant','Demo Door Controller','Fail - defect raised','Battery swollen','<span class="badge b-err">Severity missing</span>'],
+   ['(new)','Block A / Level 1 / Plant','Demo Reader','New asset','','<span class="badge b-warn">Parent PB-0193 not on list</span>'],
+   ['A000052','Block A / Ground / Foyer','Demo Fixed Camera','Pass','','<span class="badge b-warn">Cable type changed Cat6 → Fibre</span>'],
+   ['A000058','Block A / Ground / Foyer','Demo Fixed Camera','','','<span class="badge b-err">No result</span>']];
+  return crumbs(['Returns','Return Review'])+`<div class="ptitle"><h1>Return Review · DEMO-S2 2027-Q1 copy 1</h1><span class="badge b-back">4 issues</span>
+   <div class="toolbar"><button class="btn">Show only issues</button><button class="btn">Reject return</button><button class="btn primary">Approve 34 rows</button></div></div>
+   <div class="wrap"><p class="note" style="margin-top:0">Nothing updates the register until you approve. Rows with a red issue must be fixed or excluded first.${hd('Stage 3 screen; layout only, behaviour comes from spec section 9.')}</p>
+   <table class="grid"><thead><tr><th>Asset ref</th><th>Location</th><th>Class</th><th>Result</th><th>Defect</th><th>Check</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<b>'+c+'</b>':c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function classTree(){
+  const t=[['Intruder Detection',[['Panels',['Demo Alarm Panel*','Demo Power Supply']],['Detectors',['Demo Motion Detector','Demo Reed Switch']]]],
+   ['Access Control',[['Controllers',['Demo Door Controller*']],['Doors',['Demo Reader','Demo Electric Strike','Demo Power Supply']]]],
+   ['CCTV',[['Recording',['Demo Recorder*']],['Cameras',['Demo Fixed Camera','Demo PTZ Camera']]]]];
+  const cls=c=>`<li><span class="n c">${c.replace('*','')}${c.endsWith('*')?' <span class="tag">container</span>':''}</span></li>`;
+  return crumbs(['Setup','Class tree'])+`<div class="ptitle"><h1>Class tree</h1><div class="toolbar"><button class="btn">+ Group</button><button class="btn primary">+ Asset class</button></div></div>
+  <div class="record"><div class="panel"><h2>Groups</h2><div class="body"><ul class="ctree root">${t.map(([s,gs])=>`<li><span class="n g">▾ ${s}</span><ul class="ctree">${gs.map(([g,cs])=>`<li><span class="n g">▾ ${g}</span><ul class="ctree">${cs.map(cls).join('')}</ul></li>`).join('')}</ul></li>`).join('')}</ul></div></div>
+  <div class="panel"><h2>Demo Door Controller</h2><div class="body"><div class="fields"><div class="f"><label>Group</label><div>Access Control › Controllers</div></div><div class="f"><label>Container${hd('Other assets can name a container as their parent.')}</label><div>Yes · barcode required</div></div><div class="f"><label>Fields that apply</label><div>Description, Manufacturer, Model, Serial, Barcode, Condition</div></div><div class="f"><label>Task lists</label><div>6M (5 steps) · 12M (8 steps)</div></div></div></div></div></div>`;
+}
+function fieldsPage(){
+  const f=[['description','Description','Text','All classes','Ready-made'],['barcode','Barcode','Text','All classes','Ready-made · unique per client'],
+   ['demo_cable_type','Cable type','List: Demo cable type','CCTV','Yours'],['demo_battery_date','Battery date','Date','Intruder Detection','Yours'],['condition','Condition','List: Condition','All classes','Ready-made']];
+  return crumbs(['Setup','Fields'])+`<div class="ptitle"><h1>Fields</h1><div class="toolbar"><button class="btn primary">+ Field</button></div></div>
+   <div class="wrap"><table class="grid"><thead><tr><th>Key</th><th>Label</th><th>Type</th><th>Applies to</th><th>Origin</th></tr></thead><tbody>${f.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<code>'+c+'</code>':c}</td>`).join('')}</tr>`).join('')}</tbody></table>
+   <p class="note">A field becomes a workbook column on every sheet where it applies to at least one class.</p></div>`;
+}
+
+/* ---------- wiring ---------- */
+const NOTES={tree:'Cascading: icon rail plus a menu tree whose sections expand and collapse. Fast for people who know where things are.',
+ dash:'Sections: rail icons open a section page listing its modules; Home is a dashboard of sections. Closest to an ERP home page.',
+ hybrid:'Hybrid (my pick): rail icons open a flyout of that section\u2019s modules without leaving the page; Home shows sections plus work waiting on you.'};
+function route(){const r=location.hash.slice(1)||'home';
+  document.body.className=['ts-'+S.ts,S.den==='compact'?'compact':'',S.th==='dark'?'dark':'',helpOn?'help':''].join(' ');
+  renderRail(r);renderTree(r);hideFly();$('#main').innerHTML=page(r);$('#main').scrollTop=0;wire();
+  document.querySelectorAll('#navSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.nav));
+  document.querySelectorAll('#denSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.den));
+  document.querySelectorAll('#thSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.th));
+  document.querySelectorAll('#tsSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.ts));
+  $('#navNote').textContent=NOTES[S.nav];}
+let helpOn=false, editing=false;
+function wire(){
+  document.querySelectorAll('[data-goto]').forEach(e=>e.onclick=()=>location.hash=e.dataset.goto);
+  document.querySelectorAll('.sec>button').forEach(b=>b.onclick=()=>{const k=b.parentNode.dataset.k;S.open[k]=!S.open[k];save();b.parentNode.classList.toggle('open')});
+  const ca=$('#collapseAll'); if(ca)ca.onclick=e=>{e.preventDefault();S.open={};save();route()};
+  const cb=$('#colBtn'); if(cb){cb.onclick=()=>$('#colMenu').classList.toggle('show');
+    const menu=$('#colMenu'); let drag=null;
+    menu.querySelectorAll('input').forEach(i=>i.onchange=()=>{readCols();route();$('#colMenu').classList.add('show')});
+    menu.querySelectorAll('label').forEach(l=>{l.ondragstart=()=>drag=l;l.ondragover=e=>{e.preventDefault();if(drag&&drag!==l)menu.insertBefore(drag,l)};l.ondragend=()=>{readCols();route();$('#colMenu').classList.add('show')}});}
+  const pb=$('#persBtn'); if(pb){
+    const rec=$('#main'); rec.classList.toggle('editing',editing); pb.classList.toggle('on',editing);
+    pb.onclick=()=>{editing=!editing;route()}; $('#doneLay').onclick=()=>{editing=false;route()};
+    $('#resetLay').onclick=()=>{S.panels=['summary','copies','allocation','history'];S.hidden=[];save();route()};
+    document.querySelectorAll('[data-eye]').forEach(b=>b.onclick=()=>{const p=b.dataset.eye;if(p==='summary'){alert('Summary is required on this screen and cannot be hidden.');return}
+      S.hidden=S.hidden.includes(p)?S.hidden.filter(x=>x!==p):[...S.hidden,p];save();route()});
+    let drag=null; const box=$('#panels');
+    box.querySelectorAll('.panel').forEach(p=>{p.querySelector('.handle').onmousedown=()=>p.draggable=editing;
+      p.ondragstart=()=>{drag=p;p.classList.add('dragging')};
+      p.ondragover=e=>{e.preventDefault();if(drag&&drag!==p){const r=p.getBoundingClientRect();box.insertBefore(drag,e.clientY<r.top+r.height/2?p:p.nextSibling)}};
+      p.ondragend=()=>{p.classList.remove('dragging');p.draggable=false;S.panels=[...box.querySelectorAll('.panel')].map(x=>x.dataset.p);save();route()};});
+    document.querySelectorAll('[data-jump]').forEach(a=>a.onclick=e=>{e.preventDefault();const el=$('#p-'+a.dataset.jump);if(el)el.scrollIntoView({block:'start',behavior:'smooth'})});
+  } else $('#main').classList.remove('editing');
+}
+function readCols(){S.cols=[...$('#colMenu').querySelectorAll('label')].filter(l=>l.querySelector('input').checked).map(l=>l.dataset.c);save()}
+$('#rail').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){location.hash='home';return}
+  const k=b.dataset.sec;
+  if(S.nav==='hybrid'){ $('#fly').classList.contains('show')&&$('#fly').dataset.k===k?hideFly():(showFly(k),$('#fly').dataset.k=k) }
+  else if(S.nav==='dash'){location.hash='sec/'+k}
+  else {S.open={...S.open,[k]:true};save();renderTree(location.hash.slice(1)||'home');wire();
+        const el=document.querySelector(`.sec[data-k="${k}"]`);if(el)el.scrollIntoView({block:'nearest'})}};
+$('#fly').onclick=e=>{if(e.target.closest('a'))hideFly()};
+document.addEventListener('click',e=>{if(!e.target.closest('#fly')&&!e.target.closest('#rail'))hideFly();
+  if(!e.target.closest('.colpick')){const m=$('#colMenu');if(m)m.classList.remove('show')}});
+$('#helpBtn').onclick=()=>{helpOn=!helpOn;$('#helpBtn').classList.toggle('on',helpOn);route()};
+$('#navSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.nav=v;save();route()}};
+$('#denSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.den=v;save();route()}};
+$('#tsSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.ts=v;save();route()}};
+$('#thSeg').onclick=e=>{const v=e.target.dataset.v;if(v){S.th=v;save();route()}};
+$('#twMin').onclick=()=>$('#tweaks').classList.toggle('min');
+window.onhashchange=route; route();
+</script>
+</body>
+</html>

@@ -415,6 +415,36 @@ module's own menu, help and report entries through the registry below.
 4. Stage 3 builds the shell and puts Return Review and the existing Rounds screens in it.
    Stage 4b moves every setup screen out of the Django admin into purpose-built forms in the
    shell (asset screen, class tree, field library, value lists first).
+5. Navigation (decided 2026-12-26, "hybrid"): a dark icon rail down the left holds Home and one
+   icon per section. Clicking a section icon opens a flyout over the page listing that
+   section's entries (from the registry) without leaving the page; clicking again or outside
+   closes it. Home shows one tile per section (name, one-line purpose, opening a section page
+   that lists its entries) and a "Needs you" list of waiting work. Modules contribute "Needs
+   you" items through the registry (for example returns awaiting review, assets with a
+   suggested parent, rounds due back), filtered by permission. There is no permanent menu tree.
+6. Visual standard (one shared stylesheet of CSS variables; no per-screen colours or fonts):
+   dark header and rail, light grey page, white panels, one teal accent (#0e7c7b) for primary
+   actions and the current place, amber (#b86e00) for anything needing attention, red
+   (#b3261e) only for errors, green (#2e7d32) only for done. Font stack "Segoe UI", system
+   sans, Arial, shipped with the OS (no web fonts). Each user sets text size (Small 13 px,
+   Normal 14 px, Large 16 px) and density (Comfortable, Compact); both are saved per user and
+   every screen scales with them. Status is always a badge from one shared set.
+7. Two screen patterns, built once in core and used by every module:
+   - List screen: title, primary action top right, filter box and filters, one grid
+     component, rows open the record. Each user can choose, reorder and resize the grid's
+     columns; the choice is saved per user per screen.
+   - Record screen: breadcrumb, title with status badge, actions top right, a jump list of the
+     record's panels on the left, and the panels themselves (a lifecycle strip where the
+     record has stages, for example a round: Planned, Allocated, Issued, Returned, Reviewed,
+     Closed).
+8. Screens are drawn from a declared layout (the panels of a record screen, the fields and
+   blocks in each panel, and which panels are required), not hand-written page by page, so a
+   later Edit mode can reorder and hide panels and fields without rewriting screens. Edit mode
+   itself is not in v1 (section 16); in v1 the layout is fixed apart from the list columns of
+   rule 7.
+9. The visual reference is `docs/design/shell-mockup.html` (fictional data, opens in a
+   browser). Screens follow its layout, patterns and tokens; they need not match it pixel for
+   pixel. Where the mock-up and this section differ, this section wins.
 
 ## 11b. Automated regression testing
 
@@ -549,5 +579,9 @@ None open.
 ## 16. Later (not v1)
 
 - Shared workbook copies (v1.1, section 7).
+- Edit mode (personalise screens): users or an administrator reorder and hide panels and
+  fields on record screens, per user or as a company layout; required panels and fields cannot
+  be hidden; new releases slot new fields into saved layouts. Scope decided after Stage 4.
+  Dark theme.
 - Report Builder module: user-defined reports over the registered data sources (section 10).
 - Handover module: sold install scope -> service assets and work order rules (11a).
