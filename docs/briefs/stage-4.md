@@ -282,3 +282,54 @@ section 1.
 - Final message: branch and last commit; `make check` summary (tests, per-module coverage);
   scenario result per step; golden files changed and why; interface changes (spec 11b.2); anything
   not done and why; questions with your options.
+
+## 13. Clarifications (dry run, 2026-12-28). These win over sections 1 to 12.
+
+1. Scenario (replaces 5.1 and 5.4): the scenario has one copy, so step 6's approval makes the
+   round approved and sends `round_approved` once; connect a recording receiver in step 5 and
+   assert it in step 7. Step 7 uploads nothing. DEMO-S1 has no fixed rule, so no lump sum.
+   Unpriced row: in `test_1` delete the 12M service rate line (class, variant) that exactly one
+   Pass or Fail row with work orders at step 4 uses; with seed 1 that is the Demo Door Controller
+   variant Small (row `refs[1]`); find it from the data and assert it is unique. Step 5 then has 5
+   exceptions left (`left == 5`) and `("unpriced", "accept")` joins the resolved set. Deleting a
+   rate line in `test_1` is a setup change; note it in the docstring.
+2. Trigger (4.1): it refuses an UPDATE that changes any column except `exported_at`, and except
+   `rate_line_id` changing to NULL (SET_NULL when a rate line is deleted).
+3. Permissions (6, 8): billing lines are seen by Coordinator and Admin only and edited by nobody.
+   In `core/roles.py` (authorised core edit) add `billingline` to `READ_ONLY` and a new set
+   `NOT_FOR_VIEWER = {"billingline"}` whose view permission Viewer does not get. Asset Register,
+   Assurance and Defect Report require `core.view_asset`; Billing Report and the CSV require
+   `billing.view_billingline`.
+4. Provider hook (3.1, 3.3): the provider entry is `{"kind": "unpriced", "actions": ["accept",
+   "skip_row"], "check": "sara.modules.pricing.exceptions.unpriced"}`, resolved with
+   `import_string` at first use. Returns merges provider kinds into `KINDS` and `RANK` (after
+   `not_billable`, in registry order) at first use, never at import. Update
+   `core/tests/test_registry.py:26`, which expects empty provider lists.
+5. Provider row `rate_variant` (3.1) is the variant that will apply: the row's variant when given,
+   else the asset's (`evaluate.py:443-445`).
+6. Result dicts (2.4): `class_id`, `class_name`, `group_id`, `rate_variant` and `location_path`
+   come from the result's asset as it is at approval.
+7. `round_approved` (2.3): returns compares `Round.status` before and after
+   `set_copy_status(..., "imported")`; `set_copy_status` keeps its signature.
+8. Lump sums (replaces the rule choice in 4.3): written for the distinct billable fixed_per_round
+   rules among the round's work order links. `fixed_rules_for_round` only feeds the
+   "lump sum not billed: no results" exception.
+9. GST (4.5): GST = subtotal x rate / (1 + rate) for inclusive, subtotal x rate for exclusive.
+10. Needs inspection audience: customer (the customer sees that a defect waits for inspection).
+    Label `Needs inspection`, no "(internal)". Section 1 "audience internal" is wrong.
+    Messages use the template's labels (`ctx.label`), not fixed text.
+11. Report availability (6.1) replaces spec 5a.6 for this stage: a report whose needs are not met
+    is not listed and answers 404; edit spec 5a.6 to say so. Menu (8.1): `core/registry.py`
+    (authorised) gains `report_menu(user)` listing available providers the user may see; the
+    `Reports` menu section is built from it.
+12. Spec and design edits in your commits: 11a.3 and 11a.5 gain the billing module; data-model 4.2
+    gains `contract_number`, the client codes, `frequency`, `kind`. Import-linter: "nothing imports
+    billing except reports and demo (api only)"; add `billing.models` and `billing.admin` to the
+    `demo-via-api` and `modules-use-api-only` contracts; add billing to `MODULES` in
+    `tests/test_boundaries.py`.
+13. Help sheet (1.4): replace the lines at `workbook.py:52` and `:62`. The short line for
+    `Fail - defect raised` is `Fail - defect raised: fill in the defect description, severity and
+    labour required (or Needs inspection = Yes).`
+14. Assurance grouping by technician (6.4, 7): group by the `tech_initials` text split on `/`, not
+    by Technician links. Billing banner (6.6): shown while the round is not approved.
+15. `docs/guide/reports.md` exists as a stub: rewrite it.
