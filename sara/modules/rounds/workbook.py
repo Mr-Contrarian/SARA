@@ -49,7 +49,7 @@ HELP_LINES = [
     "",
     "Result: choose one value from the list for every asset you looked at.",
     "  Pass - the asset was tested and works.",
-    "  Fail - defect raised - the asset was tested and has a fault. Also fill in the defect description and the defect severity.",
+    "  Fail - defect raised: fill in the defect description, severity and labour required (or Needs inspection = Yes).",
     "  Not tested - no access - you could not get to the asset (locked room, site restriction).",
     "  Not tested - other - you could not test it for any other reason; say why in Notes.",
     "  Removed - the asset is no longer there. This is the only way to remove an asset.",
@@ -59,7 +59,7 @@ HELP_LINES = [
     "asset class and what you know about the asset, then set Result to New asset.",
     "A location not in the list: type it in and choose Yes. Your coordinator confirms it when the workbook comes back.",
     "",
-    "To raise a defect: set Result to Fail - defect raised, then fill in the defect description and the defect severity.",
+    "To raise a defect: set Result to Fail - defect raised, then fill in the defect description, the defect severity and the labour required. If you cannot estimate the labour on site, set Needs inspection to Yes.",
     "",
     "Parent barcode: if the asset is inside a cabinet, rack or panel, pick or type that container's barcode.",
     "Use the filter buttons in row 2 to show one location and find a container's barcode.",
@@ -440,6 +440,8 @@ def build(copy, template, version: int, generated_at: datetime):
                 add_dv(c.key, "SARA_Results")
             elif c.key == "defect_severity":
                 add_dv(c.key, "SARA_Severities")
+            elif c.key == "defect_needs_inspection":
+                add_dv(c.key, "SARA_YesNo")
             elif c.key == "tech_initials":
                 add_dv(c.key, "SARA_Technicians", style="warning")  # AB/CD for two technicians
             elif c.key == "date_serviced":

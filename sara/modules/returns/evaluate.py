@@ -508,6 +508,9 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             for key in ("defect_description", "defect_severity"):
                 if not _text(cells, key):
                     add("missing_required", f"{ctx.label(key)} is required.", col(key))
+            _labour_or_inspection(ctx, cells, add, col)
+    if result == FAIL:
+        _labour_or_inspection(ctx, cells, add, col)
     raise_defect = result == FAIL or (
         result and any(e.kind == "defect_on_pass" and e.resolution == "accept" for e in rres.values()))
     if raise_defect and severity is not None and _text(cells, "defect_description"):
@@ -515,6 +518,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             "description": _text(cells, "defect_description"), "severity_id": severity.pk,
             "material": _text(cells, "defect_material"), "labour": _text(cells, "defect_labour"),
             "plant": _text(cells, "defect_plant"),
+            "needs_inspection": _text(cells, "defect_needs_inspection").lower() == "yes",
         }
     if row.kind == ReturnRow.Kind.CHANGED_ONLY and (ev.changes or ev.set_values or ev.clear_values):
         add("no_result", "values were changed but no result was given.")
@@ -544,6 +548,15 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     if result in (PASS, FAIL) and ev.class_id and ev.levels is not None and ev.date_serviced and ctx.freqs:
         _work_orders(ctx, ev, rres, add)
     return ev
+
+
+def _labour_or_inspection(ctx, cells, add, col):
+    """Stage 4 brief 1.2: a defect needs labour required, or Needs inspection = Yes."""
+    if _text(cells, "defect_labour") or _text(cells, "defect_needs_inspection").lower() == "yes":
+        return
+    add("missing_required",
+        f"{ctx.label('defect_labour')} is required, or set {ctx.label('defect_needs_inspection')} to Yes.",
+        col("defect_labour"))
 
 
 def _parent(ctx, barcode):

@@ -32,7 +32,7 @@
  },
  "sheets": [
   {
-   "auto_filter": "A2:AA58",
+   "auto_filter": "A2:AB58",
    "cells": {
     "A1": "asset_ref",
     "A2": "Asset ref",
@@ -42,8 +42,10 @@
     "A6": "@4",
     "A7": "@5",
     "A8": "@6",
-    "AA1": "defect_plant",
-    "AA2": "Plant / equipment required",
+    "AA1": "defect_labour",
+    "AA2": "Labour required",
+    "AB1": "defect_plant",
+    "AB2": "Plant / equipment required",
     "B1": "row_checksum",
     "B2": "Checksum",
     "B3": "#",
@@ -212,20 +214,21 @@
     "T2": "Defect description",
     "U1": "defect_severity",
     "U2": "Defect severity",
-    "V1": "tech_initials",
-    "V2": "Tech initials *",
-    "W1": "date_serviced",
-    "W2": "Date serviced *",
-    "X1": "tech_notes",
-    "X2": "Tech notes (internal)",
-    "Y1": "defect_material",
-    "Y2": "Material required",
-    "Z1": "defect_labour",
-    "Z2": "Labour required"
+    "V1": "defect_needs_inspection",
+    "V2": "Needs inspection",
+    "W1": "tech_initials",
+    "W2": "Tech initials *",
+    "X1": "date_serviced",
+    "X2": "Date serviced *",
+    "Y1": "tech_notes",
+    "Y2": "Tech notes (internal)",
+    "Z1": "defect_material",
+    "Z2": "Material required"
    },
    "column_widths": {
     "A": 13.0,
-    "AA": 30.0,
+    "AA": 19.0,
+    "AB": 30.0,
     "B": 13.0,
     "C": 14.0,
     "D": 14.0,
@@ -246,11 +249,11 @@
     "S": 14.0,
     "T": 40.0,
     "U": 19.0,
-    "V": 17.0,
+    "V": 20.0,
     "W": 17.0,
-    "X": 40.0,
-    "Y": 21.0,
-    "Z": 19.0
+    "X": 17.0,
+    "Y": 40.0,
+    "Z": 21.0
    },
    "data_validations": [
     {
@@ -355,11 +358,21 @@
     },
     {
      "allow_blank": true,
+     "error_style": "stop",
+     "formula1": "SARA_YesNo",
+     "formula2": null,
+     "operator": null,
+     "range": "V3:V58",
+     "show_error": true,
+     "type": "list"
+    },
+    {
+     "allow_blank": true,
      "error_style": "warning",
      "formula1": "SARA_Technicians",
      "formula2": null,
      "operator": null,
-     "range": "V3:V58",
+     "range": "W3:W58",
      "show_error": true,
      "type": "list"
     },
@@ -369,14 +382,14 @@
      "formula1": "DATE(2000,1,1)",
      "formula2": null,
      "operator": "greaterThanOrEqual",
-     "range": "W3:W58",
+     "range": "X3:X58",
      "show_error": true,
      "type": "date"
     }
    ],
    "first_row_number_formats": {
     "O": "yyyy-mm-dd",
-    "W": "yyyy-mm-dd"
+    "X": "yyyy-mm-dd"
    },
    "freeze_panes": "C3",
    "hidden_columns": [
@@ -431,11 +444,12 @@
     "X3:X58",
     "Y3:Y58",
     "Z3:Z58",
-    "AA3:AA58"
+    "AA3:AA58",
+    "AB3:AB58"
    ]
   },
   {
-   "auto_filter": "A2:AB57",
+   "auto_filter": "A2:AC57",
    "cells": {
     "A1": "asset_ref",
     "A2": "Asset ref",
@@ -444,10 +458,12 @@
     "A5": "@9",
     "A6": "@10",
     "A7": "@11",
-    "AA1": "defect_labour",
-    "AA2": "Labour required",
-    "AB1": "defect_plant",
-    "AB2": "Plant / equipment required",
+    "AA1": "defect_material",
+    "AA2": "Material required",
+    "AB1": "defect_labour",
+    "AB2": "Labour required",
+    "AC1": "defect_plant",
+    "AC2": "Plant / equipment required",
     "B1": "row_checksum",
     "B2": "Checksum",
     "B3": "#",
@@ -610,19 +626,20 @@
     "U2": "Defect description",
     "V1": "defect_severity",
     "V2": "Defect severity",
-    "W1": "tech_initials",
-    "W2": "Tech initials *",
-    "X1": "date_serviced",
-    "X2": "Date serviced *",
-    "Y1": "tech_notes",
-    "Y2": "Tech notes (internal)",
-    "Z1": "defect_material",
-    "Z2": "Material required"
+    "W1": "defect_needs_inspection",
+    "W2": "Needs inspection",
+    "X1": "tech_initials",
+    "X2": "Tech initials *",
+    "Y1": "date_serviced",
+    "Y2": "Date serviced *",
+    "Z1": "tech_notes",
+    "Z2": "Tech notes (internal)"
    },
    "column_widths": {
     "A": 13.0,
-    "AA": 19.0,
-    "AB": 30.0,
+    "AA": 21.0,
+    "AB": 19.0,
+    "AC": 30.0,
     "B": 13.0,
     "C": 14.0,
     "D": 14.0,
@@ -644,10 +661,10 @@
     "T": 14.0,
     "U": 40.0,
     "V": 19.0,
-    "W": 17.0,
+    "W": 20.0,
     "X": 17.0,
-    "Y": 40.0,
-    "Z": 21.0
+    "Y": 17.0,
+    "Z": 40.0
    },
    "data_validations": [
     {
@@ -762,11 +779,21 @@
     },
     {
      "allow_blank": true,
+     "error_style": "stop",
+     "formula1": "SARA_YesNo",
+     "formula2": null,
+     "operator": null,
+     "range": "W3:W57",
+     "show_error": true,
+     "type": "list"
+    },
+    {
+     "allow_blank": true,
      "error_style": "warning",
      "formula1": "SARA_Technicians",
      "formula2": null,
      "operator": null,
-     "range": "W3:W57",
+     "range": "X3:X57",
      "show_error": true,
      "type": "list"
     },
@@ -776,14 +803,14 @@
      "formula1": "DATE(2000,1,1)",
      "formula2": null,
      "operator": "greaterThanOrEqual",
-     "range": "X3:X57",
+     "range": "Y3:Y57",
      "show_error": true,
      "type": "date"
     }
    ],
    "first_row_number_formats": {
     "O": "yyyy-mm-dd",
-    "X": "yyyy-mm-dd"
+    "Y": "yyyy-mm-dd"
    },
    "freeze_panes": "C3",
    "hidden_columns": [
@@ -839,11 +866,12 @@
     "Y3:Y57",
     "Z3:Z57",
     "AA3:AA57",
-    "AB3:AB57"
+    "AB3:AB57",
+    "AC3:AC57"
    ]
   },
   {
-   "auto_filter": "A2:AA58",
+   "auto_filter": "A2:AB58",
    "cells": {
     "A1": "asset_ref",
     "A2": "Asset ref",
@@ -853,8 +881,10 @@
     "A6": "@15",
     "A7": "@16",
     "A8": "@17",
-    "AA1": "defect_plant",
-    "AA2": "Plant / equipment required",
+    "AA1": "defect_labour",
+    "AA2": "Labour required",
+    "AB1": "defect_plant",
+    "AB2": "Plant / equipment required",
     "B1": "row_checksum",
     "B2": "Checksum",
     "B3": "#",
@@ -1023,20 +1053,21 @@
     "T2": "Defect description",
     "U1": "defect_severity",
     "U2": "Defect severity",
-    "V1": "tech_initials",
-    "V2": "Tech initials *",
-    "W1": "date_serviced",
-    "W2": "Date serviced *",
-    "X1": "tech_notes",
-    "X2": "Tech notes (internal)",
-    "Y1": "defect_material",
-    "Y2": "Material required",
-    "Z1": "defect_labour",
-    "Z2": "Labour required"
+    "V1": "defect_needs_inspection",
+    "V2": "Needs inspection",
+    "W1": "tech_initials",
+    "W2": "Tech initials *",
+    "X1": "date_serviced",
+    "X2": "Date serviced *",
+    "Y1": "tech_notes",
+    "Y2": "Tech notes (internal)",
+    "Z1": "defect_material",
+    "Z2": "Material required"
    },
    "column_widths": {
     "A": 13.0,
-    "AA": 30.0,
+    "AA": 19.0,
+    "AB": 30.0,
     "B": 13.0,
     "C": 14.0,
     "D": 14.0,
@@ -1057,11 +1088,11 @@
     "S": 14.0,
     "T": 40.0,
     "U": 19.0,
-    "V": 17.0,
+    "V": 20.0,
     "W": 17.0,
-    "X": 40.0,
-    "Y": 21.0,
-    "Z": 19.0
+    "X": 17.0,
+    "Y": 40.0,
+    "Z": 21.0
    },
    "data_validations": [
     {
@@ -1166,11 +1197,21 @@
     },
     {
      "allow_blank": true,
+     "error_style": "stop",
+     "formula1": "SARA_YesNo",
+     "formula2": null,
+     "operator": null,
+     "range": "V3:V58",
+     "show_error": true,
+     "type": "list"
+    },
+    {
+     "allow_blank": true,
      "error_style": "warning",
      "formula1": "SARA_Technicians",
      "formula2": null,
      "operator": null,
-     "range": "V3:V58",
+     "range": "W3:W58",
      "show_error": true,
      "type": "list"
     },
@@ -1180,14 +1221,14 @@
      "formula1": "DATE(2000,1,1)",
      "formula2": null,
      "operator": "greaterThanOrEqual",
-     "range": "W3:W58",
+     "range": "X3:X58",
      "show_error": true,
      "type": "date"
     }
    ],
    "first_row_number_formats": {
     "O": "yyyy-mm-dd",
-    "W": "yyyy-mm-dd"
+    "X": "yyyy-mm-dd"
    },
    "freeze_panes": "C3",
    "hidden_columns": [
@@ -1242,16 +1283,19 @@
     "X3:X58",
     "Y3:Y58",
     "Z3:Z58",
-    "AA3:AA58"
+    "AA3:AA58",
+    "AB3:AB58"
    ]
   },
   {
-   "auto_filter": "A2:AA52",
+   "auto_filter": "A2:AB52",
    "cells": {
     "A1": "asset_ref",
     "A2": "Asset ref",
-    "AA1": "defect_plant",
-    "AA2": "Plant / equipment required",
+    "AA1": "defect_labour",
+    "AA2": "Labour required",
+    "AB1": "defect_plant",
+    "AB2": "Plant / equipment required",
     "B1": "row_checksum",
     "B2": "Checksum",
     "C1": "level1",
@@ -1342,20 +1386,21 @@
     "T2": "Defect description",
     "U1": "defect_severity",
     "U2": "Defect severity",
-    "V1": "tech_initials",
-    "V2": "Tech initials *",
-    "W1": "date_serviced",
-    "W2": "Date serviced *",
-    "X1": "tech_notes",
-    "X2": "Tech notes (internal)",
-    "Y1": "defect_material",
-    "Y2": "Material required",
-    "Z1": "defect_labour",
-    "Z2": "Labour required"
+    "V1": "defect_needs_inspection",
+    "V2": "Needs inspection",
+    "W1": "tech_initials",
+    "W2": "Tech initials *",
+    "X1": "date_serviced",
+    "X2": "Date serviced *",
+    "Y1": "tech_notes",
+    "Y2": "Tech notes (internal)",
+    "Z1": "defect_material",
+    "Z2": "Material required"
    },
    "column_widths": {
     "A": 13.0,
-    "AA": 30.0,
+    "AA": 19.0,
+    "AB": 30.0,
     "B": 13.0,
     "C": 14.0,
     "D": 14.0,
@@ -1376,11 +1421,11 @@
     "S": 14.0,
     "T": 40.0,
     "U": 19.0,
-    "V": 17.0,
+    "V": 20.0,
     "W": 17.0,
-    "X": 40.0,
-    "Y": 21.0,
-    "Z": 19.0
+    "X": 17.0,
+    "Y": 40.0,
+    "Z": 21.0
    },
    "data_validations": [
     {
@@ -1485,11 +1530,21 @@
     },
     {
      "allow_blank": true,
+     "error_style": "stop",
+     "formula1": "SARA_YesNo",
+     "formula2": null,
+     "operator": null,
+     "range": "V3:V52",
+     "show_error": true,
+     "type": "list"
+    },
+    {
+     "allow_blank": true,
      "error_style": "warning",
      "formula1": "SARA_Technicians",
      "formula2": null,
      "operator": null,
-     "range": "V3:V52",
+     "range": "W3:W52",
      "show_error": true,
      "type": "list"
     },
@@ -1499,14 +1554,14 @@
      "formula1": "DATE(2000,1,1)",
      "formula2": null,
      "operator": "greaterThanOrEqual",
-     "range": "W3:W52",
+     "range": "X3:X52",
      "show_error": true,
      "type": "date"
     }
    ],
    "first_row_number_formats": {
     "O": "yyyy-mm-dd",
-    "W": "yyyy-mm-dd"
+    "X": "yyyy-mm-dd"
    },
    "freeze_panes": "C3",
    "hidden_columns": [
@@ -1561,11 +1616,12 @@
     "X3:X52",
     "Y3:Y52",
     "Z3:Z52",
-    "AA3:AA52"
+    "AA3:AA52",
+    "AB3:AB52"
    ]
   },
   {
-   "auto_filter": "A2:AB57",
+   "auto_filter": "A2:AC57",
    "cells": {
     "A1": "asset_ref",
     "A2": "Asset ref",
@@ -1574,10 +1630,12 @@
     "A5": "@20",
     "A6": "@21",
     "A7": "@22",
-    "AA1": "defect_labour",
-    "AA2": "Labour required",
-    "AB1": "defect_plant",
-    "AB2": "Plant / equipment required",
+    "AA1": "defect_material",
+    "AA2": "Material required",
+    "AB1": "defect_labour",
+    "AB2": "Labour required",
+    "AC1": "defect_plant",
+    "AC2": "Plant / equipment required",
     "B1": "row_checksum",
     "B2": "Checksum",
     "B3": "#",
@@ -1737,19 +1795,20 @@
     "U2": "Defect description",
     "V1": "defect_severity",
     "V2": "Defect severity",
-    "W1": "tech_initials",
-    "W2": "Tech initials *",
-    "X1": "date_serviced",
-    "X2": "Date serviced *",
-    "Y1": "tech_notes",
-    "Y2": "Tech notes (internal)",
-    "Z1": "defect_material",
-    "Z2": "Material required"
+    "W1": "defect_needs_inspection",
+    "W2": "Needs inspection",
+    "X1": "tech_initials",
+    "X2": "Tech initials *",
+    "Y1": "date_serviced",
+    "Y2": "Date serviced *",
+    "Z1": "tech_notes",
+    "Z2": "Tech notes (internal)"
    },
    "column_widths": {
     "A": 13.0,
-    "AA": 19.0,
-    "AB": 30.0,
+    "AA": 21.0,
+    "AB": 19.0,
+    "AC": 30.0,
     "B": 13.0,
     "C": 14.0,
     "D": 14.0,
@@ -1771,10 +1830,10 @@
     "T": 14.0,
     "U": 40.0,
     "V": 19.0,
-    "W": 17.0,
+    "W": 20.0,
     "X": 17.0,
-    "Y": 40.0,
-    "Z": 21.0
+    "Y": 17.0,
+    "Z": 40.0
    },
    "data_validations": [
     {
@@ -1889,11 +1948,21 @@
     },
     {
      "allow_blank": true,
+     "error_style": "stop",
+     "formula1": "SARA_YesNo",
+     "formula2": null,
+     "operator": null,
+     "range": "W3:W57",
+     "show_error": true,
+     "type": "list"
+    },
+    {
+     "allow_blank": true,
      "error_style": "warning",
      "formula1": "SARA_Technicians",
      "formula2": null,
      "operator": null,
-     "range": "W3:W57",
+     "range": "X3:X57",
      "show_error": true,
      "type": "list"
     },
@@ -1903,7 +1972,7 @@
      "formula1": "DATE(2000,1,1)",
      "formula2": null,
      "operator": "greaterThanOrEqual",
-     "range": "X3:X57",
+     "range": "Y3:Y57",
      "show_error": true,
      "type": "date"
     }
@@ -1911,7 +1980,7 @@
    "first_row_number_formats": {
     "O": "yyyy-mm-dd",
     "R": "yyyy-mm-dd",
-    "X": "yyyy-mm-dd"
+    "Y": "yyyy-mm-dd"
    },
    "freeze_panes": "C3",
    "hidden_columns": [
@@ -1967,7 +2036,8 @@
     "Y3:Y57",
     "Z3:Z57",
     "AA3:AA57",
-    "AB3:AB57"
+    "AB3:AB57",
+    "AC3:AC57"
    ]
   },
   {
@@ -2348,7 +2418,7 @@
     "A13": "To add a new asset: use the first empty row at the bottom of the right subsystem sheet. Fill in the location,",
     "A14": "asset class and what you know about the asset, then set Result to New asset.",
     "A15": "A location not in the list: type it in and choose Yes. Your coordinator confirms it when the workbook comes back.",
-    "A17": "To raise a defect: set Result to Fail - defect raised, then fill in the defect description and the defect severity.",
+    "A17": "To raise a defect: set Result to Fail - defect raised, then fill in the defect description, the defect severity and the labour required. If you cannot estimate the labour on site, set Needs inspection to Yes.",
     "A19": "Parent barcode: if the asset is inside a cabinet, rack or panel, pick or type that container's barcode.",
     "A20": "Use the filter buttons in row 2 to show one location and find a container's barcode.",
     "A22": "Also fill in your tech initials and the date serviced on every row you complete.",
@@ -2359,7 +2429,7 @@
     "A3": "Each sheet is one subsystem. Each row is one asset. Fill in only the white cells; grey cells are locked.",
     "A5": "Result: choose one value from the list for every asset you looked at.",
     "A6": "  Pass - the asset was tested and works.",
-    "A7": "  Fail - defect raised - the asset was tested and has a fault. Also fill in the defect description and the defect severity.",
+    "A7": "  Fail - defect raised: fill in the defect description, severity and labour required (or Needs inspection = Yes).",
     "A8": "  Not tested - no access - you could not get to the asset (locked room, site restriction).",
     "A9": "  Not tested - other - you could not test it for any other reason; say why in Notes."
    },

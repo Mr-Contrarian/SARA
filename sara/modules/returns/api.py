@@ -379,7 +379,8 @@ def review(return_id: int) -> dict:
             defects.append({
                 **where, "asset_ref": ref, "description": ev.defect["description"],
                 "severity": SeverityLevel.objects.get(pk=ev.defect["severity_id"]).name,
-                "material": ev.defect["material"], "labour": ev.defect["labour"], "plant": ev.defect["plant"]})
+                "material": ev.defect["material"], "labour": ev.defect["labour"], "plant": ev.defect["plant"],
+                "needs_inspection": ev.defect["needs_inspection"]})
         if ev.result == ev_mod.REMOVED and ev.asset is not None:
             removals.append({**where, "asset_ref": ref})
     not_reported = [
@@ -514,7 +515,8 @@ def _apply(ret, evals, user):
             Defect.objects.create(
                 asset=e.asset, location_id=e.asset.location_id, round=rnd, description=e.defect["description"],
                 severity_id=e.defect["severity_id"], material_required=e.defect["material"],
-                labour_required=e.defect["labour"], plant_required=e.defect["plant"])
+                labour_required=e.defect["labour"], plant_required=e.defect["plant"],
+                needs_inspection=e.defect["needs_inspection"])
             counts["defects"] += 1
         if e.result == ev_mod.REMOVED:
             for child in Asset.objects.filter(parent=e.asset, status=Asset.Status.ACTIVE):
