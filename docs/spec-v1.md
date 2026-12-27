@@ -746,6 +746,12 @@ sections 7 to 9.
   opt-in packages; backup, restore and load demo in stage 5; the product demo is a restored
   backup of an install Caleb builds himself. Open for the 4d brief: whether the standard
   frequencies are pre-ticked.
+- Stage 4 (Caleb 2026-12-28): a Fail row needs description, severity and either labour required
+  or Needs inspection = Yes (new workbook column); material and plant stay optional. Per-asset
+  billing lines are written when each return is approved, lump sums once when the round is
+  approved; billing lines and the export are as priced (no tax), the Billing Report shows GST
+  from the contract setting; Assurance per period across rounds moves to 4b; no backfill of
+  billing for returns approved before stage 4.
 
 ## 15. Open questions
 
