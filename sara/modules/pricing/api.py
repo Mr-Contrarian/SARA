@@ -95,3 +95,14 @@ def delete_labour_class(class_name: str) -> int:
     """Delete a labour class with its roles and their contract rates. Returns how many classes went."""
     deleted, _ = LabourClass.objects.filter(name=class_name).delete()
     return 1 if deleted else 0
+
+
+def find_rate_line(
+    contract_id: int, kind: str, asset_class_id: int, frequency_id: int | None, variant: str = ""
+) -> dict | None:
+    """As find_rate, but with the rate line's id: {"id", "unit_price"}, or None."""
+    line = RateLine.objects.filter(
+        contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
+        frequency_id=frequency_id, variant=variant,
+    ).first()
+    return {"id": line.pk, "unit_price": line.unit_price} if line else None

@@ -148,3 +148,23 @@ def delete_site_rules(site_id: int) -> int:
     """Delete every work order rule of a site; returns the number removed."""
     count, _ = WorkOrderRule.objects.filter(site_id=site_id).delete()
     return count
+
+
+def rule_info(rule_ids) -> dict[int, dict]:
+    """Billing facts of each rule: client_wo, contractor_wo, billable, billing_mode, fixed_amount,
+    class_group_id, frequency_id, site_id, contract_id."""
+    return {
+        r.pk: {
+            "client_wo": r.client_wo, "contractor_wo": r.contractor_wo, "billable": r.billable,
+            "billing_mode": r.billing_mode, "fixed_amount": r.fixed_amount, "class_group_id": r.class_group_id,
+            "frequency_id": r.frequency_id, "site_id": r.site_id, "contract_id": r.contract_id,
+        }
+        for r in WorkOrderRule.objects.filter(pk__in=list(rule_ids))
+    }
+
+
+def fixed_rules_for_round(site_id: int, frequency_ids, on: date) -> list[int]:
+    """Ids of billable rules of the site in fixed_per_round mode, valid on `on`, for one of the frequencies.
+    Scope is ignored."""
+    return list(_valid_rules(site_id, frequency_ids, on).filter(
+        billable=True, billing_mode=WorkOrderRule.BillingMode.FIXED_PER_ROUND).order_by("pk").values_list("pk", flat=True))

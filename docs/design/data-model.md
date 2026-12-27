@@ -155,10 +155,14 @@ erDiagram
   return-level problems, kind, field_key, message, resolution (open/fixed/accepted), resolved_by
   -> auth_user [SET NULL], resolved_at.
 
-4.2 Billing (Stage 4): a frozen billing line, written when a round's results are approved.
-- billing_billingline: round_id -> core_round [PROTECT], result_id -> returns_roundresult
-  [PROTECT], null for a lump sum, work_order_rule_id [PROTECT], rate_line_id [SET NULL], client_wo,
-  contractor_wo, asset_ref, class_name, frequency_code, qty, unit_price, total, exported_at.
+4.2 Billing (Stage 4): a frozen billing line, written when a return or round is approved.
+- billing_billingline: kind (asset | lump_sum), round_id -> core_round [PROTECT], result_id ->
+  returns_roundresult [PROTECT], null for a lump sum, frequency_id -> core_frequency [PROTECT],
+  work_order_rule_id [PROTECT], rate_line_id [SET NULL] (null for a lump sum), contract_number,
+  client_wo, contractor_wo, asset_ref, class_name, client_group_code, client_class_code,
+  client_asset_id, frequency_code, rate_variant, qty, unit_price, total, exported_at.
+  Unique (result, frequency) for asset lines; unique (round, work_order_rule) for lump sums.
+  A trigger refuses any UPDATE except exported_at and rate_line_id becoming NULL.
   The texts and prices are copies taken at approval time, so a later price or name change
   never rewrites what was billed. Billing Report and Billing Export read this table.
 

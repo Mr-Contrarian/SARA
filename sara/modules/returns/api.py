@@ -17,10 +17,11 @@ import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core.audit import acting_user
 from sara.core.models import (
-    Asset, Frequency, Location, Manufacturer, ManufacturerAlias, SeverityLevel, Technician, Defect,
+    Asset, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
 )
 
 from . import evaluate as ev_mod
+from . import events
 from . import reader
 from .models import Return, ReturnException, ReturnRow, ResultWorkOrder, RoundResult
 
@@ -532,7 +533,13 @@ def _apply(ret, evals, user):
     ret.approved_by = user
     ret.approved_at = timezone.now()
     ret.save()
+    before = rnd.status
     rounds_api.set_copy_status(copy.pk, "imported")
+    rnd.refresh_from_db()
+    uid = getattr(user, "pk", None)
+    events.return_approved.send(sender=None, return_id=ret.pk, round_id=rnd.pk, user_id=uid)
+    if before != Round.Status.APPROVED and rnd.status == Round.Status.APPROVED:
+        events.round_approved.send(sender=None, round_id=rnd.pk, user_id=uid)
     return counts
 
 
@@ -542,3 +549,32 @@ def result_work_orders(round_id: int) -> list[dict]:
     out = sorted(rows, key=lambda r: (r.result.asset.asset_ref, r.frequency.months))
     return [{"asset_ref": r.result.asset.asset_ref, "frequency": r.frequency.code, "rule_id": r.rule_id,
              "client_wo": r.rule.client_wo, "contractor_wo": r.rule.contractor_wo} for r in out]
+
+
+# -- read functions for Billing and the reports (stage 4 brief 2.4) -------------------------------
+def _result_dicts(results) -> list[dict]:
+    results = results.select_related("asset__asset_class__group", "asset__location").prefetch_related(
+        "work_orders__frequency")
+    out = []
+    for r in results.order_by("asset__asset_ref", "id"):
+        a = r.asset
+        out.append({
+            "result_id": r.pk, "asset_id": a.pk, "asset_ref": a.asset_ref,
+            "class_id": a.asset_class_id, "class_name": a.asset_class.name, "group_id": a.asset_class.group_id,
+            "rate_variant": a.rate_variant, "result": r.result, "date_serviced": r.date_serviced,
+            "location_path": " / ".join(a.location.path()),
+            "work_orders": [
+                {"frequency_id": w.frequency_id, "frequency_code": w.frequency.code, "rule_id": w.rule_id}
+                for w in sorted(r.work_orders.all(), key=lambda w: (w.frequency.months, w.pk))],
+        })
+    return out
+
+
+def approved_results(return_id: int) -> list[dict]:
+    """One dict per RoundResult written by the return. Asset values are as they are now (at approval, when billing reads)."""
+    return _result_dicts(RoundResult.objects.filter(source_return_id=return_id))
+
+
+def round_results(round_id: int) -> list[dict]:
+    """The same for every result of the round."""
+    return _result_dicts(RoundResult.objects.filter(round_id=round_id))

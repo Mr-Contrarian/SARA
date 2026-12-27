@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 REQUIRED_PAGES = [
     "contract-builder", "class-library", "work-order-rules", "sheet-designer", "round-generator",
-    "return-review", "asset-register", "rate-card", "labour-card", "severity-scales", "quote-builder",
+    "return-review", "asset-register", "rate-card", "labour-card", "severity-scales", "quote-builder", "billing",
     "reports", "help-mode", "user-accounts",
 ]
 

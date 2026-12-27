@@ -15,6 +15,7 @@ GROUPS = {
     "returns": "sara/modules/returns/",
     "pricing": "sara/modules/pricing/",
     "quotes": "sara/modules/quotes/",
+    "billing": "sara/modules/billing/",
     "reports": "sara/modules/reports/",
     "demo": "sara/demo/",
 }
