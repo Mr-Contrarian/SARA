@@ -6,6 +6,8 @@ request record the user (clarification 1).
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -41,14 +43,17 @@ def delete_site_results(site_id: int) -> int:
 
 
 # -- upload and staging ------------------------------------------------------------------------
-def stage_return(copy_id: int, data: bytes, user) -> int:
-    """Check and stage a returned workbook. Refuses with ValidationError (nothing stored)."""
+def stage_return(copy_id: int, data: bytes, user, file_name: str = "") -> int:
+    """Check and stage a returned workbook. Refuses with ValidationError (nothing stored).
+
+    `file_name` is the uploaded file's name (kept to name the marked workbook of a send back).
+    """
     info = rounds_api.copy_info(copy_id)
     _wb, _meta, sheets = reader.check_workbook(copy_id, info, data)
     if Return.objects.filter(copy_id=copy_id, status=Return.Status.STAGED).exists():
         raise ValidationError(f"Copy {info['copy_number']} already has a return waiting for review. Reject it first.")
     with acting_user(user), transaction.atomic():
-        ret = Return(copy_id=copy_id, uploaded_by=user)
+        ret = Return(copy_id=copy_id, uploaded_by=user, original_name=file_name[:255])
         ret.file.save(f"return_{info['site_code']}_copy{info['copy_number']}.xlsx", ContentFile(data), save=False)
         ret.save()
         rounds_api.set_copy_status(copy_id, "returned")
@@ -104,7 +109,11 @@ def _refresh(ret):
             keep.add(key)
             if key not in existing:
                 existing[key] = ReturnException.objects.create(
-                    return_ref=ret, row=ev.row, kind=fnd.kind, message=key[2], actions=ev_mod.KINDS[fnd.kind])
+                    return_ref=ret, row=ev.row, kind=fnd.kind, message=key[2], actions=ev_mod.KINDS[fnd.kind],
+                    column_key=fnd.column)
+            elif existing[key].column_key != fnd.column:
+                existing[key].column_key = fnd.column
+                existing[key].save()
     for key, exc in existing.items():
         if key not in keep:
             exc.delete()
@@ -130,7 +139,33 @@ def _left(ret):
 
 
 # -- resolve, reject -------------------------------------------------------------------------------
-def resolve(exception_id: int, action: str, user, picked_id: int | None = None) -> None:
+ROUTINE_KINDS = ("read_only_changed", "new_location", "unknown_initials", "child_elsewhere", "no_result")
+
+
+def _bare(exc) -> str:
+    prefix = f"{exc.row.sheet} row {exc.row.row_number}: " if exc.row_id else ""
+    return exc.message[len(prefix):] if prefix and exc.message.startswith(prefix) else exc.message
+
+
+def _similar(exc):
+    """Other unresolved exceptions of the same return, kind and message (after the row prefix), rows not skipped."""
+    bare = _bare(exc)
+    return [e for e in ReturnException.objects.filter(
+        return_ref_id=exc.return_ref_id, kind=exc.kind, resolution="", row__skipped=False
+    ).exclude(pk=exc.pk).select_related("row") if _bare(e) == bare]
+
+
+def _set(exc, action, picked_id, user):
+    exc.resolution = action
+    exc.picked_id = picked_id if action == "pick" else None
+    exc.resolved_by = user
+    exc.resolved_at = timezone.now()
+    exc.save()
+
+
+def resolve(exception_id: int, action: str, user, picked_id: int | None = None,
+            apply_to_similar: bool = False) -> int:
+    """Resolve one exception; with apply_to_similar also its look-alikes. Returns how many were resolved."""
     exc = ReturnException.objects.select_related("return_ref", "row").get(pk=exception_id)
     ret = _staged(exc.return_ref_id)
     if action not in exc.actions:
@@ -138,12 +173,49 @@ def resolve(exception_id: int, action: str, user, picked_id: int | None = None) 
     if action == "pick" and picked_id not in {c["id"] for c in pick_choices(exc.pk)}:
         raise ValidationError("That choice is not valid for this exception.")
     with acting_user(user), transaction.atomic():
-        exc.resolution = action
-        exc.picked_id = picked_id if action == "pick" else None
-        exc.resolved_by = user
-        exc.resolved_at = timezone.now()
-        exc.save()
+        _set(exc, action, picked_id, user)
+        done = 1
+        if apply_to_similar and action != "skip_row":
+            for other in _similar(exc):
+                if action not in other.actions:
+                    continue
+                if action == "pick" and picked_id not in {c["id"] for c in pick_choices(other.pk)}:
+                    continue
+                _set(other, action, picked_id, user)
+                done += 1
         _refresh(ret)
+    return done
+
+
+def similar_count(exception_id: int) -> int:
+    """How many other unresolved exceptions the same resolution would also cover."""
+    exc = ReturnException.objects.select_related("row").get(pk=exception_id)
+    if exc.resolution or (exc.row_id and exc.row.skipped):
+        return 0
+    return len(_similar(exc))
+
+
+def accept_routine(return_id: int, user) -> dict:
+    """Accept every unresolved routine exception in one pass; returns the count per kind (kinds above 0)."""
+    ret = _staged(return_id)
+    counts = {}
+    with acting_user(user), transaction.atomic():
+        for exc in ret.exceptions.filter(resolution="", row__skipped=False, kind__in=ROUTINE_KINDS).order_by("pk"):
+            if "accept" in exc.actions:
+                _set(exc, "accept", None, user)
+                counts[exc.kind] = counts.get(exc.kind, 0) + 1
+        _refresh(ret)
+    return counts
+
+
+def routine_open(return_id: int) -> dict:
+    """Unresolved routine exceptions by kind (the screen's button count)."""
+    out = {}
+    for kind in ReturnException.objects.filter(
+            return_ref_id=return_id, resolution="", row__skipped=False, kind__in=ROUTINE_KINDS
+    ).values_list("kind", flat=True):
+        out[kind] = out.get(kind, 0) + 1
+    return out
 
 
 def pick_choices(exception_id: int) -> list[dict]:
@@ -164,11 +236,98 @@ def pick_choices(exception_id: int) -> list[dict]:
 def reject(return_id: int, user) -> None:
     ret = _staged(return_id)
     with acting_user(user), transaction.atomic():
-        ret.status = Return.Status.REJECTED
-        ret.rejected_by = user
-        ret.rejected_at = timezone.now()
-        ret.save()
-        rounds_api.set_copy_status(ret.copy_id, "issued")
+        _reject(ret, user)
+
+
+def _reject(ret, user) -> None:
+    ret.status = Return.Status.REJECTED
+    ret.rejected_by = user
+    ret.rejected_at = timezone.now()
+    ret.save()
+    rounds_api.set_copy_status(ret.copy_id, "issued")
+
+
+# -- send back (stage 3b-3 brief 5) ----------------------------------------------------------------
+MARK_FILL = "FFF0C8"
+MARK_AUTHOR = "SARA"
+NOT_DATA_SHEETS = ("Tasks", "Help", "Lists", "Meta")
+FIRST_VISIBLE_COLUMN = 3  # column C; A holds the hidden asset ref
+
+
+def sent_back_name(ret) -> str:
+    """`{stem of the uploaded file}_sent-back.xlsx`; the issued file's stem when the name was not kept."""
+    stem = Path(ret.original_name).stem if ret.original_name else Path(rounds_api.file_name(ret.copy)).stem
+    return f"{stem}_sent-back.xlsx"
+
+
+def _annotated(ret) -> tuple[bytes, int]:
+    """The uploaded workbook with the open exceptions marked (formatting and comments only)."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    from openpyxl.comments import Comment
+    from openpyxl.styles import PatternFill
+
+    ret.file.open("rb")
+    try:
+        wb = load_workbook(BytesIO(ret.file.read()))
+    finally:
+        ret.file.close()
+    issued = load_workbook(BytesIO(rounds_api.copy_info(ret.copy_id)["file"]))
+    marks = PatternFill("solid", start_color=MARK_FILL, end_color=MARK_FILL)
+    for ws in wb.worksheets:
+        if ws.title in NOT_DATA_SHEETS:
+            continue
+        base = issued[ws.title] if ws.title in issued.sheetnames else None
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.comment is not None and cell.comment.author == MARK_AUTHOR:
+                    cell.comment = None
+                if base is not None and cell.row <= base.max_row and cell.column <= base.max_column:
+                    cell.fill = copy_style(base.cell(row=cell.row, column=cell.column).fill)
+                else:
+                    cell.fill = PatternFill(fill_type=None)
+    notes: dict[tuple[str, int, int], list[str]] = {}
+    for exc in ret.exceptions.filter(resolution="", row__isnull=False, row__skipped=False
+                                     ).select_related("row").order_by("pk"):
+        ws = wb[exc.row.sheet] if exc.row.sheet in wb.sheetnames else None
+        if ws is None:
+            continue
+        col = next((c.column for c in ws[1] if exc.column_key and c.value == exc.column_key), FIRST_VISIBLE_COLUMN)
+        prefix = f"{exc.row.sheet} row {exc.row.row_number}: "
+        text = exc.message[len(prefix):] if exc.message.startswith(prefix) else exc.message
+        notes.setdefault((exc.row.sheet, exc.row.row_number, col), []).append(text)
+    for (sheet, row, col), lines in notes.items():
+        cell = wb[sheet].cell(row=row, column=col)
+        cell.fill = marks
+        cell.comment = Comment("\n".join(lines), MARK_AUTHOR)
+    out = BytesIO()
+    wb.save(out)
+    return out.getvalue(), sum(len(v) for v in notes.values())
+
+
+def copy_style(fill):
+    from copy import copy
+
+    return copy(fill)
+
+
+def open_marked_count(return_id: int) -> int:
+    """How many open exceptions a send back would mark (those on rows that are not skipped)."""
+    return ReturnException.objects.filter(
+        return_ref_id=return_id, resolution="", row__isnull=False, row__skipped=False).count()
+
+
+def send_back(return_id: int, user) -> int:
+    """Mark the technician's file with the open exceptions, store it, then reject the return."""
+    ret = _staged(return_id)
+    with acting_user(user), transaction.atomic():
+        data, _n = _annotated(ret)
+        ret.sent_back_file.save(sent_back_name(ret), ContentFile(data), save=False)
+        ret.sent_back_by = user
+        ret.sent_back_at = timezone.now()
+        _reject(ret, user)
+    return ret.pk
 
 
 # -- review --------------------------------------------------------------------------------------

@@ -1,0 +1,19 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Accept routine exceptions - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Accept routine exceptions {% help_icon "return-review.fixing-many-at-once" %}</h1>
+{% if total %}
+<p>Accept {{ total }} routine exception{{ total|pluralize }} on {{ title }}?</p>
+<ul>{% for label, n in counts %}<li>{{ n }} {{ label }}</li>{% endfor %}</ul>
+<p>Exceptions that need a decision of their own stay open.</p>
+{% else %}
+<p>There are no routine exceptions left to accept.</p>
+{% endif %}
+<form method="post" action="">{% csrf_token %}
+  {% if total %}<button type="submit" class="btn btn-primary">Accept routine exceptions</button>{% endif %}
+  <a class="btn" href="{% url 'returns:return_detail' ret.pk %}">Cancel</a>
+</form>
+</div>
+{% endblock %}

@@ -44,6 +44,26 @@ CLASSES = {
     "Access Control": [("Demo Card Reader", False, False, "22.00"), ("Demo Door Controller", True, True, "48.00")],
     "CCTV": [("Demo Fixed Camera", False, False, "26.00"), ("Demo Recorder", True, True, "72.00")],
 }
+# Stage 3b-3 (brief 3): two more subsystems, generated after everything above so seed 1 does not move.
+EXTRA_SUBSYSTEMS = ["Fire", "Intercom"]
+EXTRA_CLASSES = {
+    "Fire": [("Demo Smoke Detector", False, False, "15.00"), ("Demo Fire Panel", True, True, "80.00")],
+    "Intercom": [("Demo Intercom Station", False, False, "20.00"), ("Demo Intercom Master", True, True, "55.00")],
+}
+EXTRA_SUBSYSTEM_CODES = {"Fire": "SS-FIR", "Intercom": "SS-ICM"}
+EXTRA_CLASS_CODES = {
+    "Demo Smoke Detector": "AC-SMOK", "Demo Fire Panel": "AC-FIRE",
+    "Demo Intercom Station": "AC-ICST", "Demo Intercom Master": "AC-ICMA",
+}
+EXTRA_WO = {"Fire": "FIR", "Intercom": "ICM"}
+# site -> [(container class, class inside it, how many inside, index into the site's locations)]
+EXTRA_ASSETS = {
+    "DEMO-S1": [("Demo Fire Panel", "Demo Smoke Detector", 5, 0)],
+    "DEMO-S2": [("Demo Fire Panel", "Demo Smoke Detector", 3, 0), ("Demo Intercom Master", "Demo Intercom Station", 3, 1)],
+}
+# site -> subsystem -> frequencies with a rule over the whole site. DEMO-S1 has no Intercom assets.
+EXTRA_RULES = {"DEMO-S1": {"Fire": ["6M", "12M"], "Intercom": ["12M"]},
+               "DEMO-S2": {"Fire": ["6M", "12M"], "Intercom": ["6M", "12M"]}}
 TASKS = {
     "6M": ["Visual check of the device", "Functional test", "Record the result"],
     "12M": ["Visual check of the device", "Functional test", "Clean and inspect fixings", "Record the result"],
@@ -248,7 +268,80 @@ def generate(seed: int) -> dict:
     pricing_api.set_labour_role(class_name="Demo Service", role_name="Technician",
                                 default_rate=Decimal("95.00"), min_charge_hours=Decimal("1.00"))
     pricing_api.set_contract_labour_rate(contract_id=contract.pk, role_id=senior, rate_override=Decimal("130.00"))
+    # Stage 3b-3: Fire and Intercom come last, from their own generator, so nothing above moves.
+    _generate_extra_subsystems(seed, contract, client, manufacturer, sites, freq)
     return {"created": True}
+
+
+def _generate_extra_subsystems(seed, contract, client, manufacturer, sites, freq) -> None:
+    rng = random.Random(seed + 1000)
+    classes = {}
+    for sub_name in EXTRA_SUBSYSTEMS:
+        sub = ClassGroup.objects.get(name=sub_name, parent__isnull=True)
+        for name, barcode, variant_req, _ in EXTRA_CLASSES[sub_name]:
+            classes[name] = AssetClass.objects.create(
+                group=sub, name=name, requires_barcode=barcode, rate_variant_required=variant_req, container=barcode)
+            AssetClassAlias.objects.create(asset_class=classes[name], alias=name.replace("Demo ", ""))
+            for code in FREQUENCIES:
+                class_api.set_task_list(classes[name].pk, freq[code].pk, TASKS[code])
+    for site, _ in sites.values():
+        class_api.copy_presets_to_site(site.pk)  # the new classes' lists; existing site lists stay
+
+    def make(site, location, class_name, i, parent=None):
+        ac = classes[class_name]
+        values = {
+            "description": f"{ac.name} {i + 1:02d}", "manufacturer": manufacturer.name,
+            "model": f"DM-{rng.randrange(100, 999)}", "serial": f"DS{seed:03d}{site.code[-1]}{i + 1:04d}",
+        }
+        if ac.requires_barcode:
+            values["barcode"] = f"DB{seed:03d}{site.code[-1]}{i + 1:04d}"
+        variant = VARIANTS[i % 2] if ac.rate_variant_required else ""
+        asset = Asset(site=site, location=location, asset_class=ac, values=values, rate_variant=variant, parent=parent)
+        asset.full_clean()
+        asset.save()
+        if site.code == "DEMO-S1":
+            asset.values["client_asset_id"] = f"CA-{asset.asset_ref}"
+        if not ac.container:
+            asset.values["date_installed"] = f"2024-{i % 12 + 1:02d}-15"
+        if site.code == "DEMO-S1" or not ac.container:
+            asset.full_clean()
+            asset.save()
+        return asset
+
+    for code, groups in EXTRA_ASSETS.items():
+        site, locations = sites[code]
+        i = ASSETS_PER_SITE
+        for container_class, child_class, count, where in groups:
+            location = locations[where]
+            panel = make(site, location, container_class, i)
+            i += 1
+            for _ in range(count):
+                make(site, location, child_class, i, parent=panel)
+                i += 1
+
+    for sub_name in EXTRA_SUBSYSTEMS:
+        ClientClassCode.objects.create(
+            client=client, class_group=ClassGroup.objects.get(name=sub_name, parent__isnull=True),
+            code=EXTRA_SUBSYSTEM_CODES[sub_name])
+        for name, *_ in EXTRA_CLASSES[sub_name]:
+            ClientClassCode.objects.create(client=client, asset_class=classes[name], code=EXTRA_CLASS_CODES[name])
+        for name, _, variant_req, price in EXTRA_CLASSES[sub_name]:
+            for fcode in FREQUENCIES:
+                for variant in (VARIANTS if variant_req else [""]):
+                    uplift = Decimal("12.00") if variant == "Large" else Decimal("0")
+                    base = Decimal(price) * (Decimal("1") if fcode == "6M" else Decimal("1.5"))
+                    pricing_api.set_rate_line(
+                        contract_id=contract.pk, kind="service", asset_class_id=classes[name].pk,
+                        frequency_id=freq[fcode].pk, variant=variant, unit_price=(base + uplift).quantize(Decimal("0.01")))
+
+    for code, (site, _) in sites.items():
+        for sub_name in EXTRA_SUBSYSTEMS:
+            sub = ClassGroup.objects.get(name=sub_name, parent__isnull=True)
+            for fcode in EXTRA_RULES[code][sub_name]:
+                wo = f"{code}-{EXTRA_WO[sub_name]}-{fcode}"
+                rules_api.upsert_rule(
+                    contract_id=contract.pk, site_id=site.pk, class_group_id=sub.pk, frequency_id=freq[fcode].pk,
+                    valid_from=date(2026, 1, 1), client_wo="C-" + wo, contractor_wo="K-" + wo)
 
 
 def dump() -> dict:

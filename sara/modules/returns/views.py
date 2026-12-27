@@ -2,6 +2,7 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -88,7 +89,7 @@ def upload(request):
             errors = ["Choose the workbook file to upload."]
         else:
             try:
-                ret = api.stage_return(int(chosen), f.read(), request.user)
+                ret = api.stage_return(int(chosen), f.read(), request.user, file_name=f.name)
                 return redirect("returns:return_detail", return_id=ret)
             except ValidationError as exc:
                 errors = _errors(exc)
@@ -120,14 +121,22 @@ def return_detail(request, return_id):
     for e in data["exceptions"]:
         e["buttons"] = [{"action": a, "label": ACTION_LABELS[a]} for a in e["actions"] if a != "pick"]
         e["choices"] = api.pick_choices(e["id"]) if "pick" in e["actions"] else []
+        e["similar"] = api.similar_count(e["id"]) if can_change and not e["resolution"] else 0
+    routine = sum(api.routine_open(ret.pk).values()) if can_change else 0
     context = {"ret": ret, "data": data, "can_change": can_change, "history": _history(ret),
-               "staged": ret.status == Return.Status.STAGED}
+               "staged": ret.status == Return.Status.STAGED, "routine": routine,
+               "marked_name": api.sent_back_name(ret) if ret.sent_back_file else ""}
     actions = []
     if can_change:
         actions = [
             {"label": "Approve", "url": reverse("returns:approve", args=[ret.pk]), "method": "post", "primary": True},
+            {"label": "Send back to technician", "url": reverse("returns:send_back", args=[ret.pk]), "method": "get",
+             "primary": False},
             {"label": "Reject", "url": reverse("returns:reject", args=[ret.pk]), "method": "get", "primary": False},
         ]
+    if ret.sent_back_file:
+        actions.append({"label": "Download the marked workbook", "url": reverse("returns:download_marked", args=[ret.pk]),
+                        "method": "get", "primary": False})
     return screens.render_record(
         request, RETURN_RECORD, context, _title(ret),
         badge={"label": ret.get_status_display(), "tone": TONES.get(ret.status, "neutral")},
@@ -140,11 +149,70 @@ def resolve(request, exception_id):
     exc = get_object_or_404(ReturnException, pk=exception_id)
     picked = request.POST.get("picked_id", "")
     try:
-        api.resolve(exc.pk, request.POST.get("action", ""), request.user, int(picked) if picked.isdigit() else None)
+        n = api.resolve(exc.pk, request.POST.get("action", ""), request.user, int(picked) if picked.isdigit() else None,
+                        apply_to_similar=request.POST.get("apply_to_similar") == "1")
+        if n > 1:
+            messages.success(request, f"{n} exceptions resolved.")
     except ValidationError as err:
         for m in _errors(err):
             messages.error(request, m)
     return redirect(reverse("returns:return_detail", args=[exc.return_ref_id]) + "#panel-exceptions")
+
+
+ROUTINE_LABELS = {
+    "read_only_changed": "read-only change", "new_location": "new location", "unknown_initials": "unknown initials",
+    "child_elsewhere": "child elsewhere", "no_result": "no result",
+}
+
+
+def _routine_text(counts):
+    return ", ".join(f"{n} {ROUTINE_LABELS[k]}" for k, n in counts.items())
+
+
+@require_perm(CHANGE)
+def accept_routine(request, return_id):
+    ret = get_object_or_404(Return.objects.select_related("copy__round__site"), pk=return_id)
+    if request.method != "POST":
+        counts = api.routine_open(ret.pk)
+        return render(request, "returns/accept_routine.html", {
+            "ret": ret, "title": _title(ret), "counts": [(ROUTINE_LABELS[k], n) for k, n in counts.items()],
+            "total": sum(counts.values()), "crumb_here": "Accept routine exceptions",
+            "crumbs": [("Home", "/"), ("Returns", reverse("returns:return_list")),
+                       (_title(ret), reverse("returns:return_detail", args=[ret.pk]))]})
+    try:
+        counts = api.accept_routine(ret.pk, request.user)
+        messages.success(request, f"Accepted {sum(counts.values())} routine exceptions"
+                         + (f" ({_routine_text(counts)})." if counts else "."))
+    except ValidationError as err:
+        for m in _errors(err):
+            messages.error(request, m)
+    return redirect(reverse("returns:return_detail", args=[ret.pk]) + "#panel-exceptions")
+
+
+@require_perm(CHANGE)
+def send_back(request, return_id):
+    ret = get_object_or_404(Return.objects.select_related("copy__round__site"), pk=return_id)
+    if request.method != "POST":
+        n = api.open_marked_count(ret.pk) if ret.status == Return.Status.STAGED else 0
+        return render(request, "returns/send_back.html", {
+            "ret": ret, "title": _title(ret), "n": n, "crumb_here": "Send back to technician",
+            "crumbs": [("Home", "/"), ("Returns", reverse("returns:return_list")),
+                       (_title(ret), reverse("returns:return_detail", args=[ret.pk]))]})
+    try:
+        api.send_back(ret.pk, request.user)
+        messages.success(request, "Return sent back. The copy is issued again; download the marked workbook below.")
+    except ValidationError as err:
+        for m in _errors(err):
+            messages.error(request, m)
+    return redirect("returns:return_detail", return_id=ret.pk)
+
+
+@require_perm(VIEW)
+def download_marked(request, return_id):
+    ret = get_object_or_404(Return, pk=return_id)
+    if not ret.sent_back_file:
+        raise Http404("This return was not sent back.")
+    return FileResponse(ret.sent_back_file.open("rb"), as_attachment=True, filename=api.sent_back_name(ret))
 
 
 @require_perm(CHANGE)

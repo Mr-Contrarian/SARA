@@ -55,7 +55,7 @@ RANK = {k: i for i, k in enumerate(KINDS)}
 class Finding:
     kind: str
     message: str  # without the "{sheet} row {row}: " prefix
-    col: int = 0
+    column: str = ""  # row-1 key of the cell the finding is about; blank for the whole row
 
 
 @dataclass
@@ -180,7 +180,7 @@ def _parse_date(text):
         return None
 
 
-def _bad(ctx, key, value, col):
+def _bad(ctx, key, value, col=""):
     label = ctx.label(key)
     return Finding("bad_value", f"{label}: '{value}' is not a valid {label}.", col)
 
@@ -242,14 +242,15 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     cells = row.cells
     f = ev.findings
 
-    def add(kind, message, col=0):
-        f.append(Finding(kind, message, col))
+    def add(kind, message, column=""):
+        f.append(Finding(kind, message, column))
 
     def resolution(kind, message):
         e = rres.get((kind, message))
         return e.resolution if e else ""
 
-    col_of = {k: i for i, k in enumerate(keys)}
+    def col(key):
+        return key if key in keys else ""
     ev.asset = row.asset
     info_ref = cells.get("asset_ref", "")
     if row.kind == ReturnRow.Kind.BLANK and row.asset_id is None and not info_ref:
@@ -285,10 +286,10 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             if new_v != old_v and rounds_api.cell_text(cells.get(key)) != rounds_api.cell_text(issued.get(key)):
                 changed[key] = (old_v, new_v)
     for key, (old_v, new_v) in list(changed.items()):
-        col = ctx.columns.get(key)
-        if col and col["read_only"] and not is_new:
+        cdef = ctx.columns.get(key)
+        if cdef and cdef["read_only"] and not is_new:
             add("read_only_changed", f"{ctx.label(key)} is read-only; the change to '{new_v}' will not be applied.",
-                col_of.get(key, 0))
+                col(key))
             del changed[key]
 
     # -- class -----------------------------------------------------------------------------
@@ -296,14 +297,14 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     if is_new or "asset_class" in changed:
         found, finding = _class_for(ctx, row, rres)
         if is_new and not _text(cells, "asset_class"):
-            add("missing_required", f"{ctx.label('asset_class')} is required.", col_of.get("asset_class", 0))
+            add("missing_required", f"{ctx.label('asset_class')} is required.", col("asset_class"))
         elif finding is not None:
-            f.append(Finding(finding.kind, finding.message, col_of.get("asset_class", 0)))
+            f.append(Finding(finding.kind, finding.message, col("asset_class")))
         if found is not None:
             if not is_new and found.pk != asset.asset_class_id:
                 ev.class_changed = True
                 add("class_changed", f"class changes from {ctx.class_display(asset.asset_class)} to "
-                    f"{ctx.class_display(found)}.", col_of.get("asset_class", 0))
+                    f"{ctx.class_display(found)}.", col("asset_class"))
                 ac = found
             elif is_new:
                 ac = found
@@ -317,12 +318,12 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         levels = tuple(_text(cells, k) if k in changed else levels_now[i] for i, k in enumerate(LEVEL_KEYS))
     if (is_new or any(k in changed for k in LEVEL_KEYS)) and any(k in changed for k in LEVEL_KEYS) or is_new:
         if not levels[0]:
-            add("missing_required", f"{ctx.label('level1')} is required.", col_of.get("level1", 0))
+            add("missing_required", f"{ctx.label('level1')} is required.", col("level1"))
         else:
             gap = next((i for i in range(1, 4) if levels[i] and not levels[i - 1]), None)
             if gap is not None:
                 add("bad_value", f"{ctx.label(LEVEL_KEYS[gap])}: '{levels[gap]}' is not a valid "
-                    f"{ctx.label(LEVEL_KEYS[gap])}.", col_of.get(LEVEL_KEYS[gap], 0))
+                    f"{ctx.label(LEVEL_KEYS[gap])}.", col(LEVEL_KEYS[gap]))
             else:
                 existing = ctx.location_of(levels)
                 if existing is not None:
@@ -330,7 +331,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
                 else:
                     path = " / ".join(p for p in levels if p)
                     msg = f"location {path} is new."
-                    add("new_location", msg, col_of.get(next((k for k in level_keys), ""), 0))
+                    deepest = next((k for k in reversed(LEVEL_KEYS) if levels[LEVEL_KEYS.index(k)] and k in keys), "")
+                    add("new_location", msg, deepest)
                     r = rres.get(("new_location", msg))
                     if r is not None and r.resolution == "pick" and r.picked_id in ctx.location_by_id:
                         loc = ctx.location_by_id[r.picked_id]
@@ -370,7 +372,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         if m is not None:
             return m.name
         msg = f"manufacturer '{text}' is not in the list."
-        add("unknown_manufacturer", msg, col_of.get(key, 0))
+        add("unknown_manufacturer", msg, col(key))
         r = rres.get(("unknown_manufacturer", msg))
         if r is not None and r.resolution == "pick":
             picked = Manufacturer.objects.filter(pk=r.picked_id).first()
@@ -410,7 +412,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
                     for msg in e.messages:
                         label = ctx.label(key)
                         add("bad_value", msg if msg.startswith(label) or msg.startswith(fld.label) or " is already used by " in msg
-                            else f"{label}: '{text}' is not a valid {label}.", col_of.get(key, 0))
+                            else f"{label}: '{text}' is not a valid {label}.", col(key))
                         if " is already used by " in msg:
                             pass
                 value = None
@@ -430,7 +432,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
                 token = (key, str(value).lower())
                 if token in seen_unique and seen_unique[token] != row.id:
                     other = next((d.row.row_number for d in done if d.row.id == seen_unique[token]), "?")
-                    add("duplicate_value", f"{ctx.label(key)} {value} is also on row {other}.", col_of.get(key, 0))
+                    add("duplicate_value", f"{ctx.label(key)} {value} is also on row {other}.", col(key))
                 else:
                     seen_unique[token] = row.id
     ev.evidence = {**values}
@@ -441,10 +443,10 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     if ac is not None and ac.rate_variant_required and not (
             ev.rate_variant if ev.rate_variant is not None else (asset.rate_variant if asset else "")
             ) and (is_new or "rate_variant" in changed or not (asset and asset.rate_variant)):
-        add("missing_required", f"{ctx.label('rate_variant')} is required.", col_of.get("rate_variant", 0))
+        add("missing_required", f"{ctx.label('rate_variant')} is required.", col("rate_variant"))
     if ac is not None and ac.container and ctx.barcode_key and is_new and not (
             values.get(ctx.barcode_key) or ev.set_values.get(ctx.barcode_key)):
-        add("missing_required", f"{ctx.label(ctx.barcode_key)} is required.", col_of.get(ctx.barcode_key, 0))
+        add("missing_required", f"{ctx.label(ctx.barcode_key)} is required.", col(ctx.barcode_key))
     if ctx.barcode_key:
         ev.barcode = str(ev.set_values.get(ctx.barcode_key)
                          or ((asset.values or {}).get(ctx.barcode_key, "") if asset else ""))
@@ -456,7 +458,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         result = RESULTS.get(raw_result.lower(), "")
         if not result or (is_new and result == REMOVED):
             add("bad_value", f"{ctx.label('result')}: '{raw_result}' is not a valid {ctx.label('result')}.",
-                col_of.get("result", 0))
+                col("result"))
             result = ""
     elif is_new:
         result = NEW
@@ -469,43 +471,43 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     required = ["tech_initials", "date_serviced"] if filled else []
     if result == FAIL:
         required += ["defect_description", "defect_severity"]
-    for key, col in ctx.columns.items():
-        if filled and col["required"] and key not in required and not _text(cells, key) and key in keys \
+    for key, cdef in ctx.columns.items():
+        if filled and cdef["required"] and key not in required and not _text(cells, key) and key in keys \
                 and key not in ("subsystem",):
             if not (key in LEVEL_KEYS and key in changed):
                 required.append(key)
     for key in required:
         if key in keys and not _text(cells, key):
-            add("missing_required", f"{ctx.label(key)} is required.", col_of.get(key, 0))
+            add("missing_required", f"{ctx.label(key)} is required.", col(key))
         elif key not in keys and key in ("tech_initials", "date_serviced"):
-            add("missing_required", f"{ctx.label(key)} is required.", 0)
+            add("missing_required", f"{ctx.label(key)} is required.")
     if when:
         ev.date_serviced = _parse_date(when)
         if ev.date_serviced is None:
             add("bad_value", f"{ctx.label('date_serviced')}: '{when}' is not a valid {ctx.label('date_serviced')}.",
-                col_of.get("date_serviced", 0))
+                col("date_serviced"))
     severity = None
     sev_text = _text(cells, "defect_severity")
     if sev_text:
         severity = ctx.levels.get(sev_text.lower())
         if severity is None:
             add("bad_value", f"{ctx.label('defect_severity')}: '{sev_text}' is not a valid "
-                f"{ctx.label('defect_severity')}.", col_of.get("defect_severity", 0))
+                f"{ctx.label('defect_severity')}.", col("defect_severity"))
     if initials:
         parts = [p.strip() for p in initials.split("/") if p.strip()]
         known = [ctx.techs[p.lower()] for p in parts if p.lower() in ctx.techs]
         ev.technician_ids = [t.pk for t in known]
         if len(known) != len(parts) or not parts:
-            add("unknown_initials", f"initials '{initials}' are not all technicians.", col_of.get("tech_initials", 0))
+            add("unknown_initials", f"initials '{initials}' are not all technicians.", col("tech_initials"))
     defect_text = any(_text(cells, k) for k in (
         "defect_description", "defect_severity", "defect_material", "defect_labour", "defect_plant"))
     if result and result != FAIL and defect_text:
         msg = f"a defect is described but the result is {result}."
-        add("defect_on_pass", msg, col_of.get("defect_description", 0))
+        add("defect_on_pass", msg, col("defect_description"))
         if resolution("defect_on_pass", msg) == "accept":
             for key in ("defect_description", "defect_severity"):
                 if not _text(cells, key):
-                    add("missing_required", f"{ctx.label(key)} is required.", col_of.get(key, 0))
+                    add("missing_required", f"{ctx.label(key)} is required.", col(key))
     raise_defect = result == FAIL or (
         result and any(e.kind == "defect_on_pass" and e.resolution == "accept" for e in rres.values()))
     if raise_defect and severity is not None and _text(cells, "defect_description"):
@@ -524,13 +526,13 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         in_return = new_containers.get(pb.lower())
         if parent is None and in_return is None:
             add("parent_unresolved", f"parent barcode {pb} is not a container on this site.",
-                col_of.get("parent_barcode", 0))
+                col("parent_barcode"))
         elif ev.levels is not None:
             where = parent.location if parent is not None else next(
                 (d.levels for d in done if d.row.id == in_return), None)
             plevels = (where.level1, where.level2, where.level3, where.level4) if parent is not None else where
             if plevels is not None and tuple(plevels) != tuple(ev.levels):
-                add("child_elsewhere", "the asset is not at its parent's location.", col_of.get("parent_barcode", 0))
+                add("child_elsewhere", "the asset is not at its parent's location.", col("parent_barcode"))
 
     # -- removal of a container with children ---------------------------------------------------
     if result == REMOVED and asset is not None:

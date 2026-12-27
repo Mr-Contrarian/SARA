@@ -45,7 +45,8 @@ def test_demo_meets_brief_shape():
     assert len(refs) == len(set(refs))
     classes = {a.asset_class for a in Asset.objects.all()}
     per_subsystem = Counter(c.subsystem.name for c in classes)
-    assert len(per_subsystem) == 3 and min(per_subsystem.values()) >= 2
+    assert set(per_subsystem) == {"Intruder Detection", "Access Control", "CCTV", "Fire", "Intercom"}
+    assert min(per_subsystem.values()) >= 2
     assert any(c.rate_variant_required for c in classes)
     rules = rules_api.list_rules(contract.pk)
     assert {r["billing_mode"] for r in rules} == {"fixed_per_round", "per_asset"}
@@ -129,6 +130,61 @@ def test_golden(update_golden):
     assert current == GOLDEN.read_text(encoding="utf-8")
 
 
+FIXTURE_3B2 = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_seed1_3b2.json"
+NEW_CLASSES = {"Demo Smoke Detector", "Demo Fire Panel", "Demo Intercom Station", "Demo Intercom Master"}
+
+
+def test_seed1_existing_subsystems_do_not_move_in_3b3():
+    """Brief 9.6: refs, classes, locations, values of the first three subsystems equal the 3b-2 dump."""
+    old = json.loads(FIXTURE_3B2.read_text(encoding="utf-8"))
+    run("sara_demo", "--seed", "1")
+    new = json.loads(run("sara_demo_dump"))
+    assert new["assets"][:len(old["assets"])] == old["assets"]  # same refs, in the same order
+    assert all(a["class"] in NEW_CLASSES for a in new["assets"][len(old["assets"]):])
+    assert [c for c in new["classes"] if c["name"] not in NEW_CLASSES] == old["classes"]
+    assert new["locations"] == old["locations"]
+    for key in ("task_lists", "work_order_rules", "rate_lines", "client_class_codes", "site_task_lists"):
+        kept = [r for r in new[key] if r.get("class") not in NEW_CLASSES and r.get("subsystem") not in ("Fire", "Intercom")
+                and r.get("group") not in ("Fire", "Intercom")]
+        assert kept == old[key], key
+
+
+def test_stage_3b3_new_subsystems_shape():
+    run("sara_demo", "--seed", "1")
+    dump = json.loads(run("sara_demo_dump"))
+    by_site = Counter((a["site"], a["class"]) for a in dump["assets"] if a["class"] in NEW_CLASSES)
+    assert by_site == Counter({
+        ("DEMO-S1", "Demo Fire Panel"): 1, ("DEMO-S1", "Demo Smoke Detector"): 5,
+        ("DEMO-S2", "Demo Fire Panel"): 1, ("DEMO-S2", "Demo Smoke Detector"): 3,
+        ("DEMO-S2", "Demo Intercom Master"): 1, ("DEMO-S2", "Demo Intercom Station"): 3,
+    })
+    panels = {a["barcode"]: a for a in dump["assets"] if a["class"] in ("Demo Fire Panel", "Demo Intercom Master")}
+    for a in dump["assets"]:
+        if a["class"] in ("Demo Smoke Detector", "Demo Intercom Station"):
+            assert a["parent_barcode"] in panels and panels[a["parent_barcode"]]["site"] == a["site"]
+    rules = {(r["site"], r["subsystem"], r["frequency"]) for r in dump["work_order_rules"]}
+    assert {("DEMO-S1", "Intercom", "12M"), ("DEMO-S1", "Fire", "6M"), ("DEMO-S1", "Fire", "12M")} <= rules
+    assert ("DEMO-S1", "Intercom", "6M") not in rules
+    s1_ic = [a for a in dump["assets"] if a["site"] == "DEMO-S1" and a["class"].startswith("Demo Intercom")]
+    assert s1_ic == []  # S1's Intercom sheet is empty
+    lines = {(r["class"], r["frequency"], r["variant"]): r["unit_price"] for r in dump["rate_lines"] if r["kind"] == "service"}
+    assert lines[("Demo Smoke Detector", "6M", "")] == "15.00" and lines[("Demo Smoke Detector", "12M", "")] == "22.50"
+    assert lines[("Demo Fire Panel", "6M", "Small")] == "80.00" and lines[("Demo Fire Panel", "12M", "Large")] == "132.00"
+    assert lines[("Demo Intercom Master", "12M", "Large")] == "94.50"
+
+
+def test_reset_leaves_class_groups_and_removes_new_classes():
+    from sara.core.models import AssetClass, ClassGroup
+
+    groups = ClassGroup.objects.count()
+    from sara.demo import generator
+
+    run("sara_demo", "--seed", "1")
+    generator.reset()
+    assert ClassGroup.objects.count() == groups
+    assert not AssetClass.objects.filter(name__in=NEW_CLASSES).exists()
+
+
 def test_stage_3b1_demo_additions():
     from sara.core.models import AssetClass, ClientClassCode, Site
 
@@ -151,7 +207,11 @@ def test_stage_3b1_demo_additions():
              for c in ClientClassCode.objects.filter(client__code="DEMO")}
     assert codes["Intruder Detection"] == "SS-INT" and codes["CCTV"] == "SS-CCT" and codes["Access Control"] == "SS-ACC"
     assert codes["Demo Fixed Camera"] == "AC-FIXE" and codes["Demo PIR Detector"] == "AC-PIRD"  # letters only
-    assert len(codes) == 9
+    assert codes["Fire"] == "SS-FIR" and codes["Intercom"] == "SS-ICM"
+    assert (codes["Demo Smoke Detector"], codes["Demo Fire Panel"]) == ("AC-SMOK", "AC-FIRE")
+    assert (codes["Demo Intercom Station"], codes["Demo Intercom Master"]) == ("AC-ICST", "AC-ICMA")
+    subsystems, classes = 3 + 2, 6 + 4  # by subsystem, not one total
+    assert len(codes) == subsystems + classes
 
 
 def test_reset_removes_class_codes_and_site_lists():

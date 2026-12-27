@@ -24,6 +24,11 @@ class Return(Timestamped):
     rejected_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     rejected_at = models.DateTimeField(null=True, blank=True)
+    original_name = models.CharField(max_length=255, blank=True, help_text="The uploaded file's name.")
+    sent_back_file = models.FileField(upload_to="sent_back/", blank=True)
+    sent_back_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    sent_back_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-uploaded_at"]
@@ -103,6 +108,8 @@ class ReturnException(Timestamped):
     row = models.ForeignKey(ReturnRow, null=True, blank=True, on_delete=models.CASCADE, related_name="exceptions")
     kind = models.CharField(max_length=40)
     message = models.TextField()
+    column_key = models.CharField(
+        max_length=100, blank=True, help_text="Row-1 key of the cell this is about; blank for the whole row.")
     actions = models.JSONField(default=list, help_text="The allowed actions.")
     resolution = models.CharField(max_length=20, blank=True, choices=Resolution.choices)
     picked_id = models.IntegerField(null=True, blank=True, help_text="Id of the picked class, location or manufacturer.")

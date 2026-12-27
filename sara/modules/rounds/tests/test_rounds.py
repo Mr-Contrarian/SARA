@@ -264,8 +264,20 @@ def test_workbook_validations_and_lists(world):
     assert parent.errorStyle == "warning"
     tech = next(dv for dv in ws.data_validations.dataValidation if dv.formula1 == "SARA_Technicians")
     assert tech.errorStyle == "warning"  # AB/CD for two technicians
+    levels = [dv for dv in ws.data_validations.dataValidation
+              if dv.formula1 == "SARA_L1" or any(f"SARA_L{k}Val" in dv.formula1 for k in (2, 3, 4))]
+    assert len(levels) >= 3
+    for dv in levels:  # stage 3b-3 brief 1.1: a location found on site warns, never refuses
+        assert dv.errorStyle == "warning" and dv.showErrorMessage
+        assert dv.errorTitle == "New location"
+        assert dv.error == ("This location is not in SARA yet. Choose Yes to keep it; "
+                            "the coordinator confirms new locations on import.")
     assert all(dv.showErrorMessage and dv.errorStyle == "stop"
-               for dv in ws.data_validations.dataValidation if dv not in (parent, tech))
+               for dv in ws.data_validations.dataValidation if dv not in (parent, tech, *levels))
+    help_lines = [r[0].value for r in wb["Help"].iter_rows()]
+    at = help_lines.index("asset class and what you know about the asset, then set Result to New asset.")
+    assert help_lines[at + 1] == ("A location not in the list: type it in and choose Yes. "
+                                  "Your coordinator confirms it when the workbook comes back.")
     # filter over the header row and every data row; first data row is formatted as a date
     keys = {c.value: c.column_letter for c in ws[1] if c.value}
     last = ws.max_row

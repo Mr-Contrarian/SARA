@@ -11,3 +11,7 @@ The asset reference is the letter A and six digits, for example A000001. It is i
 An asset's location must belong to the asset's site. Status is active, removed or replaced; a replaced asset points to its replacement. The asset form shows one entry per field that applies to the asset's class, once the class is chosen. A class that is a container needs a barcode. The form also shows the suggested parents for the asset's location; see the containers page.
 
 Search the register by asset reference or by description. Typing a barcode exactly lists the asset with that barcode and, if it is a container, everything inside it.
+
+## Filtering assets by location
+
+In the Assets list, choose a site first. A filter then appears for each location level the site uses, titled with the site's own names (for example Building, Floor, Room). Each lists only the values found among the assets already narrowed by the site and the higher levels; choosing a level clears the lower ones. The Location column shows the full path (Block A / Ground / Main). Search matches the asset ref, the description, every location level and the barcode.

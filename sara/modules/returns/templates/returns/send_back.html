@@ -1,0 +1,13 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Send back to technician - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Send back to technician {% help_icon "return-review.sending-a-return-back" %}</h1>
+<p>The return is rejected and the technician's file is marked with the {{ n }} open exceptions. Continue?</p>
+<form method="post" action="">{% csrf_token %}
+  <button type="submit" class="btn btn-primary">Send back</button>
+  <a class="btn" href="{% url 'returns:return_detail' ret.pk %}">Cancel</a>
+</form>
+</div>
+{% endblock %}

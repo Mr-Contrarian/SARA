@@ -15,7 +15,7 @@ from django.core.management import call_command
 from django.test import override_settings
 from openpyxl import load_workbook
 
-from sara.core.models import AuditEntry, Asset, Contract, Defect, Frequency, Round, Site
+from sara.core.models import AuditEntry, Asset, Contract, Defect, Frequency, Location, Round, Site
 from sara.modules.returns import api as returns_api
 from sara.modules.returns.models import Return, ReturnException, ResultWorkOrder, RoundResult
 from sara.core.tests.helpers import rebuild_database
@@ -28,6 +28,8 @@ from sara.demo.generator import CAMERA_EXTRA_STEP, TASKS
 from tests.e2e.technician import LockedCell, fill
 
 NEW_COLUMNS = ["tech_notes", "defect_material", "defect_labour", "defect_plant"]
+MOVED = 2  # index of the asset the technician moves to the typed room
+PLANT_ROOM = {"level1": "Block A", "level2": "Ground", "level3": "Plant Room"}  # a room SARA does not have
 
 
 @pytest.fixture(scope="module")
@@ -105,6 +107,21 @@ def test_2_round(world):
             continue
         keys = [c.value for c in ws[1]]
         assert keys[keys.index("date_serviced") + 1:][:4] == NEW_COLUMNS
+    # 3b-3: a sheet for every covered subsystem; Intercom is covered at DEMO-S1 by a rule but has no assets there
+    assert {"Intruder Detection", "Access Control", "CCTV", "Fire", "Intercom"} <= set(wb.sheetnames)
+    intercom = wb["Intercom"]
+    assert not [r for r in range(3, intercom.max_row + 1) if intercom.cell(row=r, column=1).value]
+    # 3b-3: the location level cells warn and never refuse
+    for ws in wb.worksheets:
+        if ws.title in ("Tasks", "Help", "Lists", "Meta"):
+            continue
+        cols = {c.value: c.column_letter for c in ws[1] if c.value}
+        styles = {}
+        for dv in ws.data_validations.dataValidation:
+            for key in ("level1", "level2", "level3", "level4"):
+                if key in cols and any(str(rng).startswith(cols[key]) for rng in dv.sqref.ranges):
+                    styles[key] = dv.errorStyle
+        assert styles and set(styles.values()) == {"warning"}, ws.title
     world.update(round_id=rid, copy_id=cid, original=data)
 
 
@@ -123,7 +140,8 @@ def test_3_technician(world):
     today = date.today()
     service = {"tech_initials": "DT1", "date_serviced": today}
     actions = [
-        *[{"sheet": sheet, "ref": ref, "set": {"result": "Pass", **service}} for ref in c[:3]],
+        {"sheet": sheet, "ref": c[MOVED], "set": {"result": "Pass", **service, **PLANT_ROOM}},  # moved to a typed room
+        *[{"sheet": sheet, "ref": ref, "set": {"result": "Pass", **service}} for ref in c[:3] if ref != c[MOVED]],
         {"sheet": sheet, "ref": c[3], "set": {
             "result": "Fail - defect raised", **service, "defect_description": "Bracket cracked",
             "defect_severity": severity, "defect_material": "1 x detector", "defect_labour": "1 hour",
@@ -133,7 +151,7 @@ def test_3_technician(world):
         {"sheet": sheet, "ref": c[6], "set": {"result": "Removed", **service}},
         {"sheet": sheet, "ref": c[7], "set": {"result": "Not tested - no access", **service}},
         {"sheet": sheet, "blank": 1, "set": {
-            "level1": "Block A", "level2": "Ground", "level3": "Main", "asset_class": ws0.cell(row=3, column=[
+            **PLANT_ROOM, "asset_class": ws0.cell(row=3, column=[
                 x.column for x in ws0[1] if x.value == "asset_class"][0]).value,
             "description": "Added by the technician", "result": "New asset", **service}},
     ]
@@ -155,7 +173,7 @@ def test_3_technician(world):
     reported = set(c[:8])
     assert all(cell(ref, "result") is None for ref in row if ref not in reported)  # everything else unreported
     # the file reopens, untouched rows keep valid checksums (the serial row no longer matches), protection is on
-    assert _check_untouched_rows_valid(wb, {c[5]}) == []
+    assert _check_untouched_rows_valid(wb, {c[MOVED], c[5]}) == []  # the moved row and the serial row changed
     assert all(w.protection.sheet for w in wb.worksheets if w.title not in ("Lists", "Meta"))
     assert wb.security.lockStructure
     # the technician cannot write cells the protection locks
@@ -196,19 +214,51 @@ def test_4_import(world):
     assert not Return.objects.exists()
 
     before = list(Asset.objects.order_by("pk").values_list("pk", "asset_ref", "location_id", "values"))
-    ret = returns_api.stage_return(copy_id, world["returned"], user)
-    world["return_id"] = ret
+    ret = returns_api.stage_return(copy_id, world["returned"], user, file_name="Tech Upload.xlsx")
     assert list(Asset.objects.order_by("pk").values_list("pk", "asset_ref", "location_id", "values")) == before
     assert not RoundResult.objects.exists() and not Defect.objects.exists()
     info = rounds_api.copy_info(copy_id)
     assert info["status"] == "returned"
     assert Round.objects.get(pk=world["round_id"]).status == "returned"
     refs = world["refs"]
-    found = sorted((e.kind, e.row.asset.asset_ref) for e in ReturnException.objects.filter(return_ref_id=ret))
-    assert found == sorted([("unknown_initials", refs[4]), ("no_result", refs[5])])
+    found = sorted((e.kind, e.row.asset.asset_ref if e.row.asset_id else "new") for e in
+                   ReturnException.objects.filter(return_ref_id=ret))
+    assert found == sorted([("unknown_initials", refs[4]), ("no_result", refs[5]),
+                            ("new_location", refs[MOVED]), ("new_location", "new")])
+    locs = [e for e in ReturnException.objects.filter(return_ref_id=ret, kind="new_location")]
+    bare = {e.message[len(f"{e.row.sheet} row {e.row.row_number}: "):] for e in locs}
+    assert len(bare) == 1, "both rows name the same typed room, so the same message"
     with pytest.raises(ValidationError, match="already has a return waiting for review. Reject it first."):
         returns_api.stage_return(copy_id, world["returned"], user)
     assert Return.objects.count() == 1
+
+    # 3b-3: send back marks the technician's file; the copy is issued again
+    returns_api.send_back(ret, user)
+    first = Return.objects.get(pk=ret)
+    assert first.status == "rejected" and rounds_api.copy_info(copy_id)["status"] == "issued"
+    with first.sent_back_file.open("rb") as fh:
+        marked = fh.read()
+    sent, up = load_workbook(io.BytesIO(marked)), load_workbook(io.BytesIO(world["returned"]))
+    sheet = world["sheet"]
+    cols = {c.value: c.column for c in sent[sheet][1] if c.value}
+    row_of = {sent[sheet].cell(row=r, column=1).value: r for r in range(3, sent[sheet].max_row + 1)}
+    for ws in up.worksheets:
+        assert [[c.value for c in r] for r in ws.iter_rows()] == [[c.value for c in r] for r in sent[ws.title].iter_rows()]
+    marks = {(c.row, c.column): c for ws_ in [sent[sheet]] for r in ws_.iter_rows() for c in r
+             if c.comment is not None and c.comment.author == "SARA"}
+    initials_cell = sent[sheet].cell(row=row_of[refs[4]], column=cols["tech_initials"])
+    room_cells = [sent[sheet].cell(row=row_of[refs[MOVED]], column=cols["level3"]),
+                  *[c for (r, k), c in marks.items() if k == cols["level3"] and r != row_of[refs[MOVED]]]]
+    assert len(room_cells) == 2
+    for cell in (initials_cell, *room_cells):
+        assert (cell.row, cell.column) in marks and cell.fill.start_color.rgb.endswith("FFF0C8")
+    # the marked file stages again with the same exceptions
+    ret = returns_api.stage_return(copy_id, marked, user, file_name="Tech Upload_sent-back.xlsx")
+    world["return_id"] = ret
+    sig = lambda r: sorted((e.kind, e.row.sheet, e.row.row_number, e.message)  # noqa: E731
+                           for e in ReturnException.objects.filter(return_ref_id=r))
+    assert sig(ret) == sig(first.pk)
+    assert Return.objects.count() == 2
 
 
 def test_5_review(world):
@@ -219,12 +269,14 @@ def test_5_review(world):
     refs, user, ret = world["refs"], world["user"], world["return_id"]
     r = returns_api.review(ret)
     assert len(r["new_assets"]) == 1
-    (change,) = r["changes"]
+    (change,) = [c for c in r["changes"] if c["asset_ref"] == refs[5]]
+    assert [c["key"] for c in r["changes"] if c["asset_ref"] == refs[MOVED]] == ["level3"]
     assert (change["asset_ref"], change["key"], change["old"], change["new"]) == (
         refs[5], "serial", Asset.objects.get(asset_ref=refs[5]).values["serial"], "CORRECTED-001")
     assert len(r["results"]) == 8
     by_ref = {x["asset_ref"]: x for x in r["results"]}
-    for ref in (*refs[:5],):
+    assert by_ref[refs[MOVED]]["work_orders"] == []  # the typed room is unresolved, so no work orders yet
+    for ref in (r_ for r_ in refs[:5] if r_ != refs[MOVED]):
         assert [w["frequency"] for w in by_ref[ref]["work_orders"]] == ["6M", "12M"]
         assert by_ref[ref]["frequencies"] == ["6M", "12M"]
     assert by_ref[refs[6]]["result"] == "Removed" and by_ref[refs[7]]["result"] == "Not tested - no access"
@@ -237,12 +289,22 @@ def test_5_review(world):
     assert {n["asset_ref"] for n in r["not_reported"]} == (
         set(Asset.objects.filter(pk__in=copy_ids).values_list("asset_ref", flat=True)) - {*refs[:5], refs[6], refs[7]})
     assert refs[5] in {n["asset_ref"] for n in r["not_reported"]}  # changed_only: still not reported
-    assert r["summary"]["exceptions_left"] == 2
-    with pytest.raises(ValidationError, match=r"Resolve every exception before approving \(2 left\)\."):
+    left = len(r["exceptions"])
+    assert left == 4 and r["summary"]["exceptions_left"] == left
+    with pytest.raises(ValidationError, match=rf"Resolve every exception before approving \({left} left\)\."):
         returns_api.approve(ret, user)
-    for e in r["exceptions"]:
-        assert e["resolution"] == "" and "accept" in e["actions"]
-        returns_api.resolve(e["id"], "accept", user)
+    # 3b-3: fix once, then accept the routine rest
+    new_loc = [e for e in r["exceptions"] if e["kind"] == "new_location"]
+    assert len(new_loc) == 2 and returns_api.similar_count(new_loc[0]["id"]) == 1
+    assert returns_api.resolve(new_loc[0]["id"], "accept", user, apply_to_similar=True) == 2
+    counts = returns_api.accept_routine(ret, user)
+    assert counts == {"unknown_initials": 1, "no_result": 1}
+    for e in returns_api.review(ret)["exceptions"]:  # anything still open is resolved as before
+        if not e["resolution"]:
+            returns_api.resolve(e["id"], "accept", user)
+    assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
+    assert {(e["kind"], e["resolution"]) for e in returns_api.review(ret)["exceptions"]} == {
+        ("new_location", "accept"), ("unknown_initials", "accept"), ("no_result", "accept")}
     assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
     assert Asset.objects.get(asset_ref=refs[5]).values["serial"] != "CORRECTED-001"  # nothing written yet
 
@@ -255,7 +317,7 @@ def test_6_approve(world):
     the user; the copy is imported and the round approved."""
     refs, user, ret = world["refs"], world["user"], world["return_id"]
     counts = returns_api.approve(ret, user)
-    assert counts == {"new_assets": 1, "changed_assets": 1, "results": 8, "work_orders": 10, "defects": 1,
+    assert counts == {"new_assets": 1, "changed_assets": 2, "results": 8, "work_orders": 10, "defects": 1,
                       "removed": 1, "not_reported": counts["not_reported"]}
     assert counts["not_reported"] == len(rounds_api.copy_asset_ids(world["copy_id"])) - 1 - 7  # new asset is reported
     assert Asset.objects.get(asset_ref=refs[5]).values["serial"] == "CORRECTED-001"
@@ -264,7 +326,9 @@ def test_6_approve(world):
         pk__in=rounds_api.copy_asset_ids(world["copy_id"])).exclude(values__description="Added by the technician")
         .values_list("asset_ref", flat=True)).get(values__description="Added by the technician")
     assert re.fullmatch(r"A\d{6}", new.asset_ref)
-    assert (new.location.level1, new.location.level2, new.location.level3) == ("Block A", "Ground", "Main")
+    assert (new.location.level1, new.location.level2, new.location.level3) == ("Block A", "Ground", "Plant Room")
+    assert Location.objects.filter(site__code="DEMO-S1", level1="Block A", level2="Ground", level3="Plant Room").count() == 1
+    assert Asset.objects.get(asset_ref=refs[MOVED]).location_id == new.location_id  # the moved asset is there too
     assert new.asset_class.name == "Demo Card Reader"
     assert new.pk in rounds_api.copy_asset_ids(world["copy_id"])
     results = RoundResult.objects.filter(round_id=world["round_id"])

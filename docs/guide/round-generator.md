@@ -23,3 +23,11 @@ Each subsystem sheet has a parent barcode column naming the cabinet, rack or pan
 ## Regenerating
 
 Generating a copy again produces version 2, 3 and so on. Only the latest version should be used. Older files stay on disk but the copy points to the newest. A returned workbook that was built from an older version is a matter for Return Review, not for this screen.
+
+## A sheet for every subsystem the site covers
+
+The workbook has one sheet per subsystem that the site's work order rules cover on the round's date, even when the site has no assets of that subsystem yet (the sheet then has no asset rows, so the technician can add them). A subsystem whose only rule ended before the round gets no sheet. A copy allocated by subsystem gets only its own subsystems.
+
+## Typing a room that is not in SARA
+
+The location cells (Building, Floor, Room and so on) warn instead of refusing. If the technician types a room SARA does not have, Excel asks whether to keep it; Yes keeps it, and the coordinator confirms it on import (see Return review, Locations found on site).
