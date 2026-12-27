@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from sara.modules.returns import api
 from sara.modules.returns.models import Return, ReturnException
 
+from .test_api import w  # noqa: F401
 from .test_screens import GOOD, login, world  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -237,3 +238,111 @@ def test_file_name_fallback(world):
     _, user = login("Coordinator")
     ret = api.stage_return(world["cid"], edited(world["data"], [{**GOOD, "tech_initials": "ZZ"}]), user)
     assert api.sent_back_name(Return.objects.get(pk=ret)) == "DEMO-S1_T-1_copy1_v1_sent-back.xlsx"
+
+
+# -- guards added after mutation scoring (brief 9.2, 9.3, 12.1, 12.3, 12.9) ---------------------------
+def _skipped_row_return(world, user):
+    """Three rows with initials ZZ; the middle row also has a defect on a Pass and is skipped through it,
+    so its ZZ exception stays open on a skipped row."""
+    ret = stage(world, [{**GOOD, "tech_initials": "ZZ"},
+                        {**GOOD, "tech_initials": "ZZ", "defect_description": "bent"},
+                        {**GOOD, "tech_initials": "ZZ"}], user)
+    zz = excs(ret, "unknown_initials")
+    assert len(zz) == 3
+    defect = excs(ret, "defect_on_pass")[0]
+    assert defect.row_id == zz[1].row_id
+    api.resolve(defect.pk, "skip_row", user)
+    zz[1].refresh_from_db()
+    assert zz[1].resolution == "" and zz[1].row.skipped
+    return ret, zz
+
+
+def test_apply_to_similar_leaves_a_look_alike_on_a_skipped_row(world):
+    _, user = login("Coordinator")
+    ret, zz = _skipped_row_return(world, user)
+    assert api.similar_count(zz[0].pk) == 1  # the skipped row's exception is not counted
+    assert api.similar_count(zz[1].pk) == 0  # and a skipped row's own exception covers nothing
+    assert api.resolve(zz[0].pk, "accept", user, apply_to_similar=True) == 2
+    for e in zz:
+        e.refresh_from_db()
+    assert [e.resolution for e in zz] == ["accept", "", "accept"]
+
+
+def test_pick_is_not_applied_where_the_pick_is_not_a_valid_choice(world, monkeypatch):
+    _, user = login("Coordinator")
+    ret = stage(world, [{**GOOD, "manufacturer": "Nobodyy"}, {**GOOD, "manufacturer": "Nobodyy"}], user)
+    first, second = excs(ret, "unknown_manufacturer")
+    assert first.message.split(": ", 1)[1] == second.message.split(": ", 1)[1]
+    pick = api.pick_choices(first.pk)[0]["id"]
+    real = api.pick_choices
+    # the look-alike is a row for which this id is not offered (as with unknown_class rows of another subsystem)
+    monkeypatch.setattr(api, "pick_choices", lambda pk: real(pk) if pk == first.pk else [])
+    assert api.resolve(first.pk, "pick", user, pick, apply_to_similar=True) == 1
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert first.resolution == "pick" and first.picked_id == pick
+    assert second.resolution == "" and second.picked_id is None
+
+
+def test_routine_kinds_are_exactly_the_five_and_other_kinds_stay_open(world):
+    _, user = login("Coordinator")
+    assert set(api.ROUTINE_KINDS) == set(ROUTINE) and len(api.ROUTINE_KINDS) == 5
+    ret = stage(world, [{**GOOD, "asset_class": "Demo Door Controller"},  # class_changed
+                        {**GOOD, "defect_description": "bent"},           # defect_on_pass
+                        {**GOOD, "tech_initials": "ZZ"}], user)           # unknown_initials (routine)
+    assert {e.kind for e in excs(ret)} >= {"class_changed", "defect_on_pass", "unknown_initials"}
+    assert "accept" in ReturnException.objects.filter(return_ref_id=ret, kind="class_changed")[0].actions
+    counts = api.accept_routine(ret, user)
+    assert counts == {"unknown_initials": 1}
+    open_kinds = {e.kind for e in excs(ret) if e.resolution == ""}
+    assert {"class_changed", "defect_on_pass"} <= open_kinds
+    assert not open_kinds & set(ROUTINE)
+    assert api.routine_open(ret) == {}
+
+
+def test_accept_routine_rechecks_the_return(w):
+    """Accepting a new location lets the row be checked against its parent: child_elsewhere appears
+    as a new open exception, and the routine count shows it."""
+    w.stage([(("blank", 1), {"level1": "Block Z", "level2": "Roof", "level3": "Plant", "asset_class": "Demo Card Reader",
+                              "description": "kid", "parent_barcode": "DB00110001", **GOOD})])
+    ret = w.ret
+    assert {e.kind for e in excs(ret)} == {"new_location"}
+    assert api.routine_open(ret) == {"new_location": 1}
+    assert api.accept_routine(ret, w.user) == {"new_location": 1}
+    kinds = {e.kind: e for e in excs(ret)}
+    assert set(kinds) == {"new_location", "child_elsewhere"}
+    assert kinds["child_elsewhere"].resolution == ""
+    assert api.routine_open(ret) == {"child_elsewhere": 1}
+    assert api.accept_routine(ret, w.user) == {"child_elsewhere": 1}  # a second pass takes the new one
+    assert api.routine_open(ret) == {}
+
+
+def test_whole_row_exception_is_marked_on_column_c_and_column_a_is_clean(world):
+    _, user = login("Coordinator")
+    ret = stage(world, [{"description": "changed text"}], user)
+    whole = [e for e in excs(ret) if e.column_key == ""]
+    assert [e.kind for e in whole] == ["no_result"]
+    row = whole[0].row.row_number
+    api.send_back(ret, user)
+    with Return.objects.get(pk=ret).sent_back_file.open("rb") as fh:
+        marked = fh.read()
+    sheets, _ = cells(marked)
+    sheet = sheets[whole[0].row.sheet]
+    assert sheet[(row, 3)].comment is not None and sheet[(row, 3)].comment.author == "SARA"
+    assert "no result was given" in sheet[(row, 3)].comment.text
+    assert sheet[(row, 3)].fill.start_color.rgb.endswith("FFF0C8")
+    assert sheet[(row, 1)].comment is None
+    assert not sheet[(row, 1)].fill.start_color.rgb.endswith("FFF0C8")
+    assert all(k[1] != 1 for _, k, _ in sara_comments(marked))
+
+
+def test_send_back_does_not_mark_an_exception_on_a_skipped_row(world):
+    _, user = login("Coordinator")
+    ret, zz = _skipped_row_return(world, user)
+    assert api.open_marked_count(ret) == 2
+    api.send_back(ret, user)
+    with Return.objects.get(pk=ret).sent_back_file.open("rb") as fh:
+        marked = fh.read()
+    rows = sorted(k[0] for _, k, _ in sara_comments(marked))
+    assert rows == sorted([zz[0].row.row_number, zz[2].row.row_number])
+    assert zz[1].row.row_number not in rows

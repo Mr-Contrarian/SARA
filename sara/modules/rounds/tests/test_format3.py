@@ -127,3 +127,26 @@ def test_tasks_sheet_supersede_keeps_highest_covered_frequency_each_keeps_all(wo
 
     assert frequencies("each") == ["12M", "6M"]
     assert frequencies("supersede") == ["12M"]
+
+
+def test_tasks_sheet_supersede_applies_to_a_covered_class_with_no_assets_on_the_copy(world):
+    from sara.core.models import Contract
+    from sara.modules.rounds.models import WorkbookCopy as Copy
+
+    contract = Contract.objects.get(pk=world["contract"].pk)
+    site = contract.sites.get()
+    cctv = ClassGroup.objects.get(name="CCTV", parent__isnull=True)
+    spare = AssetClass.objects.create(group=cctv, name="F3 Spare")  # no asset of it on the copy
+    upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=cctv.pk,
+                frequency_id=freq("12M").pk, valid_from=date(2027, 1, 1))  # rules now: 6M and 12M
+    class_api.set_task_list(spare.pk, freq("6M").pk, ["Spare six-monthly"])
+    class_api.set_task_list(spare.pk, freq("12M").pk, ["Spare annual"])
+
+    def spare_rows(rule):
+        Contract.objects.filter(pk=contract.pk).update(multi_frequency_rule=rule)
+        api.generate(world["cid"])
+        wb = load_workbook(io.BytesIO(Copy.objects.get(pk=world["cid"]).file.read()))
+        return [(r[2].value, r[4].value) for r in wb["Tasks"].iter_rows(min_row=2) if r[1].value == "F3 Spare"]
+
+    assert spare_rows("each") == [("6M", "Spare six-monthly"), ("12M", "Spare annual")]
+    assert spare_rows("supersede") == [("12M", "Spare annual")]
