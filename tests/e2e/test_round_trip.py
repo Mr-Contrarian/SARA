@@ -38,7 +38,9 @@ PLANT_ROOM = {"level1": "Block A", "level2": "Ground", "level3": "Plant Room"}  
 
 
 @pytest.fixture(scope="module")
-def world(django_db_blocker, tmp_path_factory):
+def world(django_db_setup, django_db_blocker, tmp_path_factory):
+    # django_db_setup is required: without it, a run that reaches this fixture first (the file alone, or
+    # first on a worker) has no test database yet and rebuild_database() would hit the real one.
     state = {}
     with django_db_blocker.unblock():
         rebuild_database()
