@@ -129,6 +129,9 @@ def assurance(round_id: int, *, group_by="") -> dict:
     per = defaultdict(lambda: {"due": 0, "served": 0, "nta": 0, "nto": 0, "missing": 0})
     groups = defaultdict(lambda: defaultdict(lambda: {"served": 0, "nta": 0, "nto": 0}))
     missing = []
+    # A subsystem with assets on the copies but nothing due still gets its row (due 0, coverage "-").
+    for g in Asset.objects.filter(pk__in=list(assets)).values_list("asset_class__group_id", flat=True).distinct():
+        per[roots[g].name]  # noqa: B018 - creates the default entry
     for pk in sorted(due, key=lambda p: refs[p]):
         sub = sub_of[pk]
         per[sub]["due"] += 1

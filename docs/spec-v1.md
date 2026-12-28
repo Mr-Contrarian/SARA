@@ -212,9 +212,10 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    (internal).
    A template can rename their labels and reorder them but not remove the ones the engine needs
    (location level 1, subsystem, asset class, result).
-6. Reports state what they need: core columns and field roles. A report is offered for a
-   contract when every role it needs has an active field applying to that contract's classes;
-   otherwise it is listed as unavailable with the missing roles named (section 10).
+6. Reports state what they need: core columns and field roles. A report is offered when every
+   core column it needs exists and every role it needs has an active field; otherwise it is not
+   listed and its page answers 404 (stage 4 brief 6.1 and 13.11; the "unavailable with the
+   missing roles named" list is not built).
 
 ## 6. Work Order Rules (no WO on the sheet)
 

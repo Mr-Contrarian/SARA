@@ -13,7 +13,7 @@ def report_providers() -> list:
     return registry.report_providers()
 
 
-def _needs_met(provider) -> bool:
+def provider_available(provider) -> bool:
     needs = provider.get("needs", {})
     if any(k not in rounds_api.CORE_KEYS for k in needs.get("core", [])):
         return False
@@ -25,7 +25,7 @@ def available_providers(user=None) -> list:
     the user may open; each with its url resolved."""
     out = []
     for p in report_providers():
-        if not _needs_met(p) or (user is not None and not user.has_perm(p["perm"])):
+        if not provider_available(p) or (user is not None and not user.has_perm(p["perm"])):
             continue
         out.append(dict(p, href=reverse(p["url"])))
     return out
@@ -34,6 +34,6 @@ def available_providers(user=None) -> list:
 def provider(key: str):
     """The provider with this key when its needs are met, else None (the page answers 404)."""
     for p in report_providers():
-        if p["key"] == key and _needs_met(p):
+        if p["key"] == key and provider_available(p):
             return p
     return None

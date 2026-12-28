@@ -1,3 +1,4 @@
+{% load help %}{% if can_change %}<form method="post" action="{% url 'returns:recheck' ret.pk %}" class="inline-form">{% csrf_token %}<button type="submit" class="btn">Re-check</button> {% help_icon "return-review.exceptions" %}</form>{% endif %}
 {% if can_change and routine %}<p><a class="btn" href="{% url 'returns:accept_routine' ret.pk %}">Accept routine exceptions ({{ routine }})</a></p>{% endif %}
 <table class="grid">
   <thead><tr><th>Sheet</th><th class="num">Row</th><th>Exception</th><th>Resolution</th>{% if can_change %}<th>Actions</th>{% endif %}</tr></thead>

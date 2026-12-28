@@ -151,7 +151,7 @@ def test_declared_entry_in_reports_appears_without_editing_core(monkeypatch, coo
     base = registry.declared_menus()
     monkeypatch.setattr(registry, "declared_menus", lambda: base + [("Test module", extra)])
     section = next(s for s in registry.menu(coord) if s["key"] == "reports")
-    assert [e["label"] for e in section["entries"]] == ["Reports", "Test report"]
+    assert [e["label"] for e in section["entries"]][0] == "Test report"  # declared first, then the report providers
 
 
 # ---- 4. needs you -----------------------------------------------------------------------

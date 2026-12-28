@@ -62,6 +62,27 @@ def report_providers():
     return [p for m in modules() for p in m["report_providers"]]
 
 
+def report_menu(user):
+    """Reports the user may open: [{"key", "label", "url"}] from the report providers (stage 4 brief 8.1, 13.11).
+
+    A provider may carry `"available": "dotted.path"`, resolved at call time with import_string and called with the
+    provider; a falsy answer hides it (its needs are not met). A failing check hides the report too."""
+    out = []
+    for provider in report_providers():
+        if not visible(user, provider["perm"]):
+            continue
+        check = provider.get("available")
+        try:
+            if check and not import_string(check)(provider):
+                continue
+            url = resolve_url(provider["url"])
+        except Exception:
+            logger.exception("Report provider %s is unavailable", provider.get("key"))
+            continue
+        out.append({"key": provider["key"], "label": provider["title"], "url": url})
+    return out
+
+
 def declared_menus():
     """[(owner name, entry)] for core first, then each module in INSTALLED_APPS order."""
     from . import shell
@@ -112,6 +133,7 @@ def menu(user):
         by_section[entry["section"]].append(
             {"label": entry["label"], "url": url, "admin": url.startswith("/admin/")}
         )
+    by_section["reports"].extend({"label": r["label"], "url": r["url"], "admin": False} for r in report_menu(user))
     return [
         {"key": key, "name": name, "entries": by_section[key]} for key, name in SECTIONS if by_section[key]
     ]

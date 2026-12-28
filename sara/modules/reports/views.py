@@ -14,6 +14,8 @@ from sara.core.roles import require_perm
 from . import api, data
 from .excel import billing_csv, cell_text, workbook_bytes
 
+HELP_KEYS = {"asset_register": "reports.asset-register", "assurance": "reports.assurance-report",
+             "defects": "reports.defect-report", "billing": "reports.billing-report"}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -59,7 +61,7 @@ def _page(request, key, title, filters, builder, extra=None):
     query["export"] = "xlsx"
     ctx = {"provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
            "viewer": is_viewer(request.user), "export_query": query.urlencode(), "cell": cell_text,
-           "key": key, "extra": extra or {}}
+           "key": key, "extra": extra or {}, "help_key": HELP_KEYS[key]}
     return render(request, "reports/report.html", ctx)
 
 

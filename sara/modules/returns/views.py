@@ -159,6 +159,19 @@ def resolve(request, exception_id):
     return redirect(reverse("returns:return_detail", args=[exc.return_ref_id]) + "#panel-exceptions")
 
 
+@require_perm(CHANGE)
+@require_POST
+def recheck(request, return_id):
+    ret = get_object_or_404(Return, pk=return_id)
+    try:
+        left = api.recheck(ret.pk, request.user)
+        messages.success(request, f"Checked again: {left} exceptions left.")
+    except ValidationError as err:
+        for m in _errors(err):
+            messages.error(request, m)
+    return redirect(reverse("returns:return_detail", args=[ret.pk]) + "#panel-exceptions")
+
+
 ROUTINE_LABELS = {
     "read_only_changed": "read-only change", "new_location": "new location", "unknown_initials": "unknown initials",
     "child_elsewhere": "child elsewhere", "no_result": "no result",

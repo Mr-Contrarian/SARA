@@ -2,19 +2,19 @@
 {% block title %}{{ title }} - SARA{% endblock %}
 {% block content %}
 <div class="page-pad report-page">
-<h1>{{ title }} {% help_icon "reports.overview" %}</h1>
+<h1>{{ title }} {% help_icon help_key %}</h1>
 <form method="get" class="filter-form no-print">
   {% for f in filters %}
   <label>{{ f.label }}
     <select name="{{ f.name }}">{% if not f.default %}<option value="">{% if f.required %}Choose...{% else %}All{% endif %}</option>{% else %}<option value="">All</option>{% endif %}
     {% for value, label in f.choices %}<option value="{{ value }}"{% if value == f.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   {% endfor %}
-  {% if not viewer %}<label>View
+  {% if not viewer %}<label>View {% help_icon "reports.internal-and-customer-view" %}
     <select name="view"><option value="internal"{% if audience == "internal" %} selected{% endif %}>Internal</option><option value="customer"{% if audience == "customer" %} selected{% endif %}>Customer</option></select></label>
-  {% else %}<span>View: Customer</span>{% endif %}
+  {% else %}<span>View: Customer {% help_icon "reports.internal-and-customer-view" %}</span>{% endif %}
   <button type="submit" class="btn btn-primary">Show</button>
-  {% if report %}<a class="btn" href="?{{ export_query }}">Export to Excel</a>
-  {% if key == "billing" %}<a class="btn" href="?{{ extra.csv_query }}">Export billing CSV</a>{% endif %}{% endif %}
+  {% if report %}<a class="btn" href="?{{ export_query }}">Export to Excel</a> {% help_icon "reports.excel-export" %}
+  {% if key == "billing" %}<a class="btn" href="?{{ extra.csv_query }}">Export billing CSV</a> {% help_icon "billing.billing-csv-export" %}{% endif %}{% endif %}
 </form>
 {% if report %}
 <h2 class="report-title">{{ report.subtitle }}</h2>
