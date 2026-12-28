@@ -381,6 +381,8 @@ def test_result_values_and_delete_site_results(w):
     assert returns_api.result_values()[0] == "Pass"
     w.stage([(w.refs[0], dict(GOOD))])
     returns_api.approve(w.ret, w.user)
+    with connection.cursor() as cur:  # billing lines protect results; the demo deletes them first (stage 4 4.6)
+        cur.execute("DELETE FROM billing_billingline")
     assert returns_api.delete_site_results(w.site.pk) == 1
     assert not RoundResult.objects.exists() and not Return.objects.exists()
 

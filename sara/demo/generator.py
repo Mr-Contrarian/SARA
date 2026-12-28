@@ -16,6 +16,7 @@ from sara.core.models import (
     Asset, AssetClass, AssetClassAlias, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Manufacturer,
     ManufacturerAlias, Site, SeverityLevel, SeverityScale, ClassGroup, Technician, ValueList, ValueListGroup, ValueListItem,
 )
+from sara.modules.billing import api as billing_api
 from sara.modules.class_library import api as class_api
 from sara.modules.pricing import api as pricing_api
 from sara.modules.quotes import api as quotes_api
@@ -86,6 +87,7 @@ def reset() -> None:
     for contract in contracts:
         quotes_api.delete_contract_quotes(contract.pk)
         for site in list(contract.sites.all()):
+            billing_api.delete_site_lines(site.pk)
             returns_api.delete_site_results(site.pk)
             Defect.objects.filter(round__site=site).delete()
             Defect.objects.filter(asset__site=site).delete()
