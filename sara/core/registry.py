@@ -9,6 +9,14 @@ from django.utils.module_loading import import_string
 
 logger = logging.getLogger("sara.shell")
 
+# Exception providers (stage 4 brief 3.1). A module lists entries in sara_module["exception_providers"]:
+#     {"kind": "unpriced", "actions": ["accept", "skip_row"], "check": "sara.modules.pricing.exceptions.unpriced"}
+# `check` is a dotted path, resolved with import_string at first use. Return Review calls it for each evaluated
+# Pass or Fail row that has work orders:
+#     check(row) -> [{"kind", "message", "column"}]   message without the "{sheet} row {n}: " prefix
+#     row = {"contract_id", "class_id", "rate_variant",
+#            "work_orders": [{"frequency_id", "frequency_code", "rule_id", "billable", "billing_mode"}]}
+# Return Review merges each provider kind into its KINDS and RANK (after the built-in kinds, in registry order).
 DEFAULT = {
     "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "exception_providers": [],
 }

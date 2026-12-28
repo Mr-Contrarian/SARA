@@ -106,3 +106,13 @@ def find_rate_line(
         frequency_id=frequency_id, variant=variant,
     ).first()
     return {"id": line.pk, "unit_price": line.unit_price} if line else None
+
+
+def delete_rate_line(
+    contract_id: int, kind: str, asset_class_id: int, frequency_id: int | None, variant: str = ""
+) -> int:
+    """Delete the rate line of the exact key; returns how many were deleted (0 or 1)."""
+    deleted, _ = RateLine.objects.filter(
+        contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
+        frequency_id=frequency_id, variant=variant).delete()
+    return deleted

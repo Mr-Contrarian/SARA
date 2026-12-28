@@ -22,5 +22,6 @@ def test_core_config_has_no_module_declaration():
     assert getattr(apps.get_app_config("core"), "sara_module", None) is None
 
 
-def test_providers_default_empty():
-    assert registry.report_providers() == [] and registry.exception_providers() == []
+def test_providers_declared():
+    assert registry.report_providers() == []
+    assert [p["kind"] for p in registry.exception_providers()] == ["unpriced"]

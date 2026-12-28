@@ -338,7 +338,7 @@ def _changes_asset(ev) -> bool:
 
 def review(return_id: int) -> dict:
     ret = Return.objects.select_related("copy__round__site__contract").get(pk=return_id)
-    evals = ev_mod.evaluate(ret)
+    evals = ev_mod.evaluate(ret)  # also merges the provider kinds into RANK
     ctx = ev_mod.Ctx(ret)
     order = {s.title: i for i, s in enumerate(reader.read_sheets(reader.load(ev_mod._file_bytes(ret))))}
     freq = {f.pk: f for f in Frequency.objects.all()}
@@ -578,3 +578,11 @@ def approved_results(return_id: int) -> list[dict]:
 def round_results(round_id: int) -> list[dict]:
     """The same for every result of the round."""
     return _result_dicts(RoundResult.objects.filter(round_id=round_id))
+
+
+def recheck(return_id: int, user) -> int:
+    """Run the checks again (a rate added since, say) and return the number of open exceptions (brief 3.4)."""
+    ret = _staged(return_id)
+    with transaction.atomic(), acting_user(user):
+        _refresh(ret)
+    return _left(ret)
