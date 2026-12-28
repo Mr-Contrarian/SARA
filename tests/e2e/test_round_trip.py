@@ -12,11 +12,16 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
+from django.db import connection, transaction
 from django.test import override_settings
 from openpyxl import load_workbook
 
 from sara.core.models import AuditEntry, Asset, Contract, Defect, Frequency, Location, Round, Site
+from sara.modules.billing import api as billing_api
+from sara.modules.billing.models import BillingLine
+from sara.modules.pricing import api as pricing_api
 from sara.modules.returns import api as returns_api
+from sara.modules.returns import events as returns_events
 from sara.modules.returns.models import Return, ReturnException, ResultWorkOrder, RoundResult
 from sara.core.tests.helpers import rebuild_database
 from sara.modules.class_library import api as class_api
@@ -33,7 +38,9 @@ PLANT_ROOM = {"level1": "Block A", "level2": "Ground", "level3": "Plant Room"}  
 
 
 @pytest.fixture(scope="module")
-def world(django_db_blocker, tmp_path_factory):
+def world(django_db_setup, django_db_blocker, tmp_path_factory):
+    # django_db_setup is required: without it, a run that reaches this fixture first (the file alone, or
+    # first on a worker) has no test database yet and rebuild_database() would hit the real one.
     state = {}
     with django_db_blocker.unblock():
         rebuild_database()
@@ -123,6 +130,29 @@ def test_2_round(world):
                     styles[key] = dv.errorStyle
         assert styles and set(styles.values()) == {"warning"}, ws.title
     world.update(round_id=rid, copy_id=cid, original=data)
+    _remove_one_12m_rate(world, wb)
+
+
+def _remove_one_12m_rate(world, wb):
+    """Setup change (stage 4 brief 5.1, 13.1): delete the 12M service rate line of the one (class, variant) that exactly one
+    Pass or Fail row with work orders at step 4 uses, so step 4 raises exactly one `unpriced`. It runs here, not in test_1,
+    because the rows are only known once the round's workbook exists; the choice is found from the data."""
+    sheet, refs = None, []
+    for s_, ref in _sheet_rows(wb):
+        sheet = sheet or s_
+        if s_ == sheet:
+            refs.append(ref)
+    with_orders = [refs[i] for i in (0, 1, 3, 4)]  # the rows test_3 passes or fails whose room is known (MOVED is not)
+    assets = {a.asset_ref: a for a in Asset.objects.filter(asset_ref__in=refs[:8])}
+    key = lambda ref: (assets[ref].asset_class_id, assets[ref].rate_variant)  # noqa: E731
+    others = [key(refs[MOVED])]  # it gets work orders at step 6, which must not add an exception at step 5
+    unique = [r for r in with_orders if [key(x) for x in with_orders].count(key(r)) == 1 and key(r) not in others]
+    assert len(unique) == 1, "exactly one row must own its (class, variant)"
+    cls, variant = key(unique[0])
+    f12 = Frequency.objects.get(code="12M").pk
+    contract = world["contract"]
+    assert pricing_api.delete_rate_line(contract, "service", cls, f12, variant) == 1
+    world["unpriced_ref"] = unique[0]
 
 
 def test_3_technician(world):
@@ -224,7 +254,9 @@ def test_4_import(world):
     found = sorted((e.kind, e.row.asset.asset_ref if e.row.asset_id else "new") for e in
                    ReturnException.objects.filter(return_ref_id=ret))
     assert found == sorted([("unknown_initials", refs[4]), ("no_result", refs[5]),
-                            ("new_location", refs[MOVED]), ("new_location", "new")])
+                            ("new_location", refs[MOVED]), ("new_location", "new"),
+                            ("unpriced", world["unpriced_ref"])])  # stage 4: the 12M rate removed in test_2
+    assert world["unpriced_ref"] == refs[1] and world["unpriced_ref"] not in {refs[4], refs[5]}
     locs = [e for e in ReturnException.objects.filter(return_ref_id=ret, kind="new_location")]
     bare = {e.message[len(f"{e.row.sheet} row {e.row.row_number}: "):] for e in locs}
     assert len(bare) == 1, "both rows name the same typed room, so the same message"
@@ -290,7 +322,7 @@ def test_5_review(world):
         set(Asset.objects.filter(pk__in=copy_ids).values_list("asset_ref", flat=True)) - {*refs[:5], refs[6], refs[7]})
     assert refs[5] in {n["asset_ref"] for n in r["not_reported"]}  # changed_only: still not reported
     left = len(r["exceptions"])
-    assert left == 4 and r["summary"]["exceptions_left"] == left
+    assert left == 5 and r["summary"]["exceptions_left"] == left
     with pytest.raises(ValidationError, match=rf"Resolve every exception before approving \({left} left\)\."):
         returns_api.approve(ret, user)
     # 3b-3: fix once, then accept the routine rest
@@ -298,13 +330,18 @@ def test_5_review(world):
     assert len(new_loc) == 2 and returns_api.similar_count(new_loc[0]["id"]) == 1
     assert returns_api.resolve(new_loc[0]["id"], "accept", user, apply_to_similar=True) == 2
     counts = returns_api.accept_routine(ret, user)
-    assert counts == {"unknown_initials": 1, "no_result": 1}
+    assert counts == {"unknown_initials": 1, "no_result": 1}  # unpriced is not routine
+    world["approvals"] = []  # stage 4: record the events step 6 sends
+    returns_events.return_approved.connect(lambda sender, **kw: world["approvals"].append(("return", kw)),
+                                           weak=False, dispatch_uid="e2e-return")
+    returns_events.round_approved.connect(lambda sender, **kw: world["approvals"].append(("round", kw)),
+                                          weak=False, dispatch_uid="e2e-round")
     for e in returns_api.review(ret)["exceptions"]:  # anything still open is resolved as before
         if not e["resolution"]:
             returns_api.resolve(e["id"], "accept", user)
     assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
     assert {(e["kind"], e["resolution"]) for e in returns_api.review(ret)["exceptions"]} == {
-        ("new_location", "accept"), ("unknown_initials", "accept"), ("no_result", "accept")}
+        ("new_location", "accept"), ("unknown_initials", "accept"), ("no_result", "accept"), ("unpriced", "accept")}
     assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
     assert Asset.objects.get(asset_ref=refs[5]).values["serial"] != "CORRECTED-001"  # nothing written yet
 
@@ -361,13 +398,124 @@ def test_6_approve(world):
 
 
 def test_7_billing(world):
-    """Stage 4. The round's serviced assets price from the contract rate lines per class, frequency and variant; each rule bills
-    by its billing mode (per asset or fixed per round); under `each` an asset serviced at two frequencies bills both;
-    the defect's estimate feeds a remedial quote line (spec 10, data-model 9)."""
-    pytest.xfail("not built: stage 4")
+    """Stage 4. Approving a return writes one billing line per serviced frequency of each Pass or Fail result whose rule is
+    billable and per asset, priced from the contract's rate lines by class, frequency and variant and frozen at approval; an
+    accepted unpriced item and a non-billable rule bill nothing; the round's lump sums bill once when the round is approved.
+
+    Expected values are computed from the database rows. The scenario has one copy, so step 6 made the round approved and sent
+    `round_approved` once (recorded in step 5); DEMO-S1 has no fixed rule, so there is no lump sum (section 10 covers it)."""
+    rid, ret, refs = world["round_id"], world["return_id"], world["refs"]
+    contract = world["contract"]
+    assert [kind for kind, _ in world["approvals"]] == ["return", "round"]
+    assert world["approvals"][0][1]["return_id"] == ret and world["approvals"][1][1]["round_id"] == rid
+    links = list(ResultWorkOrder.objects.filter(result__round_id=rid, result__result__in=["Pass", "Fail - defect raised"])
+                 .select_related("result__asset__asset_class", "frequency", "rule"))
+    expected = {}
+    for link in links:
+        if not link.rule.billable or link.rule.billing_mode != "per_asset":
+            continue
+        asset = link.result.asset
+        price = pricing_api.find_rate(contract, "service", asset.asset_class_id, link.frequency_id, asset.rate_variant)
+        if price is not None:
+            expected[(link.result_id, link.frequency_id)] = (link, price)
+    lines = list(BillingLine.objects.filter(round_id=rid))
+    assert len(lines) == len(expected) == len(links) - 1  # only the unpriced 12M link is missing
+    unpriced = Asset.objects.get(asset_ref=world["unpriced_ref"])
+    assert not [x for x in lines if x.asset_ref == unpriced.asset_ref and x.frequency_code == "12M"]
+    assert [x.frequency_code for x in lines if x.asset_ref == unpriced.asset_ref] == ["6M"]
+    for line in lines:
+        link, price = expected[(line.result_id, line.frequency_id)]
+        asset = link.result.asset
+        assert line.kind == "asset" and line.unit_price == price and line.qty == 1 and line.total == price
+        assert line.contract_number == Contract.objects.get(pk=contract).number
+        assert (line.client_wo, line.contractor_wo) == (link.rule.client_wo, link.rule.contractor_wo)
+        assert (line.asset_ref, line.class_name, line.rate_variant) == (
+            asset.asset_ref, asset.asset_class.name, asset.rate_variant)
+        assert line.frequency_code == link.frequency.code and line.work_order_rule_id == link.rule_id
+    # nothing but billed results bill
+    assert {x.asset_ref for x in lines} == {refs[0], refs[1], refs[2], refs[3], refs[4]}
+    totals = billing_api.round_totals(rid)
+    assert totals["subtotal"] == sum(x.total for x in lines) and totals["line_count"] == len(lines)
+    assert len(billing_api.lines_for_round(rid)) == len(lines)
+    # a rate change after approval changes no line, and the database refuses an UPDATE of a price
+    before = list(BillingLine.objects.order_by("pk").values_list("pk", "unit_price", "total"))
+    billed = lines[0]
+    pricing_api.set_rate_line(
+        contract_id=contract, kind="service", asset_class_id=billed.rate_line.asset_class_id,
+        frequency_id=billed.frequency_id, variant=billed.rate_variant, unit_price=billed.unit_price + 5)
+    assert list(BillingLine.objects.order_by("pk").values_list("pk", "unit_price", "total")) == before
+    with pytest.raises(Exception, match="cannot be changed"), transaction.atomic():
+        BillingLine.objects.filter(pk=billed.pk).update(unit_price=1)
+    assert connection.connection is not None
+    returns_events.return_approved.disconnect(dispatch_uid="e2e-return")
+    returns_events.round_approved.disconnect(dispatch_uid="e2e-round")
 
 
 def test_8_reports(world):
-    """Stage 4. The service report lists results per subsystem with the unreported assets; the defect report shows severity,
-    material, labour and plant but never the tech notes; the customer reports show customer-audience fields only (spec 10)."""
-    pytest.xfail("not built: stage 4")
+    """Stage 4. The Assurance Report counts due, serviced, not tested and not reported per subsystem and groups by technician
+    initials; the Defect Report shows the defect with its labour estimate in the internal view only and never the tech notes;
+    the Billing Report total equals the round's totals, lists the accepted unpriced item under exceptions and downloads as a CSV
+    with one row per billing line; the Asset Register shows the moved asset at its typed room with its work orders per
+    frequency (spec 10, brief 6 and 7)."""
+    from sara.modules.reports import data
+    from sara.modules.reports.excel import CSV_COLUMNS, billing_csv
+
+    rid, refs, site = world["round_id"], world["refs"], Site.objects.get(code="DEMO-S1")
+
+    # Assurance: counted here from the results and the copy assets.
+    info = rounds_api.round_assets(rid)
+    covered = rules_api.asset_work_orders(
+        info["site_id"], [(a["asset_id"], a["class_id"], a["location_id"]) for a in info["assets"]],
+        info["frequency_ids"], info["on"])
+    due = {pk for pk, found in covered.items() if found}
+    results = {r.asset_id: r for r in RoundResult.objects.filter(round_id=rid, asset_id__in=due)}
+    served = [r for r in results.values() if r.result in ("Pass", "Fail - defect raised")]
+    nta = [r for r in results.values() if r.result == "Not tested - no access"]
+    nto = [r for r in results.values() if r.result == "Not tested - other"]
+    report = data.assurance(rid)
+    rows = report["sections"][0]["rows"]
+    assert (sum(r[2] for r in rows), sum(r[3] for r in rows), sum(r[4] for r in rows), sum(r[5] for r in rows),
+            sum(r[6] for r in rows)) == (len(due), len(served), len(nta), len(nto), len(due) - len(results))
+    ac = next(r for r in rows if r[1] == "Access Control")
+    assert ac[7] == (f"{ac[3] / ac[2] * 100:.1f}%" if ac[2] else "-")
+    listed = report["sections"][1]["rows"] if len(report["sections"]) > 1 else []
+    assert len(listed) == len(due) - len(results)
+    grouped = data.assurance(rid, group_by="technician")["sections"][0]["rows"]
+    inits = {r[2]: r for r in grouped if r[1] == "Access Control" and r[2] not in ("", "Total")}
+    assert {"AB", "CD"} <= set(inits)
+    total = next(r for r in grouped if r[1] == "Access Control" and r[2] == "Total")
+    assert total[4] == ac[3]  # the two-technician row counts once in the subsystem total
+
+    # Defect report: internal shows the estimate; customer does not; tech notes never.
+    internal = data.defects(site.pk)["sections"][0]
+    customer = data.defects(site.pk, customer=True)["sections"][0]
+    assert any(row[0] == "Bracket cracked" for row in internal["rows"])
+    assert "Labour required" in internal["columns"] and "Labour required" not in customer["columns"]
+    shown = " ".join(str(v) for sec in (internal, customer) for row in sec["rows"] for v in row)
+    assert "1 hour" in " ".join(str(v) for row in internal["rows"] for v in row)
+    assert "1 hour" not in " ".join(str(v) for row in customer["rows"] for v in row)
+    assert "Needs a longer bracket" not in shown
+
+    # Billing report and CSV.
+    bill = data.billing(rid)
+    totals = billing_api.round_totals(rid)
+    shown_totals = {r[0]: r[1] for r in bill["sections"][-2]["rows"]}
+    assert shown_totals == {"Subtotal": totals["subtotal"], "GST (added)" if totals["gst_setting"] == "exclusive" else
+                            next(k for k in shown_totals if k.startswith("GST")): totals["gst"], "Total": totals["total"]}
+    exceptions = bill["sections"][-1]["rows"]
+    assert [e[0] for e in exceptions if "without a rate" in e[2]] == [world["unpriced_ref"]]
+    body = billing_csv(billing_api.lines_for_round(rid)).decode("utf-8-sig")
+    lines = body.splitlines()
+    assert lines[0].split(",") == CSV_COLUMNS and len(lines) == BillingLine.objects.filter(round_id=rid).count() + 1
+    assert "Needs a longer bracket" not in body
+
+    # Asset register: the moved asset at its typed room, work orders per frequency.
+    reg = data.asset_register(site.pk)["sections"][0]
+    row = next(r for r in reg["rows"] if r[0] == refs[MOVED])
+    assert row[1] == "Block A / Ground / Plant Room"
+    wo = row[reg["columns"].index("Work orders")]
+    assert wo and all(": " in part for part in wo.split("; "))
+    assert len(wo.split("; ")) == len(rules_api.asset_work_orders(
+        site.pk, [(Asset.objects.get(asset_ref=refs[MOVED]).pk,) + tuple(
+            Asset.objects.filter(asset_ref=refs[MOVED]).values_list("asset_class_id", "location_id"))[0]],
+        list(Frequency.objects.values_list("pk", flat=True)), date.today())[Asset.objects.get(asset_ref=refs[MOVED]).pk])

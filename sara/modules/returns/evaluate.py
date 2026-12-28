@@ -49,6 +49,27 @@ KINDS = {
     "not_billable": ["accept"],
 }
 RANK = {k: i for i, k in enumerate(KINDS)}
+_providers = None  # (entries, {kind: callable}) after first use
+
+
+def providers():
+    """Registered exception providers (spec 11a.7), merged into KINDS and RANK at first use, never at import.
+
+    Returns [(kind, check)] in registry order. A provider entry is {"kind", "actions", "check"} where check
+    is a dotted path to `check(row: dict) -> list[{kind, message, column}]` (see core/registry.py)."""
+    global _providers
+    if _providers is None:
+        from django.utils.module_loading import import_string
+
+        from sara.core import registry
+
+        found = []
+        for entry in registry.exception_providers():
+            KINDS.setdefault(entry["kind"], list(entry["actions"]))
+            RANK.setdefault(entry["kind"], len(RANK))
+            found.append(import_string(entry["check"]))
+        _providers = found
+    return _providers
 
 
 @dataclass
@@ -186,6 +207,7 @@ def _bad(ctx, key, value, col=""):
 
 
 def evaluate(ret) -> list[RowEval]:
+    providers()
     ctx = Ctx(ret)
     rows = list(ret.rows.select_related("asset__location", "asset__asset_class").order_by("id"))
     res = {}
@@ -508,6 +530,9 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             for key in ("defect_description", "defect_severity"):
                 if not _text(cells, key):
                     add("missing_required", f"{ctx.label(key)} is required.", col(key))
+            _labour_or_inspection(ctx, cells, add, col)
+    if result == FAIL:
+        _labour_or_inspection(ctx, cells, add, col)
     raise_defect = result == FAIL or (
         result and any(e.kind == "defect_on_pass" and e.resolution == "accept" for e in rres.values()))
     if raise_defect and severity is not None and _text(cells, "defect_description"):
@@ -515,6 +540,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             "description": _text(cells, "defect_description"), "severity_id": severity.pk,
             "material": _text(cells, "defect_material"), "labour": _text(cells, "defect_labour"),
             "plant": _text(cells, "defect_plant"),
+            "needs_inspection": _text(cells, "defect_needs_inspection").lower() == "yes",
         }
     if row.kind == ReturnRow.Kind.CHANGED_ONLY and (ev.changes or ev.set_values or ev.clear_values):
         add("no_result", "values were changed but no result was given.")
@@ -546,6 +572,15 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     return ev
 
 
+def _labour_or_inspection(ctx, cells, add, col):
+    """Stage 4 brief 1.2: a defect needs labour required, or Needs inspection = Yes."""
+    if _text(cells, "defect_labour") or _text(cells, "defect_needs_inspection").lower() == "yes":
+        return
+    add("missing_required",
+        f"{ctx.label('defect_labour')} is required, or set {ctx.label('defect_needs_inspection')} to Yes.",
+        col("defect_labour"))
+
+
 def _parent(ctx, barcode):
     if not ctx.barcode_key:
         return None
@@ -560,7 +595,9 @@ def _work_orders(ctx, ev, rres, add):
         matches[fq.pk] = rules_api.rules_matching_levels(
             ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced)
     if not hasattr(ctx, "billable"):
-        ctx.billable = {r["id"]: r.get("billable", True) for r in rules_api.list_rules(ctx.contract.pk)}
+        rules = rules_api.list_rules(ctx.contract.pk)
+        ctx.billable = {r["id"]: r.get("billable", True) for r in rules}
+        ctx.billing_mode = {r["id"]: r.get("billing_mode", "per_asset") for r in rules}
     billable = ctx.billable
     due = sorted(ctx.freqs, key=lambda x: -x.months)
     if ctx.supersede:
@@ -584,6 +621,26 @@ def _work_orders(ctx, ev, rres, add):
     ev.frequency_ids = sorted(
         {fq.pk for fq in ctx.freqs if matches[fq.pk]} | set(accepted),
         key=lambda pk: next(fq.months for fq in ctx.freqs if fq.pk == pk))
+    _provider_findings(ctx, ev, add)
+
+
+def _provider_findings(ctx, ev, add):
+    """Stage 4 brief 3.1: ask each registered provider about the row's work orders (13.5 for the variant)."""
+    checks = providers()
+    if not checks or not ev.work_orders:
+        return
+    code = {fq.pk: fq.code for fq in ctx.freqs}
+    variant = ev.rate_variant if ev.rate_variant is not None else (ev.asset.rate_variant if ev.asset else "")
+    row = {
+        "contract_id": ctx.contract.pk, "class_id": ev.class_id, "rate_variant": variant,
+        "work_orders": [
+            {"frequency_id": f, "frequency_code": code[f], "rule_id": rid,
+             "billable": ctx.billable.get(rid, True), "billing_mode": ctx.billing_mode.get(rid, "per_asset")}
+            for f, rid in ev.work_orders],
+    }
+    for check in checks:
+        for found in check(row):
+            add(found["kind"], found["message"], found.get("column", ""))
 
 
 class _Blank:

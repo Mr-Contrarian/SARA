@@ -14,7 +14,9 @@ ADMIN_ONLY = {
     "auditentry", "helptopic", "userprofile",
 }
 # Models nobody edits through add/change/delete, not even an Admin.
-READ_ONLY = {"auditentry", "helptopic"}
+READ_ONLY = {"auditentry", "helptopic", "billingline"}
+# Models whose view permission the Viewer role does not get (brief 13.3).
+NOT_FOR_VIEWER = {"billingline"}
 AUTH_PERMS = ("view_user", "add_user", "change_user", "view_group")
 
 
@@ -44,11 +46,12 @@ def wanted_permissions():
             continue
         if verb == "view":
             if model != AUDIT:
-                viewer.add(p.pk)
+                if model not in NOT_FOR_VIEWER:
+                    viewer.add(p.pk)
                 coordinator.add(p.pk)
             admin.add(p.pk)
         else:
-            if model not in ADMIN_ONLY:
+            if model not in ADMIN_ONLY and model not in READ_ONLY:
                 coordinator.add(p.pk)
             if model not in READ_ONLY:
                 admin.add(p.pk)

@@ -212,9 +212,10 @@ SARA fixes only the core columns its own logic computes on (5a.5).
    (internal).
    A template can rename their labels and reorder them but not remove the ones the engine needs
    (location level 1, subsystem, asset class, result).
-6. Reports state what they need: core columns and field roles. A report is offered for a
-   contract when every role it needs has an active field applying to that contract's classes;
-   otherwise it is listed as unavailable with the missing roles named (section 10).
+6. Reports state what they need: core columns and field roles. A report is offered when every
+   core column it needs exists and every role it needs has an active field; otherwise it is not
+   listed and its page answers 404 (stage 4 brief 6.1 and 13.11; the "unavailable with the
+   missing roles named" list is not built).
 
 ## 6. Work Order Rules (no WO on the sheet)
 
@@ -442,6 +443,7 @@ module's own menu, help and report entries through the registry below.
    - pricing (Rate Card, Labour Card): RateLine, LabourClass, LabourRole, WorkType,
      ContractLabourRate.
    - quotes (Quote Builder): Quote, QuoteLine.
+   - billing (Billing): BillingLine, written when a return or round is approved (stage 4).
    - reports (Assurance, Defect, Billing Reports, Billing Export): read-only; owns no tables.
 4. Public interface: each module exposes `api.py` (query and command functions with typed
    inputs and outputs) and `events.py` (the events it publishes). Another module may use only
@@ -450,7 +452,9 @@ module's own menu, help and report entries through the registry below.
    a module this one may depend on under rule 5; never the other way.
 5. Allowed dependencies (one direction, no cycles): every module -> core;
    rounds -> class_library; returns -> rounds, work_order_rules; quotes -> pricing;
-   reports -> any module's api.py. Workbook generation (rounds) and import (returns) depend on
+   billing -> returns, rounds, work_order_rules, pricing (api.py and events.py only; it listens to
+   returns' `return_approved` and `round_approved`); nothing imports billing except reports and
+   the demo (api.py only); reports -> any module's api.py. Workbook generation (rounds) and import (returns) depend on
    no pricing, quoting or report code: checks that belong to pricing (e.g. "unpriced" in the
    Return Review diff) reach the review screen through providers registered in core (rule 7).
 6. Events: a module that must react to another (for example Handover creating assets when a

@@ -6,6 +6,7 @@ urlpatterns = [
     path("accounts/", include("django.contrib.auth.urls")),
     path("rounds/", include("sara.modules.rounds.urls")),
     path("returns/", include("sara.modules.returns.urls")),
+    path("reports/", include("sara.modules.reports.urls")),
     path("", include("sara.core.urls")),
 ]
 

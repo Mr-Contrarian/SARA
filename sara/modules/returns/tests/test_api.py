@@ -241,7 +241,7 @@ def test_unknown_manufacturer_pick_makes_alias(w):
 def test_missing_required_and_defect_on_pass_and_initials(w):
     w.stage([(w.refs[0], {"result": "Pass"}),
              (w.refs[1], {"result": "Fail - defect raised", "tech_initials": "DT1", "date_serviced": TODAY}),
-             (w.refs[2], {**GOOD, "defect_description": "odd", "defect_severity": "Critical"}),
+             (w.refs[2], {**GOOD, "defect_description": "odd", "defect_severity": "Critical", "defect_labour": "1 hour"}),
              (w.refs[3], {**GOOD, "tech_initials": "dt1/zz"})])
     kinds = w.kinds()
     msgs = [m for k, m in kinds if k == "missing_required"]
@@ -362,7 +362,7 @@ def test_work_orders_each_and_higher_supersedes(w):
 def test_all_or_nothing(w, monkeypatch):
     w.stage([(w.refs[0], dict(GOOD)),
              (w.refs[1], {**GOOD, "result": "Fail - defect raised", "defect_description": "x",
-                          "defect_severity": "Critical"})])
+                          "defect_severity": "Critical", "defect_labour": "1 hour"})])
     original = Defect.objects.create
 
     def boom(*a, **k):
@@ -381,6 +381,8 @@ def test_result_values_and_delete_site_results(w):
     assert returns_api.result_values()[0] == "Pass"
     w.stage([(w.refs[0], dict(GOOD))])
     returns_api.approve(w.ret, w.user)
+    with connection.cursor() as cur:  # billing lines protect results; the demo deletes them first (stage 4 4.6)
+        cur.execute("DELETE FROM billing_billingline")
     assert returns_api.delete_site_results(w.site.pk) == 1
     assert not RoundResult.objects.exists() and not Return.objects.exists()
 
@@ -480,3 +482,54 @@ def test_not_billable_rule_is_an_exception_and_accept_keeps_the_work_order(w):
     returns_api.resolve(e["id"], "accept", w.user)
     returns_api.approve(w.ret, w.user)
     assert sorted(x.frequency.code for x in ResultWorkOrder.objects.all()) == ["12M", "6M"]
+
+
+# -- stage 4 brief 1: a defect needs labour, or Needs inspection = Yes --------------------------
+FAIL_ROW = {"result": "Fail - defect raised", "tech_initials": "DT1", "date_serviced": TODAY,
+            "defect_description": "bent", "defect_severity": "Critical"}
+LABOUR_MSG = "Labour required is required, or set Needs inspection to Yes."
+
+
+def _defect_for(w, ref):
+    return Defect.objects.get(asset__asset_ref=ref)
+
+
+def test_defect_with_labour_is_complete(w):
+    w.stage([(w.refs[0], {**FAIL_ROW, "defect_labour": "1 hour"})])
+    assert LABOUR_MSG not in [m for _k, m in w.kinds()]
+    w.resolve_all()
+    returns_api.approve(w.ret, w.user)
+    assert _defect_for(w, w.refs[0]).needs_inspection is False
+
+
+def test_defect_needs_inspection_yes_without_labour(w):
+    w.stage([(w.refs[0], {**FAIL_ROW, "defect_needs_inspection": "Yes"})])
+    assert LABOUR_MSG not in [m for _k, m in w.kinds()]
+    w.resolve_all()
+    returns_api.approve(w.ret, w.user)
+    assert _defect_for(w, w.refs[0]).needs_inspection is True
+
+
+def test_defect_with_neither_is_refused_on_the_labour_column(w):
+    w.stage([(w.refs[0], {**FAIL_ROW, "defect_needs_inspection": "No"})])
+    assert ("missing_required", LABOUR_MSG) in w.kinds()
+    ex = next(e for e in returns_api.review(w.ret)["exceptions"] if e["message"].endswith(LABOUR_MSG))
+    assert ex["actions"] == ["skip_row"]
+    from sara.modules.returns.models import ReturnException
+
+    assert ReturnException.objects.get(pk=ex["id"]).column_key == "defect_labour"
+
+
+def test_accepted_defect_on_pass_needs_the_same(w):
+    w.stage([(w.refs[0], {**GOOD, "defect_description": "odd", "defect_severity": "Critical"})])
+    assert ("missing_required", LABOUR_MSG) not in w.kinds()  # not yet accepted
+    returns_api.resolve(w.exc("defect_on_pass")["id"], "accept", w.user)
+    assert ("missing_required", LABOUR_MSG) in w.kinds()
+
+
+def test_needs_inspection_on_a_pass_row_is_ignored(w):
+    w.stage([(w.refs[0], {**GOOD, "defect_needs_inspection": "Yes"})])
+    assert not [k for k, _m in w.kinds() if k in ("defect_on_pass", "missing_required")]
+    w.resolve_all()
+    returns_api.approve(w.ret, w.user)
+    assert not Defect.objects.exists()

@@ -25,5 +25,5 @@ def test_coordinator_home_on_demo(tmp_path):
     client.force_login(user)
     page = client.get("/").content.decode()
     tiles = re.findall(r'class="section-tile" data-section="(\w+)"', page)
-    assert tiles == ["setup", "contracts", "rounds", "returns", "quotes"]
+    assert tiles == ["setup", "contracts", "rounds", "returns", "quotes", "reports"]
     assert "2027" in client.get("/rounds/").content.decode()

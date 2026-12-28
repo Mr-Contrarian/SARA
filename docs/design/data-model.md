@@ -155,12 +155,34 @@ erDiagram
   return-level problems, kind, field_key, message, resolution (open/fixed/accepted), resolved_by
   -> auth_user [SET NULL], resolved_at.
 
-4.2 Billing (Stage 4): a frozen billing line, written when a round's results are approved.
-- billing_billingline: round_id -> core_round [PROTECT], result_id -> returns_roundresult
-  [PROTECT], null for a lump sum, work_order_rule_id [PROTECT], rate_line_id [SET NULL], client_wo,
-  contractor_wo, asset_ref, class_name, frequency_code, qty, unit_price, total, exported_at.
+4.2 Billing (Stage 4): a frozen billing line, written when a return or round is approved.
+- billing_billingline: kind (asset | lump_sum), round_id -> core_round [PROTECT], result_id ->
+  returns_roundresult [PROTECT], null for a lump sum, frequency_id -> core_frequency [PROTECT],
+  work_order_rule_id [PROTECT], rate_line_id [SET NULL] (null for a lump sum), contract_number,
+  client_wo, contractor_wo, asset_ref, class_name, client_group_code, client_class_code,
+  client_asset_id, frequency_code, rate_variant, qty, unit_price, total, exported_at.
+  Unique (result, frequency) for asset lines; unique (round, work_order_rule) for lump sums.
+  A trigger refuses any UPDATE except exported_at and rate_line_id becoming NULL.
   The texts and prices are copies taken at approval time, so a later price or name change
   never rewrites what was billed. Billing Report and Billing Export read this table.
+
+4.2a Exception providers (Stage 4, brief 3.1): no table. A module adds checks to Return Review
+without Returns importing it, by listing entries in `sara_module["exception_providers"]`
+(core/registry.py documents the same interface):
+- Entry: `{"kind": "unpriced", "actions": ["accept", "skip_row"], "check":
+  "sara.modules.pricing.exceptions.unpriced"}`. `kind` is merged into Return Review's KINDS (kind to
+  allowed actions) and RANK (display order, after the built-in kinds, in registry order) at first use,
+  never at import. A provider kind is not routine (it never joins ROUTINE_KINDS).
+- `check` is a dotted path resolved with `import_string` at first use. Return Review calls it once for
+  each evaluated Pass or Fail row that has work orders: `check(row) -> [{"kind", "message",
+  "column"}]`. `message` has no "{sheet} row {n}: " prefix (Return Review adds it); `column` is the
+  row-1 key of the cell concerned, or "" for the whole row. An empty list means the row is fine.
+- `row` is `{"contract_id", "class_id", "rate_variant", "work_orders": [{"frequency_id",
+  "frequency_code", "rule_id", "billable", "billing_mode"}]}`. `rate_variant` is the variant that will
+  apply: the row's own when given, else the asset's. `billing_mode` is per_asset or fixed_per_round.
+- A check only reads. Findings are stored as returns_exception rows (4.1) like any other kind.
+- Today one provider exists: pricing's `unpriced` (a billable per-asset work order with no service
+  rate for its contract, class, frequency and variant).
 
 4.3 Reports: no table. Each report declares the data sources and field keys or roles it needs
 (spec 10, 11a.7); a report is offered when every required field exists in the model.

@@ -18,6 +18,7 @@ from sara.core.models import (
     AssetClass, ClassGroup, Defect, Location, Round, SeverityLevel, SeverityScale,
 )
 from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.modules.billing.models import BillingLine
 from sara.modules.class_library.models import TaskList
 from sara.modules.quotes.models import Quote, QuoteLine
 from sara.modules.returns.models import Return, ResultWorkOrder, ReturnRow, RoundResult
@@ -221,6 +222,29 @@ def b_workorder_rule():
     return rule, wo, []
 
 
+def _billing_line():
+    result, rule, _wo = _work_order()
+    line = BillingLine.objects.create(
+        kind="asset", round=result.round, result=result, frequency=freq("6M"), work_order_rule=rule,
+        frequency_code="6M", unit_price=1, total=1)
+    return result, rule, line
+
+
+def b_billing_round():
+    result, _rule, line = _billing_line()
+    return result.round, line, [result, WorkbookCopy.objects.get(round=result.round)]
+
+
+def b_billing_result():
+    result, _rule, line = _billing_line()
+    return result, line, [ResultWorkOrder.objects.get(result=result)]
+
+
+def b_billing_rule():
+    _result_, rule, line = _billing_line()
+    return rule, line, [ResultWorkOrder.objects.get(rule=rule)]
+
+
 BUILDERS = {
     "returns.ReturnRow.asset": b_returnrow_asset,
     "returns.ResultWorkOrder.result": b_workorder_result,
@@ -245,6 +269,9 @@ BUILDERS = {
     "returns.RoundResult.source_return": b_result_return,
     "quotes.Quote.contract": b_quote_contract,
     "quotes.QuoteLine.defect": b_quoteline_defect,
+    "billing.BillingLine.round": b_billing_round,
+    "billing.BillingLine.result": b_billing_result,
+    "billing.BillingLine.work_order_rule": b_billing_rule,
 }
 
 

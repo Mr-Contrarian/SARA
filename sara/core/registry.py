@@ -1,6 +1,33 @@
 """Module registry (spec 11a.7). Modules are discovered through the app registry, never imported.
 
-Also builds the shell menu and the "Needs you" list (spec 11c rules 2 and 5)."""
+Also builds the shell menu and the "Needs you" list (spec 11c rules 2 and 5).
+
+Exception provider interface (stage 4 brief 3.1)
+------------------------------------------------
+A module adds checks to Return Review without Returns importing it. It lists entries in
+`sara_module["exception_providers"]`:
+
+    {"kind": "unpriced", "actions": ["accept", "skip_row"], "check": "sara.modules.pricing.exceptions.unpriced"}
+
+- `kind`: the exception kind name. Return Review merges it into its KINDS (kind -> allowed actions) and RANK
+  (display order) at first use, never at import: after the built-in kinds, in registry order. A kind a provider
+  adds is not routine (it never joins ROUTINE_KINDS), so approval shows it until the coordinator resolves it.
+- `actions`: the resolutions the coordinator may choose for that kind (for example "accept", "skip_row").
+- `check`: a dotted path, resolved with `import_string` at first use. Return Review calls it once for each
+  evaluated Pass or Fail row that has work orders:
+
+      check(row) -> [{"kind": str, "message": str, "column": str}]
+
+  `row` is a dict:
+
+      {"contract_id": int, "class_id": int, "rate_variant": str,
+       "work_orders": [{"frequency_id": int, "frequency_code": str, "rule_id": int,
+                        "billable": bool, "billing_mode": "per_asset" | "fixed_per_round"}]}
+
+  `rate_variant` is the variant that will apply: the row's variant when it gives one, else the asset's.
+  Each returned dict is one finding. `message` has no "{sheet} row {n}: " prefix (Return Review adds it);
+  `column` is the row-1 key of the cell the finding is about, or "" for the whole row; `kind` is normally the
+  provider's own kind. Return an empty list when the row is fine. A check reads only; it writes nothing."""
 import logging
 
 from django.apps import apps
@@ -9,6 +36,7 @@ from django.utils.module_loading import import_string
 
 logger = logging.getLogger("sara.shell")
 
+# Exception provider interface: see the module docstring.
 DEFAULT = {
     "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "exception_providers": [],
 }
@@ -52,6 +80,27 @@ def exception_providers():
 
 def report_providers():
     return [p for m in modules() for p in m["report_providers"]]
+
+
+def report_menu(user):
+    """Reports the user may open: [{"key", "label", "url"}] from the report providers (stage 4 brief 8.1, 13.11).
+
+    A provider may carry `"available": "dotted.path"`, resolved at call time with import_string and called with the
+    provider; a falsy answer hides it (its needs are not met). A failing check hides the report too."""
+    out = []
+    for provider in report_providers():
+        if not visible(user, provider["perm"]):
+            continue
+        check = provider.get("available")
+        try:
+            if check and not import_string(check)(provider):
+                continue
+            url = resolve_url(provider["url"])
+        except Exception:
+            logger.exception("Report provider %s is unavailable", provider.get("key"))
+            continue
+        out.append({"key": provider["key"], "label": provider["title"], "url": url})
+    return out
 
 
 def declared_menus():
@@ -104,6 +153,7 @@ def menu(user):
         by_section[entry["section"]].append(
             {"label": entry["label"], "url": url, "admin": url.startswith("/admin/")}
         )
+    by_section["reports"].extend({"label": r["label"], "url": r["url"], "admin": False} for r in report_menu(user))
     return [
         {"key": key, "name": name, "entries": by_section[key]} for key, name in SECTIONS if by_section[key]
     ]

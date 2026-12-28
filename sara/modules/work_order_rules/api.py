@@ -148,3 +148,46 @@ def delete_site_rules(site_id: int) -> int:
     """Delete every work order rule of a site; returns the number removed."""
     count, _ = WorkOrderRule.objects.filter(site_id=site_id).delete()
     return count
+
+
+def rule_info(rule_ids) -> dict[int, dict]:
+    """Billing facts of each rule: client_wo, contractor_wo, billable, billing_mode, fixed_amount,
+    class_group_id, frequency_id, site_id, contract_id."""
+    return {
+        r.pk: {
+            "client_wo": r.client_wo, "contractor_wo": r.contractor_wo, "billable": r.billable,
+            "billing_mode": r.billing_mode, "fixed_amount": r.fixed_amount, "class_group_id": r.class_group_id,
+            "frequency_id": r.frequency_id, "site_id": r.site_id, "contract_id": r.contract_id,
+        }
+        for r in WorkOrderRule.objects.filter(pk__in=list(rule_ids))
+    }
+
+
+def fixed_rules_for_round(site_id: int, frequency_ids, on: date) -> list[int]:
+    """Ids of billable rules of the site in fixed_per_round mode, valid on `on`, for one of the frequencies.
+    Scope is ignored."""
+    return list(_valid_rules(site_id, frequency_ids, on).filter(
+        billable=True, billing_mode=WorkOrderRule.BillingMode.FIXED_PER_ROUND).order_by("pk").values_list("pk", flat=True))
+
+
+def asset_work_orders(site_id: int, items: list[tuple[int, int, int]], frequency_ids, on: date) -> dict[int, list[dict]]:
+    """For (asset_id, asset_class_id, location_id) items: the first matching rule of each frequency valid on
+    `on`, as {asset_id: [{frequency_id, rule_id, client_wo}]} (each list ordered by frequency months). Assets
+    no rule covers get an empty list. The reports use it for the work order columns and for "due"."""
+    rules = list(_valid_rules(site_id, frequency_ids, on).select_related("frequency").prefetch_related(
+        "scope_locations").order_by("pk"))
+    locations = {loc.pk: loc for loc in Location.objects.filter(pk__in={loc for _, _, loc in items})}
+    groups = {cid: _group_ids(cid) for cid in {c for _, c, _ in items}}
+    out: dict[int, list[dict]] = {}
+    for asset_id, class_id, loc_id in items:
+        found: dict[int, tuple] = {}
+        for r in rules:
+            if r.frequency_id in found or r.class_group_id not in groups[class_id]:
+                continue
+            nodes = list(r.scope_locations.all())
+            if not nodes or any(covers(n, locations[loc_id]) for n in nodes):
+                found[r.frequency_id] = (r.frequency.months, r)
+        out[asset_id] = [
+            {"frequency_id": fid, "frequency_code": r.frequency.code, "rule_id": r.pk, "client_wo": r.client_wo}
+            for fid, (_, r) in sorted(found.items(), key=lambda kv: kv[1][0])]
+    return out

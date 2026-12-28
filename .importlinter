@@ -30,6 +30,7 @@ source_modules =
     sara.modules.returns
     sara.modules.pricing
     sara.modules.quotes
+    sara.modules.billing
     sara.modules.reports
 forbidden_modules =
     sara.modules.class_library.models
@@ -45,6 +46,8 @@ forbidden_modules =
     sara.modules.pricing.admin
     sara.modules.quotes.models
     sara.modules.quotes.admin
+    sara.modules.billing.models
+    sara.modules.billing.admin
 allow_indirect_imports = True
 ignored_imports =
     sara.modules.class_library.** -> sara.modules.class_library.**
@@ -53,6 +56,7 @@ ignored_imports =
     sara.modules.returns.** -> sara.modules.returns.**
     sara.modules.pricing.** -> sara.modules.pricing.**
     sara.modules.quotes.** -> sara.modules.quotes.**
+    sara.modules.billing.** -> sara.modules.billing.**
 
 [importlinter:contract:rounds-allowed-deps]
 name = Rounds imports nothing from pricing, quotes, reports
@@ -62,6 +66,7 @@ source_modules =
 forbidden_modules =
     sara.modules.pricing
     sara.modules.quotes
+    sara.modules.billing
     sara.modules.reports
 
 [importlinter:contract:returns-allowed-deps]
@@ -72,6 +77,7 @@ source_modules =
 forbidden_modules =
     sara.modules.pricing
     sara.modules.quotes
+    sara.modules.billing
     sara.modules.reports
 
 [importlinter:contract:other-allowed-deps]
@@ -85,6 +91,7 @@ forbidden_modules =
     sara.modules.rounds
     sara.modules.returns
     sara.modules.quotes
+    sara.modules.billing
     sara.modules.reports
 
 [importlinter:contract:quotes-deps]
@@ -97,6 +104,7 @@ forbidden_modules =
     sara.modules.work_order_rules
     sara.modules.rounds
     sara.modules.returns
+    sara.modules.billing
     sara.modules.reports
 
 [importlinter:contract:module-isolation-rules]
@@ -127,3 +135,16 @@ forbidden_modules =
     sara.modules.pricing.admin
     sara.modules.quotes.models
     sara.modules.quotes.admin
+    sara.modules.billing.models
+    sara.modules.billing.admin
+
+[importlinter:contract:billing-deps]
+name = Billing imports only returns, rounds, work_order_rules, pricing
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.modules.billing
+forbidden_modules =
+    sara.modules.class_library
+    sara.modules.quotes
+    sara.modules.reports
