@@ -49,12 +49,26 @@ def migrate_latest():
     executor.migrate(executor.loader.graph.leaf_nodes())
 
 
+def is_test_database():
+    """True when the default connection points at a test database (Django names them `test_<name>`, and
+    pytest-xdist adds `_gwN`). After the session's databases are torn down, the connection points at the
+    real database again."""
+    from django.db import connection
+
+    return str(connection.settings_dict["NAME"]).startswith("test_")
+
+
 def rebuild_database():
     """Drop every table and migrate from scratch: transactional tests that flush the database also
-    remove migrated data (ready-made fields, presets), so migration and e2e tests rebuild around them."""
+    remove migrated data (ready-made fields, presets), so migration and e2e tests rebuild around them.
+
+    Refuses to run on anything but a test database: DROP SCHEMA on the real one would destroy its data."""
     from django.core.management import call_command
     from django.db import connection
 
+    if not is_test_database():
+        raise RuntimeError(
+            f"rebuild_database refused: {connection.settings_dict['NAME']!r} is not a test database")
     with connection.cursor() as cur:
         cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     call_command("migrate", verbosity=0)

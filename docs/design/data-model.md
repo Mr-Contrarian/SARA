@@ -166,6 +166,24 @@ erDiagram
   The texts and prices are copies taken at approval time, so a later price or name change
   never rewrites what was billed. Billing Report and Billing Export read this table.
 
+4.2a Exception providers (Stage 4, brief 3.1): no table. A module adds checks to Return Review
+without Returns importing it, by listing entries in `sara_module["exception_providers"]`
+(core/registry.py documents the same interface):
+- Entry: `{"kind": "unpriced", "actions": ["accept", "skip_row"], "check":
+  "sara.modules.pricing.exceptions.unpriced"}`. `kind` is merged into Return Review's KINDS (kind to
+  allowed actions) and RANK (display order, after the built-in kinds, in registry order) at first use,
+  never at import. A provider kind is not routine (it never joins ROUTINE_KINDS).
+- `check` is a dotted path resolved with `import_string` at first use. Return Review calls it once for
+  each evaluated Pass or Fail row that has work orders: `check(row) -> [{"kind", "message",
+  "column"}]`. `message` has no "{sheet} row {n}: " prefix (Return Review adds it); `column` is the
+  row-1 key of the cell concerned, or "" for the whole row. An empty list means the row is fine.
+- `row` is `{"contract_id", "class_id", "rate_variant", "work_orders": [{"frequency_id",
+  "frequency_code", "rule_id", "billable", "billing_mode"}]}`. `rate_variant` is the variant that will
+  apply: the row's own when given, else the asset's. `billing_mode` is per_asset or fixed_per_round.
+- A check only reads. Findings are stored as returns_exception rows (4.1) like any other kind.
+- Today one provider exists: pricing's `unpriced` (a billable per-asset work order with no service
+  rate for its contract, class, frequency and variant).
+
 4.3 Reports: no table. Each report declares the data sources and field keys or roles it needs
 (spec 10, 11a.7); a report is offered when every required field exists in the model.
 

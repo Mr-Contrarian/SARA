@@ -99,7 +99,7 @@ def asset_register(request):
         customer=audience(request) == "customer"))
 
 
-@require_perm("returns.view_roundresult")
+@require_perm("core.view_asset")
 def assurance(request):
     _provider("assurance")
     rid = _int(request, "round")
@@ -110,7 +110,7 @@ def assurance(request):
                  lambda: data.assurance(rid, group_by=request.GET.get("group_by", "")))
 
 
-@require_perm("core.view_defect")
+@require_perm("core.view_asset")
 def defects(request):
     _provider("defects")
     site_id = _int(request, "site")

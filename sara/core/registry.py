@@ -1,6 +1,33 @@
 """Module registry (spec 11a.7). Modules are discovered through the app registry, never imported.
 
-Also builds the shell menu and the "Needs you" list (spec 11c rules 2 and 5)."""
+Also builds the shell menu and the "Needs you" list (spec 11c rules 2 and 5).
+
+Exception provider interface (stage 4 brief 3.1)
+------------------------------------------------
+A module adds checks to Return Review without Returns importing it. It lists entries in
+`sara_module["exception_providers"]`:
+
+    {"kind": "unpriced", "actions": ["accept", "skip_row"], "check": "sara.modules.pricing.exceptions.unpriced"}
+
+- `kind`: the exception kind name. Return Review merges it into its KINDS (kind -> allowed actions) and RANK
+  (display order) at first use, never at import: after the built-in kinds, in registry order. A kind a provider
+  adds is not routine (it never joins ROUTINE_KINDS), so approval shows it until the coordinator resolves it.
+- `actions`: the resolutions the coordinator may choose for that kind (for example "accept", "skip_row").
+- `check`: a dotted path, resolved with `import_string` at first use. Return Review calls it once for each
+  evaluated Pass or Fail row that has work orders:
+
+      check(row) -> [{"kind": str, "message": str, "column": str}]
+
+  `row` is a dict:
+
+      {"contract_id": int, "class_id": int, "rate_variant": str,
+       "work_orders": [{"frequency_id": int, "frequency_code": str, "rule_id": int,
+                        "billable": bool, "billing_mode": "per_asset" | "fixed_per_round"}]}
+
+  `rate_variant` is the variant that will apply: the row's variant when it gives one, else the asset's.
+  Each returned dict is one finding. `message` has no "{sheet} row {n}: " prefix (Return Review adds it);
+  `column` is the row-1 key of the cell the finding is about, or "" for the whole row; `kind` is normally the
+  provider's own kind. Return an empty list when the row is fine. A check reads only; it writes nothing."""
 import logging
 
 from django.apps import apps
@@ -9,14 +36,7 @@ from django.utils.module_loading import import_string
 
 logger = logging.getLogger("sara.shell")
 
-# Exception providers (stage 4 brief 3.1). A module lists entries in sara_module["exception_providers"]:
-#     {"kind": "unpriced", "actions": ["accept", "skip_row"], "check": "sara.modules.pricing.exceptions.unpriced"}
-# `check` is a dotted path, resolved with import_string at first use. Return Review calls it for each evaluated
-# Pass or Fail row that has work orders:
-#     check(row) -> [{"kind", "message", "column"}]   message without the "{sheet} row {n}: " prefix
-#     row = {"contract_id", "class_id", "rate_variant",
-#            "work_orders": [{"frequency_id", "frequency_code", "rule_id", "billable", "billing_mode"}]}
-# Return Review merges each provider kind into its KINDS and RANK (after the built-in kinds, in registry order).
+# Exception provider interface: see the module docstring.
 DEFAULT = {
     "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "exception_providers": [],
 }

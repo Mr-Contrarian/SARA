@@ -1,4 +1,4 @@
-{% extends "sara/base.html" %}{% load help %}
+{% extends "sara/base.html" %}{% load help report_cells %}
 {% block title %}{{ title }} - SARA{% endblock %}
 {% block content %}
 <div class="page-pad report-page">
@@ -22,7 +22,7 @@
 {% for s in report.sections %}
 {% if s.heading %}<h3>{{ s.heading }}</h3>{% endif %}
 <table class="report-table"><thead><tr>{% for c in s.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
-<tbody>{% for row in s.rows %}<tr{% if forloop.counter0 in s.bold %} class="bold"{% endif %}>{% for v in row %}<td>{{ v|default_if_none:"" }}</td>{% endfor %}</tr>
+<tbody>{% for row in s.rows %}<tr{% if forloop.counter0 in s.bold %} class="bold"{% endif %}>{% for v in row %}<td>{{ v|cell }}</td>{% endfor %}</tr>
 {% empty %}<tr><td colspan="{{ s.columns|length }}">Nothing to show.</td></tr>{% endfor %}</tbody></table>
 {% endfor %}
 {% else %}<p>Choose the filters above, then Show.</p>{% endif %}
