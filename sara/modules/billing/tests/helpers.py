@@ -23,7 +23,7 @@ class W:
         wb = load_workbook(io.BytesIO(self.data))
         ws = wb[SHEET]
         self.refs = [ws.cell(row=r, column=1).value for r in range(3, ws.max_row + 1) if ws.cell(row=r, column=1).value]
-        self.user = get_user_model().objects.create_user("coord")
+        self.user = get_user_model().objects.get_or_create(username="coord")[0]
 
     def edit(self, actions):
         wb = load_workbook(io.BytesIO(self.data))

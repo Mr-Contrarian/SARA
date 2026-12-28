@@ -92,3 +92,20 @@ def test_linter_fails_when_a_test_file_imports_another_modules_models(probe_dir)
     assert broken.returncode != 0
     assert "test_boundary_probe" in broken.stdout
     assert not probe.exists()
+
+
+def test_linter_fails_when_returns_tests_import_billing():
+    """Brief 10.12: returns must not know billing, tests included."""
+    import subprocess
+    import sys
+
+    repo = ROOT.parent
+    linter = Path(sys.executable).parent / "lint-imports"
+    probe = ROOT / "modules" / "returns" / "tests" / "test_boundary_probe.py"
+    probe.write_text("from sara.modules.billing import api\n", encoding="utf-8")
+    try:
+        broken = subprocess.run([str(linter)], cwd=repo, capture_output=True, text=True)
+    finally:
+        probe.unlink()
+    assert broken.returncode != 0
+    assert "test_boundary_probe" in broken.stdout

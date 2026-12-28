@@ -108,3 +108,35 @@ def test_recheck_button_and_view(w, client):
     client.force_login(viewer)
     assert b"Re-check" not in client.get(f"/returns/{w.ret}/").content
     assert client.post(f"/returns/{w.ret}/recheck/").status_code == 403
+
+
+def test_csv_bom_header_order_and_exported_at_set_once(w, client):
+    from sara.modules.billing.models import BillingLine
+    from sara.modules.billing.tests.test_lines import approve
+
+    approve(w, [(r, dict(GOOD)) for r in w.refs[:3]])
+    client.force_login(user_in("Coordinator"))
+    url = f"/reports/billing/?round={w.round_id}&export=csv"
+    first = client.get(url)
+    body = b"".join(first.streaming_content) if first.streaming else first.content
+    assert body.startswith(b"\xef\xbb\xbfcontract_number,client_wo,contractor_wo,asset_ref,")
+    rows = body.decode("utf-8-sig").splitlines()[1:]
+    keys = [(r.split(",")[1], r.split(",")[3], r.split(",")[8]) for r in rows]
+    assert keys == sorted(keys, key=lambda k: (k[0], k[1], int(k[2].rstrip("M"))))
+    stamped = set(BillingLine.objects.filter(round_id=w.round_id).values_list("exported_at", flat=True))
+    assert len(stamped) == 1 and None not in stamped
+    client.get(url)
+    assert set(BillingLine.objects.filter(round_id=w.round_id).values_list("exported_at", flat=True)) == stamped
+
+
+def test_billing_lines_are_read_only_in_the_admin(w, admin_client):
+    from sara.modules.billing.models import BillingLine
+    from sara.modules.billing.tests.test_lines import approve
+
+    approve(w, [(w.refs[0], dict(GOOD))])
+    pk = BillingLine.objects.first().pk
+    assert admin_client.get("/admin/billing/billingline/").status_code == 200
+    assert admin_client.get("/admin/billing/billingline/add/").status_code == 403
+    assert admin_client.post(f"/admin/billing/billingline/{pk}/delete/", {"post": "yes"}).status_code == 403
+    assert admin_client.post(f"/admin/billing/billingline/{pk}/change/", {"total": "1.00"}).status_code == 403
+    assert BillingLine.objects.filter(pk=pk).exists()
