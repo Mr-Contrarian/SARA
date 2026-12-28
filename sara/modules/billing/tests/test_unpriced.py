@@ -70,3 +70,50 @@ def test_unpriced_is_not_routine_and_blocks_approval_until_resolved(w):
     w.resolve_all()
     assert all(e["resolution"] == "accept" for e in unpriced(w))
     assert returns_api.approve(w.ret, w.user)["results"] == 1
+
+
+# -- Brief 3.2 and 13.5: the variant in the message and in the lookup --------------------------------
+def _variant_asset(w):
+    """(asset, other variant) of the first variant-required asset on the sheet, with both variants priced."""
+    for ref in w.refs:
+        asset = Asset.objects.get(asset_ref=ref)
+        if asset.asset_class.rate_variant_required and asset.rate_variant:
+            variants = {r["variant"] for r in pricing_api.list_rate_lines(w.site.contract_id)
+                        if r["kind"] == "service" and r["asset_class_id"] == asset.asset_class_id}
+            other = sorted(variants - {asset.rate_variant})
+            if other:
+                return asset, other[0]
+    raise AssertionError("no variant asset on the demo sheet")
+
+
+def _drop_variant(w, asset, variant):
+    for r in pricing_api.list_rate_lines(w.site.contract_id):
+        if r["kind"] == "service" and r["asset_class_id"] == asset.asset_class_id and r["variant"] == variant:
+            pricing_api.delete_rate_line(w.site.contract_id, "service", r["asset_class_id"], r["frequency_id"], variant)
+
+
+def _messages(w):
+    return [e["message"].split(": ", 1)[1] for e in unpriced(w)]
+
+
+def test_unpriced_message_names_the_variant_when_the_asset_has_one(w):
+    asset, _ = _variant_asset(w)
+    _drop_variant(w, asset, asset.rate_variant)
+    w.stage([(asset.asset_ref, dict(GOOD))])
+    assert f"no rate for {asset.asset_class.name} 12M ({asset.rate_variant})." in _messages(w)
+
+
+def test_typed_variant_is_priced_not_the_stored_one(w):
+    """Stored one variant, row typed the other, only the stored one priced: unpriced for the typed variant."""
+    asset, typed = _variant_asset(w)
+    _drop_variant(w, asset, typed)
+    w.stage([(asset.asset_ref, {**GOOD, "rate_variant": typed})])
+    assert f"no rate for {asset.asset_class.name} 12M ({typed})." in _messages(w)
+
+
+def test_typed_variant_with_a_rate_is_priced_even_if_the_stored_one_is_not(w):
+    """The reverse: the stored variant has no rates, the typed one does: nothing unpriced."""
+    asset, typed = _variant_asset(w)
+    _drop_variant(w, asset, asset.rate_variant)
+    w.stage([(asset.asset_ref, {**GOOD, "rate_variant": typed})])
+    assert unpriced(w) == []

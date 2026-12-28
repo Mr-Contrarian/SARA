@@ -8,7 +8,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import override_settings
 
-from sara.core.models import Asset, Frequency
+from sara.core.models import Asset, Frequency, Round, Site
 from sara.modules.billing import api as billing_api
 from sara.modules.billing.models import BillingLine
 from sara.modules.returns import api as returns_api
@@ -89,6 +89,44 @@ def test_lines_cannot_change_but_exported_at(w):
     assert BillingLine.objects.filter(exported_at__isnull=True).count() == 0
     line.rate_line.delete()  # SET_NULL goes through the trigger
     assert BillingLine.objects.get(pk=line.pk).rate_line_id is None
+
+
+@pytest.mark.parametrize("column", ["total", "unit_price", "qty", "frequency_code"])
+def test_guard_refuses_every_frozen_column(w, column):
+    approve(w, [(w.refs[0], dict(GOOD))])
+    line = BillingLine.objects.first()
+    value = "x" if column == "frequency_code" else line.total + Decimal("1.00")
+    with pytest.raises(Exception, match="cannot be changed"), transaction.atomic():
+        BillingLine.objects.filter(pk=line.pk).update(**{column: value})
+
+
+def test_guard_refuses_moving_the_rate_line_to_another_rate_line(w):
+    approve(w, [(w.refs[0], dict(GOOD))])
+    line = BillingLine.objects.first()
+    other = type(line.rate_line).objects.exclude(pk=line.rate_line_id).first()
+    assert other is not None
+    with pytest.raises(Exception, match="cannot be changed"), transaction.atomic():
+        BillingLine.objects.filter(pk=line.pk).update(rate_line=other)
+    assert BillingLine.objects.get(pk=line.pk).rate_line_id == line.rate_line_id
+
+
+def test_non_billable_fixed_per_round_rule_writes_no_lump_sum_even_with_linked_results(w):
+    set_rules(w, billable=False, billing_mode="fixed_per_round", fixed_amount=Decimal("250.00"))
+    approve(w, [(w.refs[0], dict(GOOD))])
+    assert not BillingLine.objects.exists()
+
+
+def test_delete_site_lines_leaves_other_sites_alone(w):
+    approve(w, [(w.refs[0], dict(GOOD))])
+    n = BillingLine.objects.filter(round_id=w.round_id).count()
+    template = BillingLine.objects.first()
+    other_site = Site.objects.exclude(pk=w.site.pk).first()
+    other_round = Round.objects.create(site=other_site, period_label="Other 1")
+    keep = BillingLine.objects.create(
+        kind="lump_sum", round=other_round, frequency=template.frequency, work_order_rule=template.work_order_rule,
+        frequency_code="12M", unit_price=Decimal("5.00"), total=Decimal("5.00"))
+    assert billing_api.delete_site_lines(w.site.pk) == n
+    assert list(BillingLine.objects.values_list("pk", flat=True)) == [keep.pk]
 
 
 def test_unique_asset_line(w):
