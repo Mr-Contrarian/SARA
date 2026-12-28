@@ -203,7 +203,7 @@ def billing(round_id: int) -> dict:
     totals = billing_api.round_totals(round_id)
     results = returns_api.round_results(round_id)
     banner = ""
-    if rnd.status == Round.Status.RETURNED:
+    if rnd.status not in (Round.Status.APPROVED, Round.Status.CLOSED):
         banner = f"Round not yet approved: {rounds_api.round_assets(round_id)['copies_open']} copies not imported"
     exported = sorted(x["exported_at"] for x in lines if x["exported_at"])
     subtitle = f"{rnd.site.code} {rnd.period_label}"

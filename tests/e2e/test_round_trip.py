@@ -450,6 +450,70 @@ def test_7_billing(world):
 
 
 def test_8_reports(world):
-    """Stage 4. The service report lists results per subsystem with the unreported assets; the defect report shows severity,
-    material, labour and plant but never the tech notes; the customer reports show customer-audience fields only (spec 10)."""
-    pytest.xfail("not built: stage 4")
+    """Stage 4. The Assurance Report counts due, serviced, not tested and not reported per subsystem and groups by technician
+    initials; the Defect Report shows the defect with its labour estimate in the internal view only and never the tech notes;
+    the Billing Report total equals the round's totals, lists the accepted unpriced item under exceptions and downloads as a CSV
+    with one row per billing line; the Asset Register shows the moved asset at its typed room with its work orders per
+    frequency (spec 10, brief 6 and 7)."""
+    from sara.modules.reports import data
+    from sara.modules.reports.excel import CSV_COLUMNS, billing_csv
+
+    rid, refs, site = world["round_id"], world["refs"], Site.objects.get(code="DEMO-S1")
+
+    # Assurance: counted here from the results and the copy assets.
+    info = rounds_api.round_assets(rid)
+    covered = rules_api.asset_work_orders(
+        info["site_id"], [(a["asset_id"], a["class_id"], a["location_id"]) for a in info["assets"]],
+        info["frequency_ids"], info["on"])
+    due = {pk for pk, found in covered.items() if found}
+    results = {r.asset_id: r for r in RoundResult.objects.filter(round_id=rid, asset_id__in=due)}
+    served = [r for r in results.values() if r.result in ("Pass", "Fail - defect raised")]
+    nta = [r for r in results.values() if r.result == "Not tested - no access"]
+    nto = [r for r in results.values() if r.result == "Not tested - other"]
+    report = data.assurance(rid)
+    rows = report["sections"][0]["rows"]
+    assert (sum(r[2] for r in rows), sum(r[3] for r in rows), sum(r[4] for r in rows), sum(r[5] for r in rows),
+            sum(r[6] for r in rows)) == (len(due), len(served), len(nta), len(nto), len(due) - len(results))
+    ac = next(r for r in rows if r[1] == "Access Control")
+    assert ac[7] == (f"{ac[3] / ac[2] * 100:.1f}%" if ac[2] else "-")
+    listed = report["sections"][1]["rows"] if len(report["sections"]) > 1 else []
+    assert len(listed) == len(due) - len(results)
+    grouped = data.assurance(rid, group_by="technician")["sections"][0]["rows"]
+    inits = {r[2]: r for r in grouped if r[1] == "Access Control" and r[2] not in ("", "Total")}
+    assert {"AB", "CD"} <= set(inits)
+    total = next(r for r in grouped if r[1] == "Access Control" and r[2] == "Total")
+    assert total[4] == ac[3]  # the two-technician row counts once in the subsystem total
+
+    # Defect report: internal shows the estimate; customer does not; tech notes never.
+    internal = data.defects(site.pk)["sections"][0]
+    customer = data.defects(site.pk, customer=True)["sections"][0]
+    assert any(row[0] == "Bracket cracked" for row in internal["rows"])
+    assert "Labour required" in internal["columns"] and "Labour required" not in customer["columns"]
+    shown = " ".join(str(v) for sec in (internal, customer) for row in sec["rows"] for v in row)
+    assert "1 hour" in " ".join(str(v) for row in internal["rows"] for v in row)
+    assert "1 hour" not in " ".join(str(v) for row in customer["rows"] for v in row)
+    assert "Needs a longer bracket" not in shown
+
+    # Billing report and CSV.
+    bill = data.billing(rid)
+    totals = billing_api.round_totals(rid)
+    shown_totals = {r[0]: r[1] for r in bill["sections"][-2]["rows"]}
+    assert shown_totals == {"Subtotal": totals["subtotal"], "GST (added)" if totals["gst_setting"] == "exclusive" else
+                            next(k for k in shown_totals if k.startswith("GST")): totals["gst"], "Total": totals["total"]}
+    exceptions = bill["sections"][-1]["rows"]
+    assert [e[0] for e in exceptions if "without a rate" in e[2]] == [world["unpriced_ref"]]
+    body = billing_csv(billing_api.lines_for_round(rid)).decode("utf-8-sig")
+    lines = body.splitlines()
+    assert lines[0].split(",") == CSV_COLUMNS and len(lines) == BillingLine.objects.filter(round_id=rid).count() + 1
+    assert "Needs a longer bracket" not in body
+
+    # Asset register: the moved asset at its typed room, work orders per frequency.
+    reg = data.asset_register(site.pk)["sections"][0]
+    row = next(r for r in reg["rows"] if r[0] == refs[MOVED])
+    assert row[1] == "Block A / Ground / Plant Room"
+    wo = row[reg["columns"].index("Work orders")]
+    assert wo and all(": " in part for part in wo.split("; "))
+    assert len(wo.split("; ")) == len(rules_api.asset_work_orders(
+        site.pk, [(Asset.objects.get(asset_ref=refs[MOVED]).pk,) + tuple(
+            Asset.objects.filter(asset_ref=refs[MOVED]).values_list("asset_class_id", "location_id"))[0]],
+        list(Frequency.objects.values_list("pk", flat=True)), date.today())[Asset.objects.get(asset_ref=refs[MOVED]).pk])
