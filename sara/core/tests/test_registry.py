@@ -23,5 +23,5 @@ def test_core_config_has_no_module_declaration():
 
 
 def test_providers_declared():
-    assert registry.report_providers() == []
+    assert [p["key"] for p in registry.report_providers()] == ["asset_register", "assurance", "defects", "billing"]
     assert [p["kind"] for p in registry.exception_providers()] == ["unpriced"]

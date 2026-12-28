@@ -1,9 +1,39 @@
-"""Public interface of Reports (stage 4 fills this in). Reports own no tables."""
+"""Public interface of Reports. Reports own no tables; they read core models and other modules' api.py."""
 from __future__ import annotations
 
+from django.urls import reverse
+
+import sara.modules.rounds.api as rounds_api
 from sara.core import registry
+from sara.core.models import Field
 
 
 def report_providers() -> list:
     """Report providers registered by the installed modules."""
     return registry.report_providers()
+
+
+def _needs_met(provider) -> bool:
+    needs = provider.get("needs", {})
+    if any(k not in rounds_api.CORE_KEYS for k in needs.get("core", [])):
+        return False
+    return all(Field.objects.filter(role=r, active=True).exists() for r in needs.get("roles", []))
+
+
+def available_providers(user=None) -> list:
+    """Providers whose needs are met (every core column key exists, every field role has an active Field) and which
+    the user may open; each with its url resolved."""
+    out = []
+    for p in report_providers():
+        if not _needs_met(p) or (user is not None and not user.has_perm(p["perm"])):
+            continue
+        out.append(dict(p, href=reverse(p["url"])))
+    return out
+
+
+def provider(key: str):
+    """The provider with this key when its needs are met, else None (the page answers 404)."""
+    for p in report_providers():
+        if p["key"] == key and _needs_met(p):
+            return p
+    return None

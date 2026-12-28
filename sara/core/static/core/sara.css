@@ -107,3 +107,16 @@ table.grid tbody tr[data-href]:hover { background: var(--accent-soft); cursor: p
 .lifecycle li.done { background: var(--green-soft); color: var(--green); }
 .lifecycle li.now { background: var(--accent); color: #fff; font-weight: 600; }
 .filter-form { display: flex; gap: .75rem; align-items: flex-end; margin: .5rem 0; }
+
+/* Reports (stage 4) */
+.report-table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
+.report-table th, .report-table td { border: 1px solid var(--line); padding: .25em .5em; text-align: left; }
+.report-table tr.bold td { font-weight: 600; }
+.banner { border: 1px solid var(--line); padding: .5em; font-weight: 600; }
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  .shell-header, .shell-rail, .shell-flyout, .shell-footer, #help-panel, .no-print, .btn, button { display: none !important; }
+  .report-table { font-size: 9pt; page-break-inside: auto; }
+  .report-table thead { display: table-header-group; }
+  .report-table tr { page-break-inside: avoid; }
+}

@@ -1,0 +1,8 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Reports - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+<h1>Reports {% help_icon "reports.overview" %}</h1>
+<ul class="report-list">{% for p in providers %}<li><a href="{{ p.href }}">{{ p.title }}</a></li>{% empty %}<li>No reports are available.</li>{% endfor %}</ul>
+</div>
+{% endblock %}

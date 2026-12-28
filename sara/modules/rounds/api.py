@@ -337,3 +337,21 @@ def set_copy_status(copy_id: int, status: str) -> None:
     if new != rnd.status:
         rnd.status = new
         rnd.save(update_fields=["status", "updated_at"])
+
+
+def round_assets(round_id: int) -> dict:
+    """What the reports need to work out what a round had due: {"site_id", "on", "frequency_ids", "assets":
+    [{asset_id, class_id, location_id}], "copies_open"} over the copies that are not void (planned start, else today)."""
+    from datetime import date
+
+    rnd = Round.objects.get(pk=round_id)
+    rows = CopyAsset.objects.filter(copy__round_id=round_id).exclude(copy__status="void").select_related("asset")
+    seen, assets = set(), []
+    for row in rows.order_by("asset__asset_ref"):
+        if row.asset_id not in seen:
+            seen.add(row.asset_id)
+            assets.append({"asset_id": row.asset_id, "class_id": row.asset.asset_class_id,
+                           "location_id": row.asset.location_id})
+    return {"site_id": rnd.site_id, "on": rnd.planned_start or date.today(),
+            "frequency_ids": list(rnd.frequencies.values_list("pk", flat=True)), "assets": assets,
+            "copies_open": rnd.copies.exclude(status__in=["imported", "void"]).count()}

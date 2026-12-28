@@ -1,0 +1,30 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}{{ title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad report-page">
+<h1>{{ title }} {% help_icon "reports.overview" %}</h1>
+<form method="get" class="filter-form no-print">
+  {% for f in filters %}
+  <label>{{ f.label }}
+    <select name="{{ f.name }}">{% if not f.default %}<option value="">{% if f.required %}Choose...{% else %}All{% endif %}</option>{% else %}<option value="">All</option>{% endif %}
+    {% for value, label in f.choices %}<option value="{{ value }}"{% if value == f.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% endfor %}
+  {% if not viewer %}<label>View
+    <select name="view"><option value="internal"{% if audience == "internal" %} selected{% endif %}>Internal</option><option value="customer"{% if audience == "customer" %} selected{% endif %}>Customer</option></select></label>
+  {% else %}<span>View: Customer</span>{% endif %}
+  <button type="submit" class="btn btn-primary">Show</button>
+  {% if report %}<a class="btn" href="?{{ export_query }}">Export to Excel</a>
+  {% if key == "billing" %}<a class="btn" href="?{{ extra.csv_query }}">Export billing CSV</a>{% endif %}{% endif %}
+</form>
+{% if report %}
+<h2 class="report-title">{{ report.subtitle }}</h2>
+{% if report.banner %}<p class="banner">{{ report.banner }}</p>{% endif %}
+{% for s in report.sections %}
+{% if s.heading %}<h3>{{ s.heading }}</h3>{% endif %}
+<table class="report-table"><thead><tr>{% for c in s.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in s.rows %}<tr{% if forloop.counter0 in s.bold %} class="bold"{% endif %}>{% for v in row %}<td>{{ v|default_if_none:"" }}</td>{% endfor %}</tr>
+{% empty %}<tr><td colspan="{{ s.columns|length }}">Nothing to show.</td></tr>{% endfor %}</tbody></table>
+{% endfor %}
+{% else %}<p>Choose the filters above, then Show.</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,141 @@
+"""Report pages, Excel exports and the billing CSV (stage 4 brief 6)."""
+from datetime import date
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponse
+from django.shortcuts import render
+from django.utils import timezone
+
+import sara.modules.billing.api as billing_api
+from sara.core.models import ClassGroup, Field, Round
+from sara.core.roles import require_perm
+
+from . import api, data
+from .excel import billing_csv, cell_text, workbook_bytes
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def is_viewer(user) -> bool:
+    """A Viewer sees customer reports only (brief 6.2)."""
+    names = set(user.groups.values_list("name", flat=True))
+    return not user.is_superuser and "Admin" not in names and "Coordinator" not in names
+
+
+def audience(request) -> str:
+    if is_viewer(request.user):
+        return "customer"
+    return "customer" if request.GET.get("view") == "customer" else "internal"
+
+
+def _int(request, name):
+    try:
+        return int(request.GET.get(name, ""))
+    except ValueError:
+        return None
+
+
+def _provider(key):
+    provider = api.provider(key)
+    if provider is None:
+        raise Http404("This report is not available.")
+    return provider
+
+
+def _choices(request, name, choices):
+    """A filter select: (name, [(value, label)], selected value)."""
+    return {"name": name, "choices": choices, "value": request.GET.get(name, "")}
+
+
+def _page(request, key, title, filters, builder, extra=None):
+    provider = _provider(key)
+    report = builder() if all(f["value"] for f in filters if f.get("required")) else None
+    if request.GET.get("export") == "xlsx" and report is not None:
+        resp = HttpResponse(workbook_bytes(report), content_type=XLSX)
+        resp["Content-Disposition"] = f'attachment; filename="{key}.xlsx"'
+        return resp
+    query = request.GET.copy()
+    query["export"] = "xlsx"
+    ctx = {"provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
+           "viewer": is_viewer(request.user), "export_query": query.urlencode(), "cell": cell_text,
+           "key": key, "extra": extra or {}}
+    return render(request, "reports/report.html", ctx)
+
+
+@require_perm("core.view_asset")
+def index(request):
+    return render(request, "reports/index.html", {"providers": api.available_providers(request.user)})
+
+
+@require_perm("core.view_asset")
+def asset_register(request):
+    _provider("asset_register")
+    site_id = _int(request, "site")
+    filters = [dict(_choices(request, "site", data.sites()), required=True, label="Site")]
+    levels = ()
+    if site_id:
+        from sara.core.models import Location, Site
+        site = Site.objects.get(pk=site_id)
+        names = [n for n in site.level_names() if n]
+        chosen = []
+        qs = Location.objects.filter(site_id=site_id)
+        for i, name in enumerate(names, start=1):
+            filters.append(dict(_choices(request, f"level{i}", [
+                (v, v) for v in sorted(set(qs.values_list(f"level{i}", flat=True)) - {""})]), label=name))
+            value = request.GET.get(f"level{i}", "")
+            chosen.append(value)
+            if value:
+                qs = qs.filter(**{f"level{i}": value})
+        levels = tuple(chosen)
+    groups = [(str(g.pk), g.path()) for g in ClassGroup.objects.all()]
+    filters.append(dict(_choices(request, "group", groups), label="Class group"))
+    filters.append(dict(_choices(request, "status", [("active", "Active"), ("removed", "Removed"),
+                                                     ("replaced", "Replaced")]), label="Status"))
+    return _page(request, "asset_register", "Asset Register", filters, lambda: data.asset_register(
+        site_id, levels=levels, group_id=_int(request, "group"), status=request.GET.get("status", ""),
+        customer=audience(request) == "customer"))
+
+
+@require_perm("returns.view_roundresult")
+def assurance(request):
+    _provider("assurance")
+    rid = _int(request, "round")
+    filters = [dict(_choices(request, "round", data.rounds()), required=True, label="Round"),
+               dict(_choices(request, "group_by", [("date", "Date serviced"), ("technician", "Technician initials")]),
+                    label="Group by")]
+    return _page(request, "assurance", "Assurance Report", filters,
+                 lambda: data.assurance(rid, group_by=request.GET.get("group_by", "")))
+
+
+@require_perm("core.view_defect")
+def defects(request):
+    _provider("defects")
+    site_id = _int(request, "site")
+    status = request.GET.get("status", "open") if request.GET else "open"
+    filters = [dict(_choices(request, "site", data.sites()), required=True, label="Site")]
+    if site_id:
+        filters.append(dict(_choices(request, "severity", data.severities(site_id)), label="Severity"))
+    filters.append(dict(_choices(request, "status", [("open", "Open"), ("quoted", "Quoted"), ("approved", "Approved"),
+                                                     ("rectified", "Rectified"), ("closed", "Closed")]),
+                        label="Status", default="open"))
+    filters[-1]["value"] = status
+    return _page(request, "defects", "Defect Report", filters, lambda: data.defects(
+        site_id, severity_id=_int(request, "severity"), status=status, customer=audience(request) == "customer"))
+
+
+@require_perm("billing.view_billingline")
+def billing(request):
+    _provider("billing")
+    rid = _int(request, "round")
+    if request.GET.get("export") == "csv" and rid:
+        lines = billing_api.lines_for_round(rid)
+        billing_api.mark_exported(rid)
+        resp = HttpResponse(billing_csv(lines), content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="billing-{rid}.csv"'
+        return resp
+    filters = [dict(_choices(request, "round", data.rounds()), required=True, label="Round")]
+    query = request.GET.copy()
+    query["export"] = "csv"
+    return _page(request, "billing", "Billing Report", filters, lambda: data.billing(rid),
+                 extra={"csv_query": query.urlencode()})

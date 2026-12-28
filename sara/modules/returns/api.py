@@ -6,6 +6,7 @@ request record the user (clarification 1).
 """
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
@@ -562,7 +563,7 @@ def _result_dicts(results) -> list[dict]:
             "result_id": r.pk, "asset_id": a.pk, "asset_ref": a.asset_ref,
             "class_id": a.asset_class_id, "class_name": a.asset_class.name, "group_id": a.asset_class.group_id,
             "rate_variant": a.rate_variant, "result": r.result, "date_serviced": r.date_serviced,
-            "location_path": " / ".join(a.location.path()),
+            "location_path": " / ".join(a.location.path()), "tech_initials": r.tech_initials,
             "work_orders": [
                 {"frequency_id": w.frequency_id, "frequency_code": w.frequency.code, "rule_id": w.rule_id}
                 for w in sorted(r.work_orders.all(), key=lambda w: (w.frequency.months, w.pk))],
@@ -586,3 +587,27 @@ def recheck(return_id: int, user) -> int:
     with transaction.atomic(), acting_user(user):
         _refresh(ret)
     return _left(ret)
+
+
+def last_serviced(asset_ids) -> dict[int, date]:
+    """The latest date serviced among each asset's results (assets with none are left out)."""
+    out: dict[int, date] = {}
+    for asset_id, on in RoundResult.objects.filter(asset_id__in=list(asset_ids), date_serviced__isnull=False).values_list(
+            "asset_id", "date_serviced"):
+        if asset_id not in out or on > out[asset_id]:
+            out[asset_id] = on
+    return out
+
+
+def accepted_exceptions(round_id: int, kinds) -> list[dict]:
+    """Exceptions of the kinds that were accepted on an approved return of the round, for the Billing Report:
+    [{kind, asset_ref, reason}] where reason is the message without its "{sheet} row {n}: " prefix."""
+    rows = ReturnException.objects.filter(
+        return_ref__copy__round_id=round_id, return_ref__status="approved", resolution="accept", kind__in=list(kinds),
+    ).select_related("row__asset").order_by("return_ref_id", "id")
+    out = []
+    for exc in rows:
+        asset = exc.row.asset if exc.row_id else None
+        out.append({"kind": exc.kind, "asset_ref": asset.asset_ref if asset else "",
+                    "reason": exc.message.split(": ", 1)[-1]})
+    return out
