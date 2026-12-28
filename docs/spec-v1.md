@@ -18,7 +18,9 @@ technicians for the whole round and comes back to SARA once, at the end.
 Built for sites where technicians may carry an approved laptop but not phones or tablets
 (defence, corrections, other secure sites), and for contractors whose ERP must stay as it is.
 
-Buyer: the maintenance contractor (service / operations manager).
+Buyers: the maintenance contractor (service / operations manager), and the asset owner who
+engages several contractors and its own crews, e.g. a local government shire (works manager)
+(Caleb 2026-12-28). One engine serves both; the owner view is stage 4e.
 
 ## 2. Users and roles
 
@@ -626,6 +628,15 @@ pass before any commit to a stage branch and before every merge to main.
    Assurance Report groups by attendance date and technician initials; Billing Report totals
    (per-asset and lump sum) match a hand calculation on demo data; unpriced items show as
    exceptions; the four reports and the billing export run on demo data.
+4a2. Sites belong to the asset owner (Caleb 2026-12-28): Site moves from Contract to Client; a
+   contract covers a site through its work order rules (contract, site, class group), so one
+   site, one location tree and one asset list serve every contract and in-house crew that
+   maintains it. Severity levels gain a common priority rank (1 = most urgent) so defects from
+   contracts with different severity scales sort together. Accept: one demo site serviced
+   under two contracts (fire and security) with one asset list; rounds, workbooks, returns,
+   billing and the four reports work per contract on it; the Defect Report sorts both
+   contracts' defects by priority rank; the migration moves existing data with no loss and
+   refuses a site whose assets span two clients.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a
@@ -644,6 +655,17 @@ pass before any commit to a stage branch and before every merge to main.
    subsystems and presets shipped in migrations today move into packages. Accept: export from
    one install and import into a fresh one gives the same definitions; a clash is shown and
    left alone unless chosen; a fresh install has no subsystems until a package is chosen.
+4e. Owner view (Caleb 2026-12-28, after 4c): for an asset owner (e.g. a shire) running many
+   contractors and its own crews. Site map: each site has latitude and longitude (from the
+   address, pin correctable); a map page shows a pin per site coloured by its worst open
+   defect priority; a pin opens the site's register filtered by location level, class group
+   and defect status; a KML export opens the sites in Google Earth. The map library is bundled
+   (no internet scripts); the background imagery source is set per install (open: paid tile
+   provider, the owner's own aerial imagery, or none). Works programme report: open defects
+   across every contract and subsystem by priority rank, then location, with quoted cost and a
+   council decision per defect (approved, deferred, rejected). Quote check: a contractor's
+   quoted amount entered against a defect is shown beside the price from that contract's rate
+   card (its schedule of rates) and the difference flagged.
 5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline; backup and
    restore as SARA commands (database dump plus stored files), a scheduled nightly backup, and
    restore replaces (never merges) onto the same or a newer version; "load demo" restores a demo
@@ -756,6 +778,10 @@ sections 7 to 9.
   approved; billing lines and the export are as priced (no tax), the Billing Report shows GST
   from the contract setting; Assurance per period across rounds moves to 4b; no backfill of
   billing for returns approved before stage 4.
+- Owners as buyers (Caleb 2026-12-28): SARA is also for asset owners such as shires. Sites
+  belong to the client (stage 4a2, before 4b), severity levels get a common priority rank,
+  and the owner view (site map, works programme, quote check against the schedule of rates)
+  is stage 4e after 4c.
 
 ## 15. Open questions
 
