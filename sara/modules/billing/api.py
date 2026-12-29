@@ -47,8 +47,8 @@ def gst_for(subtotal: Decimal, gst_setting: str) -> Decimal:
 
 def round_totals(round_id: int) -> dict:
     """subtotal, gst, total, gst_setting, line_count for the round. Amounts are as priced; GST is computed once."""
-    rnd = Round.objects.select_related("site__contract").get(pk=round_id)
-    setting = rnd.site.contract.gst_setting
+    rnd = Round.objects.select_related("contract").get(pk=round_id)
+    setting = rnd.contract.gst_setting
     agg = BillingLine.objects.filter(round_id=round_id).aggregate(s=Sum("total"))
     subtotal = (agg["s"] or Decimal("0")).quantize(CENT)
     gst = gst_for(subtotal, setting)

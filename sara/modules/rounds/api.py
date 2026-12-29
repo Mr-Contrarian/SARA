@@ -321,7 +321,7 @@ def copy_info(copy_id: int) -> dict:
     return {
         "round_id": copy.round_id, "copy_number": copy.copy_number, "status": copy.status,
         "version": copy.version, "checksum": copy.checksum, "generated_at": copy.generated_at,
-        "site_id": copy.round.site_id, "site_code": copy.round.site.code,
+        "site_id": copy.round.site_id, "site_code": copy.round.site.code, "contract_id": copy.round.contract_id,
         "period_label": copy.round.period_label, "file": data, "columns": columns,
         "template_version": template.version if template else None,
     }
@@ -338,8 +338,9 @@ def add_copy_asset(copy_id: int, asset_id: int) -> None:
 def open_copies() -> list[dict]:
     """Copies that can take an upload (issued or returned, with a workbook), as {id, label}."""
     copies = WorkbookCopy.objects.filter(status__in=["issued", "returned"]).exclude(file="").select_related(
-        "round__site").order_by("round__site__code", "round__period_label", "copy_number")
-    return [{"id": c.pk, "label": f"{c.round.site.code} {c.round.period_label} copy {c.copy_number}"}
+        "round__site", "round__contract").order_by("round__site__code", "round__contract__number",
+                                                    "round__period_label", "copy_number")
+    return [{"id": c.pk, "label": f"{c.round} copy {c.copy_number}"}
             for c in copies]
 
 
@@ -371,7 +372,7 @@ def set_copy_status(copy_id: int, status: str) -> None:
 
 
 def round_assets(round_id: int) -> dict:
-    """What the reports need to work out what a round had due: {"site_id", "on", "frequency_ids", "assets":
+    """What the reports need to work out what a round had due: {"site_id", "contract_id", "on", "frequency_ids", "assets":
     [{asset_id, class_id, location_id}], "copies_open"} over the copies that are not void (planned start, else today)."""
     from datetime import date
 
@@ -383,6 +384,6 @@ def round_assets(round_id: int) -> dict:
             seen.add(row.asset_id)
             assets.append({"asset_id": row.asset_id, "class_id": row.asset.asset_class_id,
                            "location_id": row.asset.location_id})
-    return {"site_id": rnd.site_id, "on": rnd.planned_start or date.today(),
+    return {"site_id": rnd.site_id, "contract_id": rnd.contract_id, "on": rnd.planned_start or date.today(),
             "frequency_ids": list(rnd.frequencies.values_list("pk", flat=True)), "assets": assets,
             "copies_open": rnd.copies.exclude(status__in=["imported", "void"]).count()}

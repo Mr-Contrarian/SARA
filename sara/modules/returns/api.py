@@ -130,7 +130,7 @@ def _refresh(ret):
 
 
 def _staged(return_id):
-    ret = Return.objects.select_related("copy__round__site__contract").get(pk=return_id)
+    ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
     if ret.status != Return.Status.STAGED:
         raise ValidationError(f"This return is already {ret.status}.")
     return ret
@@ -338,7 +338,7 @@ def _changes_asset(ev) -> bool:
 
 
 def review(return_id: int) -> dict:
-    ret = Return.objects.select_related("copy__round__site__contract").get(pk=return_id)
+    ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
     evals = ev_mod.evaluate(ret)  # also merges the provider kinds into RANK
     ctx = ev_mod.Ctx(ret)
     order = {s.title: i for i, s in enumerate(reader.read_sheets(reader.load(ev_mod._file_bytes(ret))))}

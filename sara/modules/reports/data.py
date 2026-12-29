@@ -70,7 +70,7 @@ def asset_register(site_id: int, *, levels=(), group_id=None, status="", custome
     client_id_field = next((f for f in fields if f.role == "client_asset_id"), None)
     other_fields = [f for f in fields if f.role != "client_asset_id"]
 
-    codes = list(ClientClassCode.objects.filter(client_id=site.contract.client_id))
+    codes = list(ClientClassCode.objects.filter(client_id=site.client_id))
     by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
     by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
 
@@ -107,12 +107,12 @@ def _value(value):
 
 # -- Assurance Report (6.4) -----------------------------------------------------------------------
 def assurance(round_id: int, *, group_by="") -> dict:
-    rnd = Round.objects.select_related("site").get(pk=round_id)
+    rnd = Round.objects.select_related("site", "contract").get(pk=round_id)
     info = rounds_api.round_assets(round_id)
     assets = {a["asset_id"]: a for a in info["assets"]}
     covered = rules_api.asset_work_orders(
         info["site_id"], [(a["asset_id"], a["class_id"], a["location_id"]) for a in info["assets"]],
-        info["frequency_ids"], info["on"])
+        info["frequency_ids"], info["on"], contract_id=info["contract_id"])
     due = {pk for pk, found in covered.items() if found}
     refs = dict(Asset.objects.filter(pk__in=due).values_list("pk", "asset_ref"))
     roots = _roots()
@@ -165,7 +165,7 @@ def assurance(round_id: int, *, group_by="") -> dict:
     if missing:
         listed = [[refs[pk], _path_of(assets[pk]["location_id"]), sub_of[pk]] for pk in missing]
         sections.append(_section("Not reported", ["Asset ref", "Location", "Subsystem"], listed))
-    return _report("Assurance Report", f"{rnd.site.code} {rnd.period_label}", sections=sections)
+    return _report("Assurance Report", f"{rnd.site.code} {rnd.contract.name} {rnd.period_label}", sections=sections)
 
 
 def _path_of(location_id: int) -> str:
@@ -201,7 +201,7 @@ UNPRICED_FREQUENCY = re.compile(r"^no rate for .+? (\S+?)(?: \(.*\))?\.?$")
 
 
 def billing(round_id: int) -> dict:
-    rnd = Round.objects.select_related("site__contract").get(pk=round_id)
+    rnd = Round.objects.select_related("site", "contract").get(pk=round_id)
     lines = billing_api.lines_for_round(round_id)
     totals = billing_api.round_totals(round_id)
     results = returns_api.round_results(round_id)
@@ -209,7 +209,7 @@ def billing(round_id: int) -> dict:
     if rnd.status not in (Round.Status.APPROVED, Round.Status.CLOSED):
         banner = f"Round not yet approved: {rounds_api.round_assets(round_id)['copies_open']} copies not imported"
     exported = sorted(x["exported_at"] for x in lines if x["exported_at"])
-    subtitle = f"{rnd.site.code} {rnd.period_label}"
+    subtitle = f"{rnd.site.code} {rnd.contract.name} {rnd.period_label}"
     if exported:
         subtitle += f" - Exported {exported[0].date().isoformat()}"
 
@@ -254,7 +254,8 @@ def _billing_exceptions(rnd, lines, results) -> list[list]:
     billed = {x["rule_id"] for x in lines if x["kind"] == "lump_sum"}
     on = rounds_api.round_assets(rnd.pk)
     code = dict(Frequency.objects.values_list("pk", "code"))
-    for rule_id in rules_api.fixed_rules_for_round(rnd.site_id, on["frequency_ids"], on["on"]):
+    for rule_id in rules_api.fixed_rules_for_round(
+            rnd.site_id, on["frequency_ids"], on["on"], contract_id=rnd.contract_id):
         if rule_id not in billed:
             rows.append(["", code[rules_api.rule_info([rule_id])[rule_id]["frequency_id"]],
                          "Lump sum not billed: no results"])
@@ -263,15 +264,16 @@ def _billing_exceptions(rnd, lines, results) -> list[list]:
 
 # -- filters --------------------------------------------------------------------------------------
 def sites() -> list[tuple[str, str]]:
-    return [(str(s.pk), f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
+    return [(str(s.pk), f"{s.client.code} / {s.code} {s.name}")
+            for s in Site.objects.select_related("client").order_by("client__code", "code")]
 
 
 def rounds() -> list[tuple[str, str]]:
-    return [(str(r.pk), f"{r.site.code} {r.period_label}")
-            for r in Round.objects.select_related("site").order_by("site__code", "period_label")]
+    return [(str(r.pk), str(r)) for r in Round.objects.select_related("site", "contract").order_by(
+        "site__code", "contract__number", "period_label")]
 
 
 def severities(site_id: int) -> list[tuple[str, str]]:
     site = Site.objects.get(pk=site_id)
-    return [(str(s.pk), s.name) for s in SeverityLevel.objects.filter(scale__contract_id=site.contract_id)
+    return [(str(s.pk), s.name) for s in SeverityLevel.objects.filter(scale__contract__client_id=site.client_id)
             .order_by("order")]

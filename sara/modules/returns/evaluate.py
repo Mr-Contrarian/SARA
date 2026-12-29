@@ -111,9 +111,9 @@ class Ctx:
     def __init__(self, ret):
         self.ret = ret
         info = self.info = rounds_api.copy_info(ret.copy_id)
-        self.round = Round.objects.select_related("site__contract").get(pk=info["round_id"])
+        self.round = Round.objects.select_related("site", "contract").get(pk=info["round_id"])
         self.site = self.round.site
-        self.contract = self.site.contract
+        self.contract = self.round.contract
         self.columns = {c["key"]: c for c in info["columns"]}
         self.at = info["generated_at"]
         self.copy_assets = rounds_api.copy_asset_ids(ret.copy_id)
@@ -593,7 +593,8 @@ def _work_orders(ctx, ev, rres, add):
     matches = {}
     for fq in ctx.freqs:
         matches[fq.pk] = rules_api.rules_matching_levels(
-            ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced)
+            ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced,
+            contract_id=ctx.contract.pk)
     if not hasattr(ctx, "billable"):
         rules = rules_api.list_rules(ctx.contract.pk)
         ctx.billable = {r["id"]: r.get("billable", True) for r in rules}
