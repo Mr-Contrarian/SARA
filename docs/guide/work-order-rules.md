@@ -2,7 +2,7 @@
 
 ## Overview
 
-A work order rule says which client and contractor work order numbers apply to a site, class group (a subsystem or a group below one) and frequency, for which level 1 locations, and between which dates. Rules replace a work order column on the sheet.
+A work order rule says which client and contractor work order numbers apply to a site, class group (a subsystem or a group below one) and frequency, for which level 1 locations, and between which dates. Rules replace a work order column on the sheet. A site belongs to the client, so every contract of that client may have rules at the same site; a rule's site must belong to the contract's client. Overlap is checked across all contracts at the site, and the message names the other contract.
 
 ## Scope
 

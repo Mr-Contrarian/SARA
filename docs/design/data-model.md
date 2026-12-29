@@ -37,7 +37,7 @@ Database: PostgreSQL. Every table is named `<module>_<model>` (for example `core
 |---|---|---|
 | core_client | name, code (unique), notes | |
 | core_contract | name, number, start_date, end_date, status, parts_markup_pct, gst_setting, multi_frequency_rule, require_client_ref | client_id -> core_client [CASCADE] |
-| core_site | name, code, address, access_notes, level1_name..level4_name | contract_id -> core_contract [CASCADE] |
+| core_site | name, code, address, access_notes, level1_name..level4_name | client_id -> core_client [PROTECT]. Unique (client, code) (4a2) |
 | core_location | level1..level4 | site_id -> core_site [CASCADE]. Unique (site, level1-4) |
 | core_asset | asset_ref (unique), values (json: the user-defined fields), rate_variant, status | site_id -> core_site [CASCADE], location_id -> core_location [PROTECT], asset_class_id -> core_assetclass [PROTECT], parent_id -> core_asset [SET NULL] (container), replaced_by_id -> core_asset [SET NULL] |
 | work_order_rules_workorderrule | scope_level1 (json), scope_level2, client_wo, contractor_wo, valid_from, valid_to, billable, billing_mode, fixed_amount | contract_id -> core_contract [CASCADE], site_id -> core_site [CASCADE], class_group_id -> core_classgroup [PROTECT], frequency_id -> core_frequency [PROTECT] |
@@ -50,7 +50,7 @@ Database: PostgreSQL. Every table is named `<module>_<model>` (for example `core
 
 | Table | Columns | Keys and constraints |
 |---|---|---|
-| core_round | period_label, planned_start, planned_end, status | site_id -> core_site [CASCADE]. M2M frequencies -> core_frequency |
+| core_round | period_label, planned_start, planned_end, status | site_id -> core_site [CASCADE], contract_id -> core_contract [PROTECT] (4a2; the contract's client is the site's client, checked in clean). M2M frequencies -> core_frequency |
 | rounds_workbookcopy | copy_number, allocation (json), version, status, file, checksum, generated_at | round_id -> core_round [CASCADE]. M2M technicians -> core_technician. Unique (round, copy_number) |
 | rounds_copyasset | | copy_id -> rounds_workbookcopy [CASCADE], asset_id -> core_asset [CASCADE]. Unique (copy, asset) |
 | returns_return | file, uploaded_at, status | copy_id -> rounds_workbookcopy [CASCADE], uploaded_by_id -> auth_user [SET NULL] |
@@ -74,7 +74,8 @@ Database: PostgreSQL. Every table is named `<module>_<model>` (for example `core
 ```mermaid
 erDiagram
   core_client ||--o{ core_contract : has
-  core_contract ||--o{ core_site : has
+  core_client ||--o{ core_site : owns
+  core_contract ||--o{ core_round : rounds
   core_site ||--o{ core_location : has
   core_site ||--o{ core_asset : holds
   core_location ||--o{ core_asset : "located at"
@@ -193,7 +194,7 @@ without Returns importing it, by listing entries in `sara_module["exception_prov
    rounds, returns and round results. Deleting an asset deletes its round results.
    AGREED (Caleb, 2026-12-26), goes into the Stage 3b brief:
    PROTECT on the evidence chain (site -> asset, asset -> roundresult, round -> roundresult,
-   return -> roundresult, contract -> site, client -> contract). Clients and contracts get an
+   return -> roundresult, client -> site, contract -> round, client -> contract). Clients and contracts get an
    inactive status instead of being deleted.
 2. Custom field values live in one jsonb column (core_asset.values, returns_roundresult.values),
    keyed by core_field.key. Good for "any client's model without code" and for history; the

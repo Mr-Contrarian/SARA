@@ -14,7 +14,7 @@ For one round: per site and subsystem, how many assets were due (assets on the r
 
 ## Defect Report
 
-For one site: the description, asset reference, location, severity, status, whether it needs inspection, the round and the date raised, sorted by severity and then by location. Filters: site (required), severity and status (open by default). The internal view adds the material, labour and plant required. Technician notes never appear in any view.
+For one site, across every contract of its client: priority (the severity's rank), severity, contract, description, asset reference, location, status, whether it needs inspection, the round and the date raised, sorted by priority and then by location. Filters: site (required), contract, class group, building, status (open by default) and priority (All, 1 only, 1 to 2, 1 to 3, 1 to 4). The heading lists the filters, and print and Excel use the same ones. The internal view adds the material, labour and plant required. Technician notes never appear in any view.
 
 ## Billing Report
 
