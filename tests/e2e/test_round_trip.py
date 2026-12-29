@@ -467,7 +467,7 @@ def test_8_reports(world):
     info = rounds_api.round_assets(rid)
     covered = rules_api.asset_work_orders(
         info["site_id"], [(a["asset_id"], a["class_id"], a["location_id"]) for a in info["assets"]],
-        info["frequency_ids"], info["on"])
+        info["frequency_ids"], info["on"], contract_id=info["contract_id"])
     due = {pk for pk, found in covered.items() if found}
     results = {r.asset_id: r for r in RoundResult.objects.filter(round_id=rid, asset_id__in=due)}
     served = [r for r in results.values() if r.result in ("Pass", "Fail - defect raised")]
@@ -490,7 +490,7 @@ def test_8_reports(world):
     # Defect report: internal shows the estimate; customer does not; tech notes never.
     internal = data.defects(site.pk)["sections"][0]
     customer = data.defects(site.pk, customer=True)["sections"][0]
-    assert any(row[0] == "Bracket cracked" for row in internal["rows"])
+    assert any(row[3] == "Bracket cracked" for row in internal["rows"])
     assert "Labour required" in internal["columns"] and "Labour required" not in customer["columns"]
     shown = " ".join(str(v) for sec in (internal, customer) for row in sec["rows"] for v in row)
     assert "1 hour" in " ".join(str(v) for row in internal["rows"] for v in row)

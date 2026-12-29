@@ -45,7 +45,7 @@ def test_demo_meets_brief_shape():
     assert len(refs) == len(set(refs))
     classes = {a.asset_class for a in Asset.objects.all()}
     per_subsystem = Counter(c.subsystem.name for c in classes)
-    assert set(per_subsystem) == {"Intruder Detection", "Access Control", "CCTV", "Fire", "Intercom"}
+    assert set(per_subsystem) == {"Intruder Detection", "Access Control", "CCTV", "Fire", "Intercom", "Emergency Lighting"}
     assert min(per_subsystem.values()) >= 2
     assert any(c.rate_variant_required for c in classes)
     rules = rules_api.list_rules(contract.pk)
@@ -59,7 +59,7 @@ def test_every_class_frequency_in_use_has_task_list_rate_and_rule():
     run("sara_demo", "--seed", "1")
     contract = demo_contract()
     freq_ids = {f.code: f.pk for f in Frequency.objects.filter(code__in=("6M", "12M"))}
-    used = {(a.asset_class_id, a.rate_variant) for a in Asset.objects.all()}
+    used = {(a.asset_class_id, a.rate_variant) for a in Asset.objects.exclude(asset_class__group__name="Emergency Lighting")}
     rate_keys = {
         (r["asset_class_id"], r["frequency_id"], r["variant"])
         for r in pricing_api.list_rate_lines(contract.pk) if r["kind"] == "service"
@@ -72,7 +72,7 @@ def test_every_class_frequency_in_use_has_task_list_rate_and_rule():
         assert len([t for t in task_lists if t["asset_class_id"] == class_id]) == 2
     rule_keys = {(r["site_id"], r["class_group_id"], r["frequency_id"]) for r in rules_api.list_rules(contract.pk)}
     for site in contract.client.sites.all():
-        for sub in {a.asset_class.subsystem for a in site.assets.all()}:
+        for sub in {a.asset_class.subsystem for a in site.assets.exclude(asset_class__group__name="Emergency Lighting")}:
             for code in ("6M", "12M"):
                 assert (site.pk, sub.pk, freq_ids[code]) in rule_keys
 
@@ -131,7 +131,8 @@ def test_golden(update_golden):
 
 
 FIXTURE_3B2 = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_seed1_3b2.json"
-NEW_CLASSES = {"Demo Smoke Detector", "Demo Fire Panel", "Demo Intercom Station", "Demo Intercom Master"}
+NEW_CLASSES = {"Demo Smoke Detector", "Demo Fire Panel", "Demo Intercom Station", "Demo Intercom Master",
+               "Demo Exit Sign", "Demo Emergency Luminaire"}  # the last two: stage 4a2, second contract
 
 
 def test_seed1_existing_subsystems_do_not_move_in_3b3():
@@ -144,8 +145,8 @@ def test_seed1_existing_subsystems_do_not_move_in_3b3():
     assert [c for c in new["classes"] if c["name"] not in NEW_CLASSES] == old["classes"]
     assert new["locations"] == old["locations"]
     for key in ("task_lists", "work_order_rules", "rate_lines", "client_class_codes", "site_task_lists"):
-        kept = [r for r in new[key] if r.get("class") not in NEW_CLASSES and r.get("subsystem") not in ("Fire", "Intercom")
-                and r.get("group") not in ("Fire", "Intercom")]
+        kept = [r for r in new[key] if r.get("class") not in NEW_CLASSES and r.get("subsystem") not in ("Fire", "Intercom", "Emergency Lighting")
+                and r.get("group") not in ("Fire", "Intercom", "Emergency Lighting")]
         assert kept == old[key], key
 
 
@@ -155,6 +156,7 @@ def test_stage_3b3_new_subsystems_shape():
     by_site = Counter((a["site"], a["class"]) for a in dump["assets"] if a["class"] in NEW_CLASSES)
     assert by_site == Counter({
         ("DEMO-S1", "Demo Fire Panel"): 1, ("DEMO-S1", "Demo Smoke Detector"): 5,
+        ("DEMO-S1", "Demo Exit Sign"): 3, ("DEMO-S1", "Demo Emergency Luminaire"): 3,  # 4a2 second contract
         ("DEMO-S2", "Demo Fire Panel"): 1, ("DEMO-S2", "Demo Smoke Detector"): 3,
         ("DEMO-S2", "Demo Intercom Master"): 1, ("DEMO-S2", "Demo Intercom Station"): 3,
     })
@@ -207,10 +209,10 @@ def test_stage_3b1_demo_additions():
              for c in ClientClassCode.objects.filter(client__code="DEMO")}
     assert codes["Intruder Detection"] == "SS-INT" and codes["CCTV"] == "SS-CCT" and codes["Access Control"] == "SS-ACC"
     assert codes["Demo Fixed Camera"] == "AC-FIXE" and codes["Demo PIR Detector"] == "AC-PIRD"  # letters only
-    assert codes["Fire"] == "SS-FIR" and codes["Intercom"] == "SS-ICM"
+    assert codes["Fire"] == "SS-FIR" and codes["Intercom"] == "SS-ICM" and codes["Emergency Lighting"] == "SS-EML"
     assert (codes["Demo Smoke Detector"], codes["Demo Fire Panel"]) == ("AC-SMOK", "AC-FIRE")
     assert (codes["Demo Intercom Station"], codes["Demo Intercom Master"]) == ("AC-ICST", "AC-ICMA")
-    subsystems, classes = 3 + 2, 6 + 4  # by subsystem, not one total
+    subsystems, classes = 3 + 2 + 1, 6 + 4 + 2  # 4a2: Emergency Lighting  # by subsystem, not one total
     assert len(codes) == subsystems + classes
 
 

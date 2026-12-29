@@ -72,13 +72,13 @@ def test_assurance_counts(w):
 
 def test_defect_report_sorted_and_customer_view_hides_estimates(w):
     approved(w, 1)
-    sev = Defect._meta.get_field("severity").related_model.objects.order_by("order")[0]
+    sev = Defect._meta.get_field("severity").related_model.objects.order_by("rank")[0]
     Defect.objects.create(asset=Asset.objects.get(asset_ref=w.refs[0]), description="Bent", severity=sev,
                           material_required="bolt")
     internal = data.defects(w.site.pk)["sections"][0]
     customer = data.defects(w.site.pk, customer=True)["sections"][0]
     assert "Material required" in internal["columns"] and "Material required" not in customer["columns"]
-    assert len(internal["rows"]) == 1 and internal["rows"][0][0] == "Bent"
+    assert len(internal["rows"]) == 1 and internal["rows"][0][3] == "Bent"
     assert data.defects(w.site.pk, status="closed")["sections"][0]["rows"] == []
 
 

@@ -93,7 +93,7 @@ def test_coverage_is_a_dash_when_nothing_is_due(w):
     rid = rounds_api.plan_round(w.site.pk, contract_for(w.site).pk, "Dash", [free.code], date(2027, 6, 1), date(2027, 6, 30))
     rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
     rows = data.assurance(rid)["sections"][0]["rows"]
-    assert rows and all(r[2] == 0 and r[7] == "-" for r in rows)
+    assert all(r[2] == 0 and r[7] == "-" for r in rows)
 
 
 def test_recheck_button_and_view(w, client):

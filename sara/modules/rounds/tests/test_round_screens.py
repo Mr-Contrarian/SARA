@@ -42,9 +42,10 @@ def test_anonymous_sent_to_login(world):
 def test_list_default_columns_filters_and_row_link(coord, world):
     two_copies(world["rid"])
     body = coord.get("/rounds/").content.decode()
-    assert "SX1 2027 H1/x" in body and "6M, 12M" in body and "2027-03-31" in body
+    assert "SX1" in body and "2027 H1/x" in body and "6M, 12M" in body and "2027-03-31" in body
     assert f'data-href="/rounds/{world["rid"]}/"' in body
-    assert "Client" not in body.split("<thead>")[1].split("</thead>")[0]  # not a default column
+    head = body.split("<thead>")[1].split("</thead>")[0]
+    assert "Client" in head and "Contract" in head  # 4a2 brief 6
     assert "No rounds match." in coord.get("/rounds/?q=zzz").content.decode()
     assert "SX1" in coord.get("/rounds/?q=sx1").content.decode()
     assert "No rounds match." in coord.get("/rounds/?status=closed").content.decode()

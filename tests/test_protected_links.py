@@ -77,9 +77,14 @@ def b_client():
     return contract.client, contract, []
 
 
-def b_contract_site():
+def b_client_site():
     site = make_site()
-    return contract_for(site), site, []
+    return site.client, site, [contract_for(site)]
+
+
+def b_contract_round():
+    site = make_site()
+    return contract_for(site), _round(site), []
 
 
 def b_location_site():
@@ -251,7 +256,8 @@ BUILDERS = {
     "returns.ResultWorkOrder.result": b_workorder_result,
     "returns.ResultWorkOrder.rule": b_workorder_rule,
     "core.Contract.client": b_client,
-    "core.Site.contract": b_contract_site,
+    "core.Site.client": b_client_site,
+    "core.Round.contract": b_contract_round,
     "core.Location.site": b_location_site,
     "core.Asset.site": b_asset_site,
     "core.Asset.location": b_asset_location,

@@ -80,7 +80,7 @@ def test_result_records_frequencies_technicians_notes_and_long_initials():
 def test_defect_estimate_fields_default_blank():
     from sara.core.models import SeverityLevel, SeverityScale
     contract = make_contract()
-    level = SeverityLevel.objects.create(scale=SeverityScale.objects.create(name="Sc", contract=contract), order=1, name="M")
+    level = SeverityLevel.objects.create(scale=SeverityScale.objects.create(name="Sc", contract=contract), rank=1, name="M")
     asset = make_asset()
     d = Defect.objects.create(asset=asset, location=asset.location, description="d", severity=level)
     assert (d.material_required, d.labour_required, d.plant_required) == ("", "", "")

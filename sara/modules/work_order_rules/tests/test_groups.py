@@ -106,4 +106,4 @@ def test_rules_matching_and_covered_pairs(tree):
     pairs = api.covered_pairs(site_id, [(leaf_class.pk, loc_ag.pk), (leaf_class.pk, loc_b.pk)],
                               [t["f"].pk, other_freq.pk], date(2027, 6, 1), contract_id=cid)
     assert pairs == {(leaf_class.pk, t["f"].pk)}
-    assert api.covered_pairs(site_id, [(leaf_class.pk, loc_b.pk)], [t["f"].pk], date(2027, 6, 1)) == set()
+    assert api.covered_pairs(site_id, [(leaf_class.pk, loc_b.pk)], [t["f"].pk], date(2027, 6, 1), contract_id=cid) == set()

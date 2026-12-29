@@ -174,7 +174,7 @@ def test_generate_stores_file_and_bumps_version(world):
     data = api.generate(cid)
     copy = WorkbookCopy.objects.get(pk=cid)
     assert copy.version == 1 and copy.status == "issued" and len(copy.checksum) == 64
-    assert copy.file.name.endswith("SX1_N-T26_2027-H1-x_copy1_v1.xlsx")
+    assert copy.file.name.endswith(f"SX1_{world['contract'].number}_2027-H1-x_copy1_v1.xlsx")
     assert copy.file.read() == data
     assert Round.objects.get(pk=world["rid"]).status == "issued"
     api.generate(cid)
@@ -407,7 +407,7 @@ def test_generate_and_download(client, world):
     copy = WorkbookCopy.objects.get(round_id=world["rid"], copy_number=1)
     d = client.get(f"/rounds/copy/{copy.pk}/download/")
     assert d.status_code == 200 and "attachment" in d["Content-Disposition"]
-    assert "SX1_N-T26_2027-H1-x_copy1_v1.xlsx" in d["Content-Disposition"]
+    assert f"SX1_{world['contract'].number}_2027-H1-x_copy1_v1.xlsx" in d["Content-Disposition"]
     assert d["Content-Type"].endswith("spreadsheetml.sheet")
     assert b"".join(d.streaming_content)[:2] == b"PK"
 
@@ -432,7 +432,7 @@ def test_generate_round_command(world, tmp_path):
     out = io.StringIO()
     call_command("generate_round", "--round", str(world["rid"]), "--out", str(tmp_path / "o"), stdout=out)
     assert sorted(p.name for p in (tmp_path / "o").iterdir()) == [
-        "SX1_N-T26_2027-H1-x_copy1_v1.xlsx", "SX1_N-T26_2027-H1-x_copy2_v1.xlsx"]
+        f"SX1_{world['contract'].number}_2027-H1-x_copy1_v1.xlsx", f"SX1_{world['contract'].number}_2027-H1-x_copy2_v1.xlsx"]
     out = io.StringIO()
     call_command("generate_round", "--round", str(world["rid"]), stdout=out)
     assert out.getvalue().count("_v2.xlsx") == 2 and out.getvalue().startswith(str(_media_path()))

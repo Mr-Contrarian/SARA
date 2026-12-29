@@ -47,6 +47,10 @@ def migrate_latest():
     from django.db.migrations.executor import MigrationExecutor
 
     executor = MigrationExecutor(connection)
+    if ("core", "0020_site_client_round_contract") not in executor.loader.applied_migrations:
+        # Old-state migration tests leave sites and rounds behind; 0020 refuses to run over them (4a2, 11.3).
+        with connection.cursor() as cur:
+            cur.execute("TRUNCATE core_round, core_site CASCADE")
     executor.migrate(executor.loader.graph.leaf_nodes())
 
 
