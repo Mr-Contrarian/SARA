@@ -310,7 +310,7 @@ def build(copy, template, version: int, generated_at: datetime):
         ("SARA_Manufacturers", list(Manufacturer.objects.order_by("name").values_list("name", flat=True))),
         ("SARA_Technicians", sorted(Technician.objects.values_list("initials", flat=True))),
         ("SARA_Severities", [lvl.name for lvl in SeverityLevel.objects.filter(
-            scale__contract=contract).order_by("order")]),
+            scale__contract=contract).order_by("rank")]),
         ("SARA_Results", list(RESULTS)),
         ("SARA_YesNo", ["Yes", "No"]),
     ]

@@ -649,17 +649,22 @@ class SeverityScale(Timestamped):
 
 class SeverityLevel(Timestamped):
     scale = models.ForeignKey(SeverityScale, on_delete=models.CASCADE, related_name="levels")
-    order = models.PositiveIntegerField()
+    rank = models.PositiveSmallIntegerField(help_text="Priority rank: 1 (most urgent) to 5. Ranks may skip.")
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     target_response_hours = models.PositiveIntegerField(null=True, blank=True)
     colour = models.CharField(max_length=20, blank=True)
 
     class Meta:
-        ordering = ["scale_id", "order"]
+        ordering = ["scale_id", "rank"]
         constraints = [
-            models.UniqueConstraint(fields=["scale", "order"], name="uniq_level_order_per_scale")
+            models.UniqueConstraint(fields=["scale", "rank"], name="uniq_level_rank_per_scale"),
+            models.CheckConstraint(condition=models.Q(rank__gte=1, rank__lte=5), name="severity_rank_1_to_5"),
         ]
+
+    def clean(self):
+        if self.rank is not None and not 1 <= self.rank <= 5:
+            raise ValidationError({"rank": "Priority rank must be 1 (most urgent) to 5."})
 
     def __str__(self):
         return f"{self.scale.name}: {self.name}"

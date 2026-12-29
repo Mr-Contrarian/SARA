@@ -181,7 +181,7 @@ def defects(site_id: int, *, severity_id=None, status="open", customer=False) ->
         qs = qs.filter(severity_id=severity_id)
     if status:
         qs = qs.filter(status=status)
-    items = sorted(qs, key=lambda d: (d.severity.order, d.asset.location.path(), d.asset.asset_ref, d.pk))
+    items = sorted(qs, key=lambda d: (d.severity.rank, d.asset.location.path(), d.asset.asset_ref, d.pk))
     columns = ["Description", "Asset ref", "Location", "Severity", "Status", "Needs inspection", "Round", "Raised"]
     if not customer:
         columns += ["Material required", "Labour required", "Plant required"]

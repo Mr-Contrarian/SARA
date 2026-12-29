@@ -261,7 +261,7 @@ def generate(seed: int) -> dict:
     scale = SeverityScale.objects.create(name="Demo severity scale", contract=contract, source_preset=preset)
     for level in preset.levels.all():
         SeverityLevel.objects.create(
-            scale=scale, order=level.order, name=level.name, description=level.description,
+            scale=scale, rank=level.rank, name=level.name, description=level.description,
             target_response_hours=level.target_response_hours, colour=level.colour,
         )
 
@@ -437,7 +437,7 @@ def dump() -> dict:
         ],
         "severity_scale": {
             "name": contract.severity_scale.name, "source_preset": contract.severity_scale.source_preset.name,
-            "levels": [{"order": l.order, "name": l.name, "target_response_hours": l.target_response_hours,
+            "levels": [{"rank": l.rank, "name": l.name, "target_response_hours": l.target_response_hours,
                         "colour": l.colour} for l in contract.severity_scale.levels.all()],
         },
         "labour": _labour(contract.pk),
