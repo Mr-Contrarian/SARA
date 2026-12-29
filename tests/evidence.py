@@ -1,11 +1,10 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """One site with the whole evidence chain under it, for integrity tests (spec 5, integrity rules)."""
 from datetime import date
 
 from django.core.files.base import ContentFile
 
 from sara.core.models import Defect, Round, SeverityLevel, SeverityScale
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.quotes.models import Quote, QuoteLine
 from sara.modules.returns.models import Return, RoundResult
 from sara.modules.rounds.models import CopyAsset, WorkbookCopy

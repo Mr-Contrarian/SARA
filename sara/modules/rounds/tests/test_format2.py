@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 2b-2: workbook format 2 rules (brief section 4), migration rounds 0003, upgrade, RoundResult values."""
 import io
 from datetime import date
@@ -13,7 +12,7 @@ from sara.core.models import (
     Asset, AssetClass, ClassGroup, Field, Frequency, Location, Round, SeverityLevel, SeverityScale, Site, Technician,
     ValueList, ValueListGroup, ValueListItem,
 )
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.work_order_rules.api import upsert_rule
 from sara.modules.rounds import api
 from sara.modules.rounds.models import ROUND_ENTRY_KEYS, SheetTemplate, TemplateField, WorkbookCopy

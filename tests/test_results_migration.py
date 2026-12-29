@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 3.5: results gain frequencies, technicians and tech notes; defects gain estimates; contracts default to each."""
 from datetime import date
 
@@ -7,7 +6,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from sara.core.models import Contract, Defect, Technician
-from sara.core.tests.helpers import freq, make_asset, make_contract, rebuild_database
+from sara.core.tests.helpers import freq, make_asset, make_contract, rebuild_database, contract_for
 from sara.modules.returns.models import Return, RoundResult
 from sara.modules.rounds import api as rounds_api
 

@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 from datetime import date
 
 import pytest
@@ -7,7 +6,7 @@ from django.db import transaction
 
 from sara.core.locations import scope_node
 from sara.core.models import AssetClass, ClassGroup, Location
-from sara.core.tests.helpers import freq, make_site
+from sara.core.tests.helpers import freq, make_site, contract_for
 from sara.modules.work_order_rules import api
 from sara.modules.work_order_rules.models import WorkOrderRule
 from sara.modules.work_order_rules.overlap import groups_related

@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-2 section 2.1: one test per protected link of the evidence chain (spec 5, integrity rule 1).
 
 The links are found through `_meta`, so a new PROTECT link to one of the guarded models is covered
@@ -18,7 +17,7 @@ from django.db.models.deletion import ProtectedError
 from sara.core.models import (
     AssetClass, ClassGroup, Defect, Location, Round, SeverityLevel, SeverityScale,
 )
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.billing.models import BillingLine
 from sara.modules.class_library.models import TaskList
 from sara.modules.quotes.models import Quote, QuoteLine

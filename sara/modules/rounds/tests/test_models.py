@@ -1,8 +1,7 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 import pytest
 from django.db import IntegrityError, transaction
 
-from sara.core.tests.helpers import make_asset, make_contract
+from sara.core.tests.helpers import make_asset, make_contract, contract_for
 from sara.modules.rounds import api
 from sara.modules.rounds.models import CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 

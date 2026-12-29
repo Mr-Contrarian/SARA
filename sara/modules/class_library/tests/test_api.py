@@ -1,9 +1,8 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 import pytest
 from django.core.exceptions import ValidationError
 
 from sara.core.models import AssetClass, ClassGroup
-from sara.core.tests.helpers import freq
+from sara.core.tests.helpers import freq, contract_for
 from sara.modules.class_library import api, events
 from sara.modules.class_library.models import TaskList
 

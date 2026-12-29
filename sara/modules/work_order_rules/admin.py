@@ -22,9 +22,9 @@ class WorkOrderRuleForm(forms.ModelForm):
 @admin.register(WorkOrderRule)
 class WorkOrderRuleAdmin(admin.ModelAdmin):
     form = WorkOrderRuleForm
-    list_display = ("id", "site", "class_group", "frequency", "scope", "client_wo", "contractor_wo",
+    list_display = ("id", "contract", "site", "class_group", "frequency", "scope", "client_wo", "contractor_wo",
                     "valid_from", "valid_to", "billable", "billing_mode")
-    list_filter = ("site", "class_group", "frequency", "billing_mode")
+    list_filter = ("contract", "site", "class_group", "frequency", "billing_mode")
     filter_horizontal = ("scope_locations",)
 
     @admin.display(description="Scope")

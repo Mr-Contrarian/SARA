@@ -1,10 +1,10 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 import pytest
 
 from sara.core import containers
 from sara.core.models import AssetClass, ClassGroup, Location
 
 from .helpers import make_asset, make_site
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 

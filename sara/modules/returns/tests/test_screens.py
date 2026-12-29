@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Return Review screens: roles, upload, resolve, approve, reject, needs-you (brief 7, 10.10)."""
 import io
 from datetime import date
@@ -16,6 +15,7 @@ from sara.core.models import Contract, Round, Site
 from sara.modules.returns import api as returns_api
 from sara.modules.returns.models import Return
 from sara.modules.rounds import api as rounds_api
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 TODAY = date.today()

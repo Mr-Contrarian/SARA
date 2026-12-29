@@ -624,6 +624,10 @@ class Round(Timestamped):
             raise ValidationError({"contract": "The contract belongs to a different client than the site."})
 
 
+MAX_SCALE_LEVELS = 5
+SCALE_SIZE_MESSAGE = "A severity scale has at most 5 levels."
+
+
 class SeverityScale(Timestamped):
     """A contract's scale, or (contract NULL, is_preset) a shipped read-only preset (spec 8a)."""
 
@@ -645,6 +649,8 @@ class SeverityScale(Timestamped):
     def clean(self):
         if self.is_preset and self.contract_id:
             raise ValidationError("A preset scale belongs to no contract.")
+        if self.pk and self.levels.count() > MAX_SCALE_LEVELS:
+            raise ValidationError(SCALE_SIZE_MESSAGE)
 
 
 class SeverityLevel(Timestamped):
@@ -665,6 +671,8 @@ class SeverityLevel(Timestamped):
     def clean(self):
         if self.rank is not None and not 1 <= self.rank <= 5:
             raise ValidationError({"rank": "Priority rank must be 1 (most urgent) to 5."})
+        if self.scale_id and not self.pk and self.scale.levels.count() >= MAX_SCALE_LEVELS:
+            raise ValidationError(SCALE_SIZE_MESSAGE)
 
     def __str__(self):
         return f"{self.scale.name}: {self.name}"

@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-2 section 2.2 and 2.3: integrity rules held by the database, tested with raw SQL."""
 from datetime import date
 
@@ -8,7 +7,7 @@ from django.db import IntegrityError, connection, transaction
 from sara.core.models import (
     AssetClass, AssetClassAlias, ClassGroup, Location, Manufacturer, ManufacturerAlias,
 )
-from sara.core.tests.helpers import freq, make_site
+from sara.core.tests.helpers import freq, make_site, contract_for
 from sara.modules.work_order_rules.models import WorkOrderRule
 
 pytestmark = pytest.mark.django_db

@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 section 4: format 3 columns, initials warning, Tasks sheet from covered work order pairs."""
 import io
 from datetime import date
@@ -7,7 +6,7 @@ import pytest
 from openpyxl import load_workbook
 
 from sara.core.models import AssetClass, ClassGroup, Location, SeverityLevel, SeverityScale, Technician
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.class_library import api as class_api
 from sara.modules.rounds import api
 from sara.modules.rounds.models import CORE_KEYS, ROUND_ENTRY_KEYS, WorkbookCopy

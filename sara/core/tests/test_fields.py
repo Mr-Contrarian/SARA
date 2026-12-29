@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 from datetime import datetime, timezone
 
 import pytest
@@ -10,6 +9,7 @@ from sara.core.models import (
 )
 
 from .helpers import make_asset, make_contract, make_site
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 

@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 10.1 and 3: the unpriced exception, its actions, the re-check."""
 from decimal import Decimal
 
@@ -11,6 +10,7 @@ from sara.modules.pricing import api as pricing_api
 from sara.modules.returns import api as returns_api
 
 from .helpers import GOOD, W
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 

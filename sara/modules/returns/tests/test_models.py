@@ -1,9 +1,8 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 import pytest
 from django.db import IntegrityError, transaction
 
 from sara.core.models import Round
-from sara.core.tests.helpers import freq, make_asset
+from sara.core.tests.helpers import freq, make_asset, contract_for
 from sara.modules.returns import api
 from sara.modules.returns.models import Return, RoundResult
 from sara.modules.rounds import api as rounds_api

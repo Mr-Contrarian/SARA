@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Return Review through returns.api: refusals, every exception kind, approval rules (brief sections 4 to 6, 10)."""
 import io
 from datetime import date
@@ -17,6 +16,7 @@ from sara.modules.returns import api as returns_api
 from sara.modules.returns.models import Return, ResultWorkOrder, RoundResult
 from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules import api as rules_api
+from sara.core.tests.helpers import contract_for
 
 SHEET = "Access Control"
 TODAY = date.today()

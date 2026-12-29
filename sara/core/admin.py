@@ -306,6 +306,7 @@ class ClientAdmin(MakeInactiveMixin, admin.ModelAdmin):
 class SeverityLevelInline(admin.TabularInline):
     model = models.SeverityLevel
     extra = 0
+    max_num = 5
     fields = ("rank", "name", "description", "target_response_hours", "colour")
 
 

@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 10.1 to 10.3, 10.6, 10.8: frequencies, variants, lump sums on DEMO-S2, frozen copies, unpriced scope."""
 import io
 from datetime import date
@@ -20,6 +19,7 @@ from sara.modules.work_order_rules import api as rules_api
 
 from .helpers import GOOD, W
 from .test_lines import approve, set_rules
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 

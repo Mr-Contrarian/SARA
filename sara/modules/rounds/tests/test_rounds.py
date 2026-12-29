@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 2: planning, allocation, generation, workbook content, normaliser, screens, commands."""
 import io
 from datetime import date
@@ -13,7 +12,7 @@ from openpyxl import load_workbook
 from sara.core.models import (
     Asset, AssetClass, Location, Manufacturer, Round, SeverityLevel, SeverityScale, Site, ClassGroup, Technician,
 )
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.class_library import api as class_api
 from sara.modules.rounds import api
 from sara.modules.work_order_rules.api import upsert_rule

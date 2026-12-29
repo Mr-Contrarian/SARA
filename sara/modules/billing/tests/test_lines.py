@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 10.3: billing lines written at approval."""
 from datetime import date
 from decimal import Decimal
@@ -16,6 +15,7 @@ from sara.modules.returns import api as returns_api
 from sara.modules.work_order_rules import api as rules_api
 
 from .helpers import GOOD, W
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 

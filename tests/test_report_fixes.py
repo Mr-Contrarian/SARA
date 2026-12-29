@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 4 fix round: report permissions (brief 13.3) and money with thousands separators (brief 6)."""
 from decimal import Decimal
 
@@ -14,6 +13,7 @@ from sara.core.models import Frequency
 from sara.modules.billing.models import BillingLine
 from sara.modules.billing.tests.helpers import GOOD, W
 from sara.modules.billing.tests.test_lines import approve
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 

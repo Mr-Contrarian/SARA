@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 2.3: core location helpers and rule scope links (spec 5, rule 3)."""
 from datetime import date
 
@@ -7,7 +6,7 @@ from django.core.exceptions import ValidationError
 
 from sara.core.locations import covers, is_scope_node, rename_level, scope_node
 from sara.core.models import AuditEntry, Location
-from sara.core.tests.helpers import freq, make_asset, make_site
+from sara.core.tests.helpers import freq, make_asset, make_site, contract_for
 from sara.modules.work_order_rules import api
 
 pytestmark = pytest.mark.django_db

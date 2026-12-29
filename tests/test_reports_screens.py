@@ -1,4 +1,3 @@
-from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 8 and 10.10: the Reports menu, hidden reports, Re-check button, audience in pages and Excel, coverage dash."""
 import io
 from datetime import date
@@ -18,6 +17,7 @@ from sara.modules.reports import data
 from sara.modules.reports.excel import workbook_bytes
 from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules.models import WorkOrderRule
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 
