@@ -18,10 +18,11 @@ def make_contract(code=None):
     )
 
 
-def make_site(contract=None, code=None):
+def make_site(contract=None, code=None, client=None):
+    """A site of `client`, else of the contract's client, else of a new client (sites belong to the client)."""
     code = code or f"S{next(_n)}"
-    contract = contract or make_contract()
-    return Site.objects.create(contract=contract, name=f"Site {code}", code=code)
+    client = client or (contract or make_contract()).client
+    return Site.objects.create(client=client, name=f"Site {code}", code=code)
 
 
 def make_asset(site=None, **kwargs):

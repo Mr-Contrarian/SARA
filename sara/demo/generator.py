@@ -57,6 +57,13 @@ EXTRA_CLASS_CODES = {
     "Demo Intercom Station": "AC-ICST", "Demo Intercom Master": "AC-ICMA",
 }
 EXTRA_WO = {"Fire": "FIR", "Intercom": "ICM"}
+# Stage 4a2 (brief 7): a second contract of the same client at DEMO-S1, generated last with its own random stream.
+SECOND_CONTRACT_NUMBER = "DEMO-ELE"
+SECOND_GROUP = "Emergency Lighting"
+SECOND_GROUP_CODE = "SS-EML"
+SECOND_CLASSES = [("Demo Exit Sign", "AC-EXIT", "14.00"), ("Demo Emergency Luminaire", "AC-EMLU", "16.00")]
+SECOND_ASSETS = 6
+SECOND_SCALE_PRESET = "Critical / Safety /"
 # site -> [(container class, class inside it, how many inside, index into the site's locations)]
 EXTRA_ASSETS = {
     "DEMO-S1": [("Demo Fire Panel", "Demo Smoke Detector", 5, 0)],
@@ -86,18 +93,19 @@ def reset() -> None:
     contracts = list(Contract.objects.filter(client__code=CLIENT_CODE))
     for contract in contracts:
         quotes_api.delete_contract_quotes(contract.pk)
-        for site in list(contract.sites.all()):
-            billing_api.delete_site_lines(site.pk)
-            returns_api.delete_site_results(site.pk)
-            Defect.objects.filter(round__site=site).delete()
-            Defect.objects.filter(asset__site=site).delete()
-            Defect.objects.filter(location__site=site).delete()
-            rounds_api.delete_site_rounds(site.pk)
-            rules_api.delete_site_rules(site.pk)
-            class_api.delete_site_task_lists(site.pk)
-            Asset.objects.filter(site=site).delete()
-            Location.objects.filter(site=site).delete()
-            site.delete()
+    for site in list(Site.objects.filter(client__code=CLIENT_CODE)):
+        billing_api.delete_site_lines(site.pk)
+        returns_api.delete_site_results(site.pk)
+        Defect.objects.filter(round__site=site).delete()
+        Defect.objects.filter(asset__site=site).delete()
+        Defect.objects.filter(location__site=site).delete()
+        rounds_api.delete_site_rounds(site.pk)
+        rules_api.delete_site_rules(site.pk)
+        class_api.delete_site_task_lists(site.pk)
+        Asset.objects.filter(site=site).delete()
+        Location.objects.filter(site=site).delete()
+        site.delete()
+    for contract in contracts:
         contract.delete()
     Client.objects.filter(code=CLIENT_CODE).delete()
     # Fields protect their value list, and the list protects its group.
@@ -105,6 +113,7 @@ def reset() -> None:
     ValueList.objects.filter(key=LIST_KEY).delete()
     ValueListGroup.objects.filter(name=LIST_GROUP, lists__isnull=True).delete()
     AssetClass.objects.filter(name__startswith="Demo ").delete()
+    ClassGroup.objects.filter(name=SECOND_GROUP, parent__isnull=True).delete()
     Technician.objects.filter(initials__startswith="DT").delete()
     Manufacturer.objects.filter(name__startswith="Demo ").delete()
     # Labour tables belong to the pricing module; removed through its api.
@@ -173,7 +182,7 @@ def generate(seed: int) -> dict:
     sites = {}
     for code, name, buildings in SITES:
         site = Site.objects.create(
-            contract=contract, code=code, name=name, address="1 Example Street", level4_name="")
+            client=client, code=code, name=name, address="1 Example Street", level4_name="")
         class_api.copy_presets_to_site(site.pk)  # the site's own lists, copied from the presets
         if code == "DEMO-S1":  # the one list that differs from its preset
             class_api.set_task_list(classes[CAMERA_CLASS].pk, freq["12M"].pk, TASKS["12M"] + [CAMERA_EXTRA_STEP], site_id=site.pk)
@@ -272,7 +281,56 @@ def generate(seed: int) -> dict:
     pricing_api.set_contract_labour_rate(contract_id=contract.pk, role_id=senior, rate_override=Decimal("130.00"))
     # Stage 3b-3: Fire and Intercom come last, from their own generator, so nothing above moves.
     _generate_extra_subsystems(seed, contract, client, manufacturer, sites, freq)
+    _generate_second_contract(seed, client, manufacturer, sites, freq)
     return {"created": True}
+
+
+def _generate_second_contract(seed, client, manufacturer, sites, freq) -> None:
+    """Stage 4a2 brief 7.1: Emergency Lighting and its own contract at DEMO-S1; nothing at DEMO-S2."""
+    rng = random.Random(seed + 4002)
+    group = ClassGroup.objects.create(name=SECOND_GROUP)
+    classes = []
+    for name, code, price in SECOND_CLASSES:
+        ac = AssetClass.objects.create(group=group, name=name)
+        AssetClassAlias.objects.create(asset_class=ac, alias=name.replace("Demo ", ""))
+        for fcode in FREQUENCIES:
+            class_api.set_task_list(ac.pk, freq[fcode].pk, TASKS[fcode])
+        classes.append((ac, code, Decimal(price)))
+    ClientClassCode.objects.create(client=client, class_group=group, code=SECOND_GROUP_CODE)
+    for ac, code, _ in classes:
+        ClientClassCode.objects.create(client=client, asset_class=ac, code=code)
+    site, locations = sites["DEMO-S1"]
+    class_api.copy_presets_to_site(site.pk)
+    for i in range(SECOND_ASSETS):
+        ac = classes[i % 2][0]
+        values = {"description": f"{ac.name} {i + 1:02d}", "manufacturer": manufacturer.name,
+                  "model": f"DM-{rng.randrange(100, 999)}", "serial": f"DS{seed:03d}1E{i + 1:04d}"}
+        asset = Asset(site=site, location=locations[i % len(locations)], asset_class=ac, values=values)
+        asset.full_clean()
+        asset.save()
+        asset.values["client_asset_id"] = f"CA-{asset.asset_ref}"
+        asset.values["date_installed"] = f"2024-{i % 12 + 1:02d}-15"
+        asset.full_clean()
+        asset.save()
+    contract = Contract.objects.create(
+        client=client, name="Demo Electrical Services", number=SECOND_CONTRACT_NUMBER,
+        start_date=date(2026, 1, 1), end_date=date(2028, 12, 31), status=Contract.Status.ACTIVE,
+        gst_setting=Contract.Gst.EXCLUSIVE)
+    preset = SeverityScale.objects.get(is_preset=True, name__startswith=SECOND_SCALE_PRESET)
+    scale = SeverityScale.objects.create(name="Demo electrical severity scale", contract=contract, source_preset=preset)
+    for level in preset.levels.all():
+        SeverityLevel.objects.create(
+            scale=scale, rank=level.rank, name=level.name, description=level.description,
+            target_response_hours=level.target_response_hours, colour=level.colour)
+    for ac, _, price in classes:
+        for fcode in FREQUENCIES:
+            base = price * (Decimal("1") if fcode == "6M" else Decimal("1.5"))
+            pricing_api.set_rate_line(
+                contract_id=contract.pk, kind="service", asset_class_id=ac.pk, frequency_id=freq[fcode].pk,
+                variant="", unit_price=base.quantize(Decimal("0.01")))
+    rules_api.upsert_rule(
+        contract_id=contract.pk, site_id=site.pk, class_group_id=group.pk, frequency_id=freq["6M"].pk,
+        valid_from=date(2026, 1, 1), client_wo="ELE-6M", contractor_wo="K-ELE-6M")
 
 
 def _generate_extra_subsystems(seed, contract, client, manufacturer, sites, freq) -> None:
@@ -349,16 +407,16 @@ def _generate_extra_subsystems(seed, contract, client, manufacturer, sites, freq
 def dump() -> dict:
     """The demo data with natural keys only: no ids, no timestamps. Asset refs are renumbered
     1..n in creation order so the dump is the same on any database (decision DP-S1-a)."""
-    contract = Contract.objects.filter(client__code=CLIENT_CODE).select_related("client").first()
+    contract = Contract.objects.filter(client__code=CLIENT_CODE, number=CONTRACT_NUMBER).select_related("client").first()
     if contract is None:
         return {}
     freq_code = dict(Frequency.objects.values_list("id", "code"))
     sub_name = dict(ClassGroup.objects.values_list("id", "name"))
-    site_code = dict(contract.sites.values_list("id", "code"))
+    site_code = dict(contract.client.sites.values_list("id", "code"))
     class_name = dict(AssetClass.objects.values_list("id", "name"))
     nodes = Location.objects.in_bulk()
 
-    assets = list(Asset.objects.filter(site__contract=contract).select_related(
+    assets = list(Asset.objects.filter(site__client=contract.client).select_related(
         "site", "location", "asset_class").order_by("asset_ref"))
     ref = {a.asset_ref: "A%06d" % n for n, a in enumerate(assets, start=1)}
     out = {
@@ -371,7 +429,7 @@ def dump() -> dict:
         },
         "sites": [
             {"code": s.code, "name": s.name, "level_names": list(s.level_names())}
-            for s in contract.sites.order_by("code")
+            for s in contract.client.sites.order_by("code")
         ],
         "value_lists": [
             {"key": v.key, "name": v.name, "group": v.group.name, "items": v.current_items()}
@@ -385,7 +443,7 @@ def dump() -> dict:
         ],
         "locations": [
             {"site": l.site.code, "building": l.level1, "level": l.level2, "area": l.level3}
-            for l in Location.objects.filter(site__contract=contract).select_related("site")
+            for l in Location.objects.filter(site__client=contract.client).select_related("site")
         ],
         "classes": [
             {"name": c.name, "subsystem": c.subsystem.name, "requires_barcode": c.requires_barcode,
@@ -443,6 +501,22 @@ def dump() -> dict:
         "labour": _labour(contract.pk),
         "technicians": [{"initials": t.initials, "name": t.name} for t in Technician.objects.filter(initials__startswith="DT")],
     }
+    out["other_contracts"] = [
+        {"number": c.number, "name": c.name, "status": c.status, "gst_setting": c.gst_setting,
+         "rate_lines": [
+             {"kind": r["kind"], "class": class_name[r["asset_class_id"]],
+              "frequency": freq_code.get(r["frequency_id"]), "variant": r["variant"],
+              "unit_price": str(r["unit_price"]), "description": r["description"]}
+             for r in pricing_api.list_rate_lines(c.pk)],
+         "work_order_rules": [
+             {"site": site_code[r["site_id"]], "subsystem": sub_name[r["class_group_id"]],
+              "frequency": freq_code[r["frequency_id"]], "client_wo": r["client_wo"],
+              "contractor_wo": r["contractor_wo"], "billable": r["billable"], "billing_mode": r["billing_mode"]}
+             for r in rules_api.list_rules(c.pk)],
+         "severity_scale": {
+             "name": c.severity_scale.name, "source_preset": c.severity_scale.source_preset.name,
+             "levels": [{"rank": l.rank, "name": l.name} for l in c.severity_scale.levels.all()]}}
+        for c in Contract.objects.filter(client=contract.client).exclude(pk=contract.pk).order_by("number")]
     labour_roles = [r for r in out["labour"]["roles"] if r["class"].startswith("Demo ")]
     out["labour"]["roles"] = labour_roles
     for key in ("locations", "task_lists", "site_task_lists", "client_class_codes", "rate_lines", "work_order_rules"):
@@ -456,7 +530,7 @@ def _letters(text: str) -> str:
 
 def _site_task_lists(contract, class_name) -> list[dict]:
     out = []
-    for site in contract.sites.order_by("code"):
+    for site in contract.client.sites.order_by("code"):
         for t in class_api.list_task_lists(list(class_name), site_id=site.pk):
             if t["source"] == "site":
                 out.append({**t, "site_id": site.pk})
