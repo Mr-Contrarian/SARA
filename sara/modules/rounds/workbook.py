@@ -137,7 +137,7 @@ def _task_pairs(rnd, contract, assets):
     freqs = {f.pk: f for f in rnd.frequencies.all()}
     items = sorted({(a.asset_class_id, a.location_id) for a in assets})
     on = rnd.planned_start or date.today()
-    covered = covered_pairs(rnd.site_id, items, list(freqs), on)
+    covered = covered_pairs(rnd.site_id, items, list(freqs), on, contract_id=rnd.contract_id)
     by_class: dict[int, list] = {}
     for class_id, freq_id in covered:
         by_class.setdefault(class_id, []).append(freqs[freq_id])
@@ -216,7 +216,7 @@ def build(copy, template, version: int, generated_at: datetime):
     """Return (xlsx bytes, checksum, generated_at text). `copy` is a saved WorkbookCopy."""
     rnd = copy.round
     site = rnd.site
-    contract = site.contract
+    contract = rnd.contract
     tree = _ClassTree()
     level_names = [(n or "").strip() for n in site.level_names()]
     library = {f.key: f for f in Field.objects.select_related("value_list")}
@@ -239,7 +239,7 @@ def build(copy, template, version: int, generated_at: datetime):
         for name in alloc.get("values", []):
             by_sub.setdefault(name, [])
     else:  # a sheet for every subsystem the site's rules cover (brief 2.1)
-        for gid in covered_subsystems(site.pk, freq_ids, on):
+        for gid in covered_subsystems(site.pk, freq_ids, on, contract_id=contract.pk):
             by_sub.setdefault(tree.groups[gid].name, [])
     sub_names = sorted(by_sub)
     for name in sub_names:
@@ -469,7 +469,7 @@ def build(copy, template, version: int, generated_at: datetime):
     classes_by_id = {a.asset_class_id: a.asset_class for a in assets}
     pairs_all = _task_pairs(rnd, contract, assets)
     # classes with no assets on this copy, under a subsystem it has a sheet for: every frequency a rule names
-    rule_pairs = covered_group_frequencies(site.pk, freq_ids, on)
+    rule_pairs = covered_group_frequencies(site.pk, freq_ids, on, contract_id=contract.pk)
     freqs_by_id = {f.pk: f for f in rnd.frequencies.all()}
     for name in sub_names:
         root_id = tree.root_id_by_name(name)

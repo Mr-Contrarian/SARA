@@ -12,17 +12,20 @@ from django.utils import timezone
 from sara.core.models import (
     Asset,
     ClassGroup,
+    Contract,
     Field,
     Frequency,
     Location,
     Round,
     SeverityScale,
+    Site,
     Technician,
 )
 
 from . import workbook
 from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
+from sara.modules.work_order_rules.api import covered_pairs, covered_subsystems
 
 ALLOCATE_BY = ("all", "subsystem", "level1", "assets")
 BY_SYNONYMS = {"building": "level1"}
@@ -70,12 +73,20 @@ def default_template(contract_id: int) -> int:
 
 def plan_round(
     site_id: int,
+    contract_id: int,
     period_label: str,
     frequency_codes: list[str],
     planned_start: date | None = None,
     planned_end: date | None = None,
 ) -> int:
-    """Create a planned Round for a site with the given frequencies. Returns its id."""
+    """Create a planned Round of one contract at a site with the given frequencies. Returns its id.
+    The contract must belong to the site's client."""
+    site_client = Site.objects.filter(pk=site_id).values_list("client_id", flat=True).first()
+    contract_client = Contract.objects.filter(pk=contract_id).values_list("client_id", flat=True).first()
+    if site_client is None or contract_client is None:
+        raise ValidationError("Unknown site or contract.")
+    if site_client != contract_client:
+        raise ValidationError({"contract": "The contract belongs to a different client than the site."})
     freqs = list(Frequency.objects.filter(code__in=frequency_codes))
     missing = sorted(set(frequency_codes) - {f.code for f in freqs})
     if missing:
@@ -84,7 +95,7 @@ def plan_round(
         raise ValidationError("Planned end is before the planned start.")
     with transaction.atomic():
         rnd = Round.objects.create(
-            site_id=site_id, period_label=period_label, planned_start=planned_start, planned_end=planned_end
+            site_id=site_id, contract_id=contract_id, period_label=period_label, planned_start=planned_start, planned_end=planned_end
         )
         rnd.frequencies.set(freqs)
     return rnd.pk
@@ -95,7 +106,11 @@ def _clean_list(values) -> list[str]:
 
 
 def allocate(round_id: int, copies: list[dict]) -> list[int]:
-    """Split the site's active assets over workbook copies. Replaces any existing copies.
+    """Split the assets this round covers over workbook copies. Replaces any existing copies.
+
+    An asset is covered when the round's contract has a rule for its class and location in one of the
+    round's frequencies on the planned start (today when blank); other assets of the site are not in
+    any copy and raise no gap.
 
     Each dict: {"technicians": [initials], "by": "all"|"subsystem"|"level1"|"assets", "values": [...]}.
     "building" is accepted for "level1" and stored as "level1".
@@ -105,14 +120,27 @@ def allocate(round_id: int, copies: list[dict]) -> list[int]:
     if rnd.status != Round.Status.PLANNED:
         raise ValidationError(f"Round is already issued (status: {rnd.status}); copies can no longer change.")
 
-    assets = list(
+    all_assets = list(
         Asset.objects.filter(site=rnd.site, status=Asset.Status.ACTIVE).select_related(
             "location", "asset_class__group"
         )
     )
+    on = rnd.planned_start or date.today()
+    freq_ids = list(rnd.frequencies.values_list("pk", flat=True))
+    covered_cache: dict[tuple[int, int], bool] = {}
+
+    def is_covered(a):
+        key = (a.asset_class_id, a.location_id)
+        if key not in covered_cache:
+            covered_cache[key] = bool(covered_pairs(
+                rnd.site_id, [key], freq_ids, on, contract_id=rnd.contract_id))
+        return covered_cache[key]
+
+    assets = [a for a in all_assets if is_covered(a)]
     by_ref = {a.asset_ref: a for a in assets}
     site_buildings = set(Location.objects.filter(site=rnd.site).values_list("level1", flat=True))
-    known_subsystems = set(ClassGroup.objects.filter(parent__isnull=True).values_list("name", flat=True))
+    covered_ids = covered_subsystems(rnd.site_id, freq_ids, on, contract_id=rnd.contract_id)
+    known_subsystems = set(ClassGroup.objects.filter(pk__in=covered_ids).values_list("name", flat=True))
     known_techs = {t.initials: t for t in Technician.objects.all()}
 
     unknown = {"technician": set(), "subsystem": set(), "level 1": set(), "asset ref": set(), "by": set()}
@@ -177,22 +205,25 @@ def allocate(round_id: int, copies: list[dict]) -> list[int]:
 
 
 def file_name(copy: WorkbookCopy, version: int | None = None) -> str:
-    """`<site code>_<period label>_copy<n>_v<version>.xlsx`, spaces and `/` replaced by `-`."""
+    """`<site code>_<contract number or id>_<period label>_copy<n>_v<version>.xlsx`, spaces and `/`
+    replaced by `-`."""
     v = copy.version if version is None else version
-    raw = f"{copy.round.site.code}_{copy.round.period_label}_copy{copy.copy_number}_v{v}.xlsx"
+    rnd = copy.round
+    raw = (f"{rnd.site.code}_{rnd.contract.number or rnd.contract_id}_{rnd.period_label}"
+           f"_copy{copy.copy_number}_v{v}.xlsx")
     return raw.replace(" ", "-").replace("/", "-")
 
 
 def generate(copy_id: int) -> bytes:
     """Build the copy's workbook, store it, and return its bytes. A re-generation bumps the version."""
-    copy = WorkbookCopy.objects.select_related("round__site__contract").get(pk=copy_id)
+    copy = WorkbookCopy.objects.select_related("round__site", "round__contract").get(pk=copy_id)
     if copy.status == WorkbookCopy.Status.IMPORTED:
         raise ValidationError("Copy is imported")
     if copy.status == WorkbookCopy.Status.VOID:
         raise ValidationError("Copy is void")
     if copy.returns.filter(status="staged").exists():  # reverse link of returns.Return; no import of returns
         raise ValidationError(f"Copy {copy.copy_number} has a return waiting for review. Approve or reject it first.")
-    contract = copy.round.site.contract
+    contract = copy.round.contract
     if not SeverityScale.objects.filter(contract=contract).exists():
         raise ValidationError("Contract has no severity scale: set one up before issuing workbooks.")
 
@@ -271,8 +302,8 @@ def core_label(key: str) -> str:
 def copy_info(copy_id: int) -> dict:
     """What the import needs to know about a copy: identity, state, the issued file's bytes and the
     columns of the template in use."""
-    copy = WorkbookCopy.objects.select_related("round__site__contract").get(pk=copy_id)
-    contract = copy.round.site.contract
+    copy = WorkbookCopy.objects.select_related("round__site", "round__contract").get(pk=copy_id)
+    contract = copy.round.contract
     template = SheetTemplate.objects.filter(contract=contract, active=True).first()
     columns = []
     if template is not None:

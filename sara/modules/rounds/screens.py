@@ -10,13 +10,14 @@ ROUND_LIST = ListScreen(
         Column("round", "Round"),
         Column("site", "Site"),
         Column("client", "Client"),
+        Column("contract", "Contract"),
         Column("frequencies", "Frequencies"),
         Column("copies", "Copies", numeric=True),
         Column("assets", "Assets", numeric=True),
         Column("due", "Due back"),
         Column("status", "Status"),
     ],
-    default_columns=["round", "site", "frequencies", "copies", "due", "status"],
+    default_columns=["round", "site", "client", "contract", "frequencies", "copies", "due", "status"],
 )
 
 ROUND_RECORD = RecordScreen(
