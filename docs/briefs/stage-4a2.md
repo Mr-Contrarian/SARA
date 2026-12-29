@@ -171,3 +171,59 @@ file-name rule, and that `allocate` leaves another contract's assets out.
 
 Last line `DONE-4A2`. Before it: commits, tests run, coverage per module, each spec or brief
 divergence, each open choice you took.
+
+## 11. Clarifications (dry run 2026-12-29; these win over sections 1 to 10)
+
+1. Rule matching is per contract too. `rules_matching`, `rules_matching_levels` and
+   `asset_work_orders` gain an optional keyword `contract_id`. Import, evaluate (work order
+   links), Assurance and billing pass the round's contract; only the Asset Register calls them
+   without it. Reason: a Fire 12M rule of contract B must never link to, or bill on, contract A's
+   round.
+2. `upsert_rule`'s lookup of an existing rule also filters by `contract_id`; another contract's
+   rule is never updated, and the overlap check then refuses the new one.
+3. Migrations: the schema migration (1.4, with its guard) is hand-written, since `client` and
+   `contract` are non-null. Its guard runs forwards and backwards. Its message is
+   `Stage 4a2 changes how sites and rounds link to contracts. Drop and recreate the database
+   (or reset demo data with the previous code), then migrate.` A separate data migration re-ranks
+   the shipped presets and adds the new five-level preset (5.2): shipped data, not user data.
+4. Steps 1, 2, 3 and 8 of the scenario may change only to follow the new signatures, contract
+   lookup by number (`Contract.objects.get(number="DEMO-001")` or the generator's existing
+   number), `sites_for_contract`, and the Defect Report columns. List each change in the commit
+   body. Demo tests (`sara/demo/tests/`) may change the same way, plus the counts the new
+   subsystem moves; list each.
+5. The generator creates the `Emergency Lighting` group and its two classes (they are demo data,
+   like the 3b-3 Fire and Intercom extras) and `--reset` removes them; the class-group count
+   after generate and reset equals the count before.
+6. `dump()` lists the client's sites, assets, and every contract with its rules and rates.
+   Regenerate `demo_seed1.json`; the commit says why (new contract, `rank`). The first contract's
+   entries are otherwise unchanged.
+7. Allocation test, per asset: an asset is covered when `covered_pairs(contract_id=...,
+   [(its class, its location)], frequencies, on)` is non-empty. A subsystem name is known when
+   `covered_subsystems` for the round's contract includes it (an empty covered subsystem stays
+   valid, as Intercom at DEMO-S1 today). A building name is known when the site has that level-1
+   location. An asset ref is known only for a covered asset.
+8. Step 9 priority filter: also raise, in step 9, one more first-contract defect by direct api
+   or an extra first-contract round as you choose, at rank 3 or lower urgency; then `1 to 2`
+   must drop it and `1 only` must keep only rank 1.
+9. Defect Report columns, in order: Priority, Severity, Contract, Description, Asset, Location,
+   Status, Needs inspection, Round, Raised, then the internal-only columns as today. Defects with
+   no asset but a location at the site are included and sort by their location path with asset
+   ref blank.
+10. Golden files: the file-name rule changes `rounds/tests/test_demo_round.py` expectations and no
+    `round_seed1_copy*.json`; `demo_seed1.json` changes (item 6). `sara_demo_round` takes
+    `--contract <number>` (default the first contract) and finds an existing round by site,
+    contract and period.
+11. Labels: `Round.__str__` and `data.rounds()` read `<site code> <contract number> <period>`;
+    `data.sites()` reads `<client code> / <site code> <site name>`.
+12. Step 9 data: DEMO-ELE contract dates as the first contract's; rule valid from 2026-01-01,
+    open-ended; round period `2027-H1`, planned 2027-03-01 to 2027-03-31. Rates: 14.00 and 16.00
+    are the 6M prices, 12M is 1.5 times (as the generator does elsewhere). The asserted figure is
+    the billing subtotal ex-GST for seed 1. The failed row fills `Labour required` (stage 4
+    brief 1.2).
+13. Scale size: a severity scale holds at most 5 levels; `SeverityScale.clean()` and the admin
+    inline (`max_num=5`) refuse a sixth with `A severity scale has at most 5 levels.`
+14. `plan_round` checks the client match explicitly (it does not call `full_clean`).
+15. The spec's 13 entry for 4a2 still says data moves with no loss and names fire and security;
+    edit it to this brief (no data migration; Emergency Lighting second contract).
+16. The section 1.3 grep also catches `make_site(` in `sara/core/tests/helpers.py` (give it a
+    `client` argument) and `Site.objects.create(contract=` in the generator.
