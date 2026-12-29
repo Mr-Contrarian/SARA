@@ -90,7 +90,7 @@ from django.core.exceptions import ValidationError  # noqa: E402
 from django.db import IntegrityError, connection, transaction  # noqa: E402
 
 from sara.core.models import Asset, Location, Site  # noqa: E402
-from sara.core.tests.helpers import make_asset, make_site  # noqa: E402, contract_for
+from sara.core.tests.helpers import contract_for, make_asset, make_site  # noqa: E402
 
 ASSET_MSG = "The asset's site must be its location's site."
 RULE_MSG = "The site belongs to a different client than the contract."
