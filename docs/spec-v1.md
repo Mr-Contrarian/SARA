@@ -6,21 +6,25 @@ public maintenance-standard conventions only. No customer data, files or code fr
 
 ## 1. Product
 
-SARA lets a maintenance contractor define a service contract once, generate an offline Excel
-technician workbook for each maintenance round at a site, import the completed workbook when
-the round is finished, and get out of it an asset register, servicing assurance evidence,
-priced defect quotes and billing.
+SARA is for small shires and local governments whose building maintenance is done by
+contractors (Caleb 2026-12-28). The shire defines each contractor's contract once (the assets
+it covers, its task lists, schedules and schedule of rates), generates an offline Excel
+workbook for each maintenance round at a site, imports the completed workbook when the round
+is finished, and gets out of it one asset register across every trade, servicing assurance
+evidence, defects ranked for council approval, priced quotes and the expected cost of each
+round. Contractors need nothing but Excel: no app, no login.
 
 A maintenance round is one scheduled maintenance of a site (e.g. the 2027 first-half 6-monthly
 service). It can take many site visits over days or weeks; the workbook travels with the
 technicians for the whole round and comes back to SARA once, at the end.
 
-Built for sites where technicians may carry an approved laptop but not phones or tablets
-(defence, corrections, other secure sites), and for contractors whose ERP must stay as it is.
+Second fits on the same engine: maintenance contractors running the same loop for their own
+clients (their ERP stays as it is), and secure sites where technicians may carry an approved
+laptop but not phones or tablets (defence, corrections).
 
-Buyers: the maintenance contractor (service / operations manager), and the asset owner who
-engages several contractors and its own crews, e.g. a local government shire (works manager)
-(Caleb 2026-12-28). One engine serves both; the owner view is stage 4e.
+Buyer: the shire's works manager (asset owner engaging several contractors and its own
+crews). Also: the maintenance contractor (service / operations manager). One engine serves
+both; the owner view is stage 4e.
 
 ## 2. Users and roles
 
@@ -654,7 +658,10 @@ pass before any commit to a stage branch and before every merge to main.
    opt-in packages (predefined value lists, frequencies, any bundled starter packs). The
    subsystems and presets shipped in migrations today move into packages. Accept: export from
    one install and import into a fresh one gives the same definitions; a clash is shown and
-   left alone unless chosen; a fresh install has no subsystems until a package is chosen.
+   left alone unless chosen; a fresh install has no subsystems until a package is chosen. The first starter pack is "shire building services" (Caleb 2026-12-28): fire
+   (AS 1851), emergency lighting (AS/NZS 2293), RCD testing, security and access, air
+   conditioning, backflow prevention and thermostatic mixing valves, grounds and
+   playgrounds, each with frequencies and task lists; the demo uses it.
 4e. Owner view (Caleb 2026-12-28, after 4c): for an asset owner (e.g. a shire) running many
    contractors and its own crews. Site map: each site has latitude and longitude (from the
    address, pin correctable); a map page shows a pin per site coloured by its worst open
@@ -665,8 +672,12 @@ pass before any commit to a stage branch and before every merge to main.
    across every contract and subsystem by priority rank, then location, with quoted cost and a
    council decision per defect (approved, deferred, rejected). Quote check: a contractor's
    quoted amount entered against a defect is shown beside the price from that contract's rate
-   card (its schedule of rates) and the difference flagged.
-5. Packaging: Accept: fresh install from Docker Compose on a clean machine, offline; backup and
+   card (its schedule of rates) and the difference flagged. Invoice check: the invoiced amount
+a contractor bills for a round is entered against the round and shown beside the expected
+total from its billing lines, with the difference flagged.
+5. Packaging (direction, Caleb 2026-12-28: hosted, one instance per customer in an Australian
+   data centre, backups and updates run for them; the same Docker Compose install underneath):
+   Accept: fresh install from Docker Compose on a clean machine, offline; backup and
    restore as SARA commands (database dump plus stored files), a scheduled nightly backup, and
    restore replaces (never merges) onto the same or a newer version; "load demo" restores a demo
    backup into a separate demo database.
@@ -782,6 +793,11 @@ sections 7 to 9.
   belong to the client (stage 4a2, before 4b), severity levels get a common priority rank,
   and the owner view (site map, works programme, quote check against the schedule of rates)
   is stage 4e after 4c.
+- Shire-first (Caleb 2026-12-28): spec 1 leads with small shires and local government with
+  contractor-led building maintenance; contractors and secure sites are second fits. 4e adds
+  the invoice check; 4d's first starter pack is shire building services; stage 5 is hosted
+  per customer in Australia. Not taken: schools as a tier, a register spreadsheet import, a
+  pilot price for the first shire.
 
 ## 15. Open questions
 
