@@ -574,6 +574,10 @@ def test_9_second_contract(world):
     assert Round.objects.get(pk=rid).status == "approved"
     lines = BillingLine.objects.filter(round_id=rid)
     assert lines.count() == 6 and {x.contract_number for x in lines} == {"DEMO-ELE"}
+    # DEMO-ELE subtotal by hand (brief 7.3): the rule covers the Emergency Lighting group at 6M, which holds six assets:
+    # three Demo Exit Signs at the 6M price 14.00 = 42.00 and three Demo Emergency Luminaires at the 6M price 16.00 = 48.00.
+    # Five Pass and one Fail (defect raised); a Fail is billed like a Pass, so all six rows bill, once each (6M only).
+    # 42.00 + 48.00 = 90.00 ex GST.
     assert billing_api.round_totals(rid)["subtotal"] == Decimal("90.00")
     assert list(BillingLine.objects.exclude(round_id=rid).order_by("pk").values_list(
         "pk", "unit_price", "total", "contract_number")) == first_lines

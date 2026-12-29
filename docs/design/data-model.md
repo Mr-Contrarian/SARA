@@ -25,7 +25,7 @@ Database: PostgreSQL. Every table is named `<module>_<model>` (for example `core
 | class_library_tasklist | tasks (json, ordered) | asset_class_id -> core_assetclass [CASCADE], frequency_id -> core_frequency [PROTECT]. Unique (class, frequency) |
 | core_manufacturer | name (unique), aliases (json) | |
 | core_severityscale | name, is_preset | contract_id -> core_contract [CASCADE], null = preset. source_preset_id -> core_severityscale [SET NULL] |
-| core_severitylevel | order, name, description, target_response_hours, colour | scale_id -> core_severityscale [CASCADE]. Unique (scale, order) |
+| core_severitylevel | rank, name, description, target_response_hours, colour | scale_id -> core_severityscale [CASCADE]. Unique (scale, rank). rank 1 (most urgent) to 5, check constraint severity_rank_1_to_5; at most 5 levels per scale |
 | core_technician | initials (unique), name | |
 | pricing_labourclass | name (unique) | |
 | pricing_labourrole | name, default_rate, min_charge_hours, cost_rate | labour_class_id -> pricing_labourclass [CASCADE]. Unique (class, name) |
