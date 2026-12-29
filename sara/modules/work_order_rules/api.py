@@ -30,7 +30,8 @@ def upsert_rule(
         raise ValidationError({"scope_locations": "Unknown location in the scope."})
     existing = [
         r for r in WorkOrderRule.objects.filter(
-            site_id=site_id, class_group_id=class_group_id, frequency_id=frequency_id, valid_from=valid_from
+            contract_id=contract_id, site_id=site_id, class_group_id=class_group_id, frequency_id=frequency_id,
+            valid_from=valid_from,
         )
         if sorted(r.scope_locations.values_list("pk", flat=True)) == ids
     ]
@@ -78,26 +79,34 @@ def _valid_on(qs, on: date):
     return qs.filter(valid_from__lte=on).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=on))
 
 
-def rules_matching(site_id: int, asset_class_id: int, frequency_id: int, location_id: int, on: date) -> list[int]:
+def rules_matching(
+    site_id: int, asset_class_id: int, frequency_id: int, location_id: int, on: date, *, contract_id: int | None = None
+) -> list[int]:
     """Ids of rules valid on `on` for this site and frequency whose group is the class's group or an
-    ancestor of it, and whose scope covers the location (no links = the whole site)."""
-    return _matching(site_id, asset_class_id, frequency_id, Location.objects.get(pk=location_id), on)
+    ancestor of it, and whose scope covers the location (no links = the whole site). With `contract_id`
+    only that contract's rules count; without it every contract's do (the Asset Register)."""
+    return _matching(site_id, asset_class_id, frequency_id, Location.objects.get(pk=location_id), on, contract_id)
 
 
 def rules_matching_levels(
-    site_id: int, asset_class_id: int, frequency_id: int, levels: tuple[str, ...], on: date
+    site_id: int, asset_class_id: int, frequency_id: int, levels: tuple[str, ...], on: date,
+    *, contract_id: int | None = None,
 ) -> list[int]:
     """As rules_matching, for a location that may not exist yet (its four level texts, level 1 first)."""
     padded = tuple(levels) + ("",) * (4 - len(levels))
     where = Location(site_id=site_id, level1=padded[0], level2=padded[1], level3=padded[2], level4=padded[3])
-    return _matching(site_id, asset_class_id, frequency_id, where, on)
+    return _matching(site_id, asset_class_id, frequency_id, where, on, contract_id)
 
 
-def _matching(site_id, asset_class_id, frequency_id, location, on) -> list[int]:
+def _of_contract(qs, contract_id):
+    return qs if contract_id is None else qs.filter(contract_id=contract_id)
+
+
+def _matching(site_id, asset_class_id, frequency_id, location, on, contract_id=None) -> list[int]:
     rules = _valid_on(
-        WorkOrderRule.objects.filter(
+        _of_contract(WorkOrderRule.objects.filter(
             site_id=site_id, frequency_id=frequency_id, class_group_id__in=_group_ids(asset_class_id)
-        ), on,
+        ), contract_id), on,
     ).prefetch_related("scope_locations").order_by("pk")
     return [
         r.pk for r in rules
@@ -106,13 +115,13 @@ def _matching(site_id, asset_class_id, frequency_id, location, on) -> list[int]:
 
 
 def covered_pairs(
-    site_id: int, items: list[tuple[int, int]], frequency_ids: list[int], on: date
+    site_id: int, items: list[tuple[int, int]], frequency_ids: list[int], on: date, *, contract_id: int
 ) -> set[tuple[int, int]]:
     """Items are (asset_class_id, location_id). Returns the (asset_class_id, frequency_id) pairs for
-    which at least one item has at least one matching rule valid on `on`."""
+    which at least one item has at least one matching rule of the contract valid on `on`."""
     locations = {l.pk: l for l in Location.objects.filter(pk__in={loc for _, loc in items})}
     rules = list(_valid_on(
-        WorkOrderRule.objects.filter(site_id=site_id, frequency_id__in=frequency_ids), on
+        WorkOrderRule.objects.filter(site_id=site_id, contract_id=contract_id, frequency_id__in=frequency_ids), on
     ).prefetch_related("scope_locations"))
     groups = {cid: _group_ids(cid) for cid in {c for c, _ in items}}
     out: set[tuple[int, int]] = set()
@@ -126,16 +135,17 @@ def covered_pairs(
     return out
 
 
-def _valid_rules(site_id: int, frequency_ids, on: date):
-    return _valid_on(WorkOrderRule.objects.filter(site_id=site_id, frequency_id__in=list(frequency_ids)), on)
+def _valid_rules(site_id: int, frequency_ids, on: date, contract_id: int | None = None):
+    return _valid_on(_of_contract(
+        WorkOrderRule.objects.filter(site_id=site_id, frequency_id__in=list(frequency_ids)), contract_id), on)
 
 
-def covered_subsystems(site_id: int, frequency_ids: list[int], on: date) -> set[int]:
-    """Ids of the top-level class groups (subsystems) under which a rule of the site, valid on `on` for
+def covered_subsystems(site_id: int, frequency_ids: list[int], on: date, *, contract_id: int) -> set[int]:
+    """Ids of the top-level class groups (subsystems) under which a rule of the contract at the site, valid on `on` for
     one of the frequencies, has its class group. Scope is ignored."""
     groups = {g.pk: g.parent_id for g in ClassGroup.objects.all()}
     out: set[int] = set()
-    for gid in _valid_rules(site_id, frequency_ids, on).values_list("class_group_id", flat=True).distinct():
+    for gid in _valid_rules(site_id, frequency_ids, on, contract_id).values_list("class_group_id", flat=True).distinct():
         seen = set()
         while groups.get(gid) is not None and gid not in seen:
             seen.add(gid)
@@ -144,10 +154,12 @@ def covered_subsystems(site_id: int, frequency_ids: list[int], on: date) -> set[
     return out
 
 
-def covered_group_frequencies(site_id: int, frequency_ids: list[int], on: date) -> set[tuple[int, int]]:
-    """(class_group_id, frequency_id) of every rule of the site valid on `on` for one of the
+def covered_group_frequencies(
+    site_id: int, frequency_ids: list[int], on: date, *, contract_id: int
+) -> set[tuple[int, int]]:
+    """(class_group_id, frequency_id) of every rule of the contract at the site valid on `on` for one of the
     frequencies. Scope is ignored."""
-    return set(_valid_rules(site_id, frequency_ids, on).values_list("class_group_id", "frequency_id"))
+    return set(_valid_rules(site_id, frequency_ids, on, contract_id).values_list("class_group_id", "frequency_id"))
 
 
 def delete_site_rules(site_id: int) -> int:
@@ -169,18 +181,20 @@ def rule_info(rule_ids) -> dict[int, dict]:
     }
 
 
-def fixed_rules_for_round(site_id: int, frequency_ids, on: date) -> list[int]:
-    """Ids of billable rules of the site in fixed_per_round mode, valid on `on`, for one of the frequencies.
+def fixed_rules_for_round(site_id: int, frequency_ids, on: date, *, contract_id: int) -> list[int]:
+    """Ids of billable rules of the contract at the site in fixed_per_round mode, valid on `on`, for one of the frequencies.
     Scope is ignored."""
-    return list(_valid_rules(site_id, frequency_ids, on).filter(
+    return list(_valid_rules(site_id, frequency_ids, on, contract_id).filter(
         billable=True, billing_mode=WorkOrderRule.BillingMode.FIXED_PER_ROUND).order_by("pk").values_list("pk", flat=True))
 
 
-def asset_work_orders(site_id: int, items: list[tuple[int, int, int]], frequency_ids, on: date) -> dict[int, list[dict]]:
+def asset_work_orders(
+    site_id: int, items: list[tuple[int, int, int]], frequency_ids, on: date, *, contract_id: int | None = None
+) -> dict[int, list[dict]]:
     """For (asset_id, asset_class_id, location_id) items: the first matching rule of each frequency valid on
     `on`, as {asset_id: [{frequency_id, rule_id, client_wo}]} (each list ordered by frequency months). Assets
     no rule covers get an empty list. The reports use it for the work order columns and for "due"."""
-    rules = list(_valid_rules(site_id, frequency_ids, on).select_related("frequency").prefetch_related(
+    rules = list(_valid_rules(site_id, frequency_ids, on, contract_id).select_related("frequency").prefetch_related(
         "scope_locations").order_by("pk"))
     locations = {loc.pk: loc for loc in Location.objects.filter(pk__in={loc for _, _, loc in items})}
     groups = {cid: _group_ids(cid) for cid in {c for _, c, _ in items}}

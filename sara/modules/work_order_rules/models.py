@@ -55,7 +55,7 @@ class WorkOrderRule(Timestamped):
         descendant of it, with intersecting dates and scope (spec 6.3)."""
         others = WorkOrderRule.objects.filter(
             site_id=self.site_id, frequency_id=self.frequency_id
-        ).select_related("class_group")
+        ).select_related("class_group", "contract")
         if self.pk:
             others = others.exclude(pk=self.pk)
         mine = self.class_group
@@ -75,15 +75,15 @@ class WorkOrderRule(Timestamped):
             errors["fixed_amount"] = "A fixed amount is required for fixed per round billing."
         if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
             errors["valid_to"] = "Valid to is before valid from."
-        if self.site_id and self.contract_id and self.site.contract_id != self.contract_id:
-            errors["site"] = "The site belongs to a different contract."
+        if self.site_id and self.contract_id and self.site.client_id != self.contract.client_id:
+            errors["site"] = "The site belongs to a different client than the contract."
         if errors:
             raise ValidationError(errors)
         if self.site_id and self.class_group_id and self.frequency_id and self.valid_from:
             clashes = self.overlapping()
             if clashes:
                 raise ValidationError(
-                    "Overlaps " + "; ".join(c.describe() for c in clashes)
+                    "Overlaps " + "; ".join(f"{c.contract.name}: {c.describe()}" for c in clashes)
                     + ". Rules for the same site and frequency, and the same class group or one inside the other,"
                     " must not overlap in scope and dates."
                 )
