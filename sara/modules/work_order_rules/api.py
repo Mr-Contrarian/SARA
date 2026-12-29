@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from sara.core.locations import covers
-from sara.core.models import AssetClass, ClassGroup, Location
+from sara.core.models import AssetClass, ClassGroup, Location, Site
 
 from .models import WorkOrderRule
 from .overlap import ranges_intersect, scopes_intersect  # noqa: F401  (re-exported)
@@ -61,6 +61,12 @@ def list_rules(contract_id: int) -> list[dict]:
         }
         for r in WorkOrderRule.objects.filter(contract_id=contract_id).prefetch_related("scope_locations")
     ]
+
+
+def sites_for_contract(contract_id: int) -> list[int]:
+    """Ids of the sites the contract's work order rules name, distinct, ordered by site code."""
+    ids = WorkOrderRule.objects.filter(contract_id=contract_id).values_list("site_id", flat=True)
+    return list(Site.objects.filter(pk__in=ids).order_by("code", "pk").values_list("pk", flat=True))
 
 
 def _group_ids(asset_class_id: int) -> set[int]:

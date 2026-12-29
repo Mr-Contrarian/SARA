@@ -249,7 +249,7 @@ class AssetAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
         term = (search_term or "").strip()
         if not term:
             return queryset, False
-        client_ids = set(queryset.values_list("site__contract__client_id", flat=True))
+        client_ids = set(queryset.values_list("site__client_id", flat=True))
         hits = [a.pk for cid in client_ids for a in containers.find_by_barcode(cid, term)]
         if hits:  # an exact barcode match: the container and its contents
             return queryset.filter(pk__in=hits), False
@@ -316,9 +316,9 @@ class SeverityScaleAdmin(admin.ModelAdmin):
 
 @admin.register(models.Site)
 class SiteAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
-    list_display = ("code", "name", "contract")
+    list_display = ("code", "name", "client")
     fieldsets = (
-        (None, {"fields": ("contract", "name", "code", "address", "access_notes")}),
+        (None, {"fields": ("client", "name", "code", "address", "access_notes")}),
         ("Location level names", {"fields": ("level1_name", "level2_name", "level3_name", "level4_name")}),
     )
 
@@ -405,8 +405,8 @@ class FieldAdmin(admin.ModelAdmin):
 
 @admin.register(models.Round)
 class RoundAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
-    list_display = ("site", "period_label", "status", "planned_start", "planned_end")
-    list_filter = ("status", "site")
+    list_display = ("site", "contract", "period_label", "status", "planned_start", "planned_end")
+    list_filter = ("status", "site", "contract")
 
 
 @admin.register(models.Defect)
