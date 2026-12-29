@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Return Review screens: roles, upload, resolve, approve, reject, needs-you (brief 7, 10.10)."""
 import io
 from datetime import date
@@ -46,7 +47,7 @@ def world(tmp_path):
     with override_settings(MEDIA_ROOT=tmp_path):
         call_command("sara_demo", "--seed", "1")
         site = Site.objects.get(code="DEMO-S1")
-        rid = rounds_api.plan_round(site.pk, "T 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+        rid = rounds_api.plan_round(site.pk, contract_for(site).pk, "T 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
         (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
         data = rounds_api.generate(cid)
         yield {"rid": rid, "cid": cid, "data": data}

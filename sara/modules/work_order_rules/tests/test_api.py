@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 from datetime import date
 from decimal import Decimal
 
@@ -13,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 def args():
     site = make_site()
-    return dict(contract_id=site.contract_id, site_id=site.pk,
+    return dict(contract_id=contract_for(site).pk, site_id=site.pk,
                 class_group_id=ClassGroup.objects.get(name="Fire").pk,
                 frequency_id=freq("6M").pk, valid_from=date(2026, 1, 1))
 

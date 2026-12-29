@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 8 and 10.10: the Reports menu, hidden reports, Re-check button, audience in pages and Excel, coverage dash."""
 import io
 from datetime import date
@@ -89,7 +90,7 @@ def test_coverage_is_a_dash_when_nothing_is_due(w):
     if free is None:
         free = Frequency.objects.create(code="ZZ", name="No rules", order=999) if hasattr(Frequency, "order") else None
     assert free is not None
-    rid = rounds_api.plan_round(w.site.pk, "Dash", [free.code], date(2027, 6, 1), date(2027, 6, 30))
+    rid = rounds_api.plan_round(w.site.pk, contract_for(w.site).pk, "Dash", [free.code], date(2027, 6, 1), date(2027, 6, 30))
     rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
     rows = data.assurance(rid)["sections"][0]["rows"]
     assert rows and all(r[2] == 0 and r[7] == "-" for r in rows)

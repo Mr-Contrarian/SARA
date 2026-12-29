@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 10.1 and 3: the unpriced exception, its actions, the re-check."""
 from decimal import Decimal
 
@@ -29,7 +30,7 @@ def first_rate(w):
     """(contract id, class, variant, frequency id, code) of the first work order of refs[0] once it is staged."""
     w.stage([(w.refs[0], dict(GOOD))])
     ret_assets = Asset.objects.get(asset_ref=w.refs[0])
-    contract = w.site.contract_id
+    contract = contract_for(w.site).pk
     return contract, ret_assets
 
 
@@ -78,7 +79,7 @@ def _variant_asset(w):
     for ref in w.refs:
         asset = Asset.objects.get(asset_ref=ref)
         if asset.asset_class.rate_variant_required and asset.rate_variant:
-            variants = {r["variant"] for r in pricing_api.list_rate_lines(w.site.contract_id)
+            variants = {r["variant"] for r in pricing_api.list_rate_lines(contract_for(w.site).pk)
                         if r["kind"] == "service" and r["asset_class_id"] == asset.asset_class_id}
             other = sorted(variants - {asset.rate_variant})
             if other:
@@ -87,9 +88,9 @@ def _variant_asset(w):
 
 
 def _drop_variant(w, asset, variant):
-    for r in pricing_api.list_rate_lines(w.site.contract_id):
+    for r in pricing_api.list_rate_lines(contract_for(w.site).pk):
         if r["kind"] == "service" and r["asset_class_id"] == asset.asset_class_id and r["variant"] == variant:
-            pricing_api.delete_rate_line(w.site.contract_id, "service", r["asset_class_id"], r["frequency_id"], variant)
+            pricing_api.delete_rate_line(contract_for(w.site).pk, "service", r["asset_class_id"], r["frequency_id"], variant)
 
 
 def _messages(w):

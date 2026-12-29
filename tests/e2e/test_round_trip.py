@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """The end-to-end scenario (spec 13a rule 2): one fictional round, from setup to reports.
 
 Steps run in order and share state through the module-scoped `world` fixture. The database is rebuilt
@@ -84,11 +85,11 @@ def _check_untouched_rows_valid(wb, touched_serial_refs):
 
 def test_1_setup(world):
     call_command("sara_demo", "--seed", "1")
-    contract = Contract.objects.get(client__code="DEMO")
-    assert contract.sites.count() == 2
+    contract = Contract.objects.get(number="DEMO-001")
+    assert contract.client.sites.count() == 2
     camera = Asset.objects.filter(asset_class__name="Demo Fixed Camera").first().asset_class
     f12 = Frequency.objects.get(code="12M")
-    for site in contract.sites.all():
+    for site in contract.client.sites.all():
         lists = class_api.list_task_lists([camera.pk], site_id=site.pk)
         assert {t["source"] for t in lists} == {"site"}, f"{site.code}: task lists were not copied to the site"
     assert class_api.get_task_list(camera.pk, f12.pk, site_id=Site.objects.get(code="DEMO-S1").pk)[-1] == CAMERA_EXTRA_STEP
@@ -98,7 +99,7 @@ def test_1_setup(world):
 
 def test_2_round(world):
     site = Site.objects.get(code="DEMO-S1")
-    rid = rounds_api.plan_round(site.pk, "E2E 2027", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+    rid = rounds_api.plan_round(site.pk, contract_for(site).pk, "E2E 2027", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
     (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
     data = rounds_api.generate(cid)
     wb = load_workbook(io.BytesIO(data))

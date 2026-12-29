@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 2: planning, allocation, generation, workbook content, normaliser, screens, commands."""
 import io
 from datetime import date
@@ -24,7 +25,7 @@ pytestmark = pytest.mark.django_db
 def severity(contract):
     scale = SeverityScale.objects.create(name="S", contract=contract)
     for i, n in enumerate(["Minor", "Major", "Critical"], start=1):
-        SeverityLevel.objects.create(scale=scale, order=i, name=n)
+        SeverityLevel.objects.create(scale=scale, rank=i, name=n)
     return scale
 
 
@@ -50,7 +51,7 @@ def world():
         for code in ("6M", "12M"):
             upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=ClassGroup.objects.get(name=group).pk,
                         frequency_id=freq(code).pk, valid_from=date(2027, 1, 1))
-    rid = api.plan_round(site.pk, "2027 H1/x", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+    rid = api.plan_round(site.pk, contract_for(site).pk, "2027 H1/x", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
     return {"site": site, "contract": contract, "rid": rid, "assets": [a1, a2, a3, a4], "cctv": cctv}
 
 
@@ -90,9 +91,9 @@ def test_default_template_created_once_with_all_keys(world):
 
 def test_plan_round_rejects_unknown_frequency_and_bad_dates(world):
     with pytest.raises(ValidationError, match="unknown frequency: 99X"):
-        api.plan_round(world["site"].pk, "p", ["6M", "99X"])
+        api.plan_round(world["site"].pk, contract_for(world["site"]).pk, "p", ["6M", "99X"])
     with pytest.raises(ValidationError, match="Planned end is before"):
-        api.plan_round(world["site"].pk, "p", ["6M"], date(2027, 2, 2), date(2027, 2, 1))
+        api.plan_round(world["site"].pk, contract_for(world["site"]).pk, "p", ["6M"], date(2027, 2, 2), date(2027, 2, 1))
     assert Round.objects.filter(period_label="p").count() == 0
 
 
@@ -173,7 +174,7 @@ def test_generate_stores_file_and_bumps_version(world):
     data = api.generate(cid)
     copy = WorkbookCopy.objects.get(pk=cid)
     assert copy.version == 1 and copy.status == "issued" and len(copy.checksum) == 64
-    assert copy.file.name.endswith("SX1_2027-H1-x_copy1_v1.xlsx")
+    assert copy.file.name.endswith("SX1_N-T26_2027-H1-x_copy1_v1.xlsx")
     assert copy.file.read() == data
     assert Round.objects.get(pk=world["rid"]).status == "issued"
     api.generate(cid)
@@ -406,7 +407,7 @@ def test_generate_and_download(client, world):
     copy = WorkbookCopy.objects.get(round_id=world["rid"], copy_number=1)
     d = client.get(f"/rounds/copy/{copy.pk}/download/")
     assert d.status_code == 200 and "attachment" in d["Content-Disposition"]
-    assert "SX1_2027-H1-x_copy1_v1.xlsx" in d["Content-Disposition"]
+    assert "SX1_N-T26_2027-H1-x_copy1_v1.xlsx" in d["Content-Disposition"]
     assert d["Content-Type"].endswith("spreadsheetml.sheet")
     assert b"".join(d.streaming_content)[:2] == b"PK"
 
@@ -431,7 +432,7 @@ def test_generate_round_command(world, tmp_path):
     out = io.StringIO()
     call_command("generate_round", "--round", str(world["rid"]), "--out", str(tmp_path / "o"), stdout=out)
     assert sorted(p.name for p in (tmp_path / "o").iterdir()) == [
-        "SX1_2027-H1-x_copy1_v1.xlsx", "SX1_2027-H1-x_copy2_v1.xlsx"]
+        "SX1_N-T26_2027-H1-x_copy1_v1.xlsx", "SX1_N-T26_2027-H1-x_copy2_v1.xlsx"]
     out = io.StringIO()
     call_command("generate_round", "--round", str(world["rid"]), stdout=out)
     assert out.getvalue().count("_v2.xlsx") == 2 and out.getvalue().startswith(str(_media_path()))

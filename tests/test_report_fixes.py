@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 4 fix round: report permissions (brief 13.3) and money with thousands separators (brief 6)."""
 from decimal import Decimal
 
@@ -63,7 +64,7 @@ def test_billing_page_shows_money_with_thousands_separators_and_csv_stays_plain(
     approve(w, [(w.refs[0], dict(GOOD))])
     rule = BillingLine.objects.first().work_order_rule
     BillingLine.objects.filter(round_id=w.round_id).delete()
-    contract = w.site.contract
+    contract = contract_for(w.site)
     contract.gst_setting = "exclusive"
     contract.save()
     with connection.cursor():

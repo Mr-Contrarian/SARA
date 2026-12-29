@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 from datetime import date, timedelta
 
 import pytest
@@ -77,7 +78,7 @@ def test_same_building_level1_node_covers_a_level2_node():
 @pytest.fixture
 def setup():
     site = make_site()
-    return {"contract": site.contract, "site": site, "sub": ClassGroup.objects.get(name="Fire"), "f": freq("6M")}
+    return {"contract": contract_for(site), "site": site, "sub": ClassGroup.objects.get(name="Fire"), "f": freq("6M")}
 
 
 def rule(setup, scope=(), **kw):

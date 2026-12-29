@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 from datetime import datetime, timezone
 
 import pytest
@@ -181,7 +182,7 @@ def test_field_not_applying_to_class_refused():
 def test_barcode_unique_per_client_but_allowed_across_clients():
     c = cls()
     a = make_asset(values={"barcode": "BC-1"}, asset_class=c)
-    cid = a.site.contract.client_id
+    cid = contract_for(a.site).client_id
     assert any(f"Barcode bc-1 is already used by {a.asset_ref}" in m
                for m in problems(c, {"barcode": "bc-1"}, client_id=cid))
     assert clean_values(c, {"barcode": "BC-1"}, client_id=cid, asset_id=a.pk) == {"barcode": "BC-1"}

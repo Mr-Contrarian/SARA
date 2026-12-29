@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Brief 10.1 to 10.3, 10.6, 10.8: frequencies, variants, lump sums on DEMO-S2, frozen copies, unpriced scope."""
 import io
 from datetime import date
@@ -39,7 +40,7 @@ def test_bill_each_bills_every_frequency_and_supersede_only_the_higher(w):
     approve(w, [(w.refs[0], dict(GOOD))])
     assert codes(BillingLine.objects.all()) == ["12M", "6M"]
     BillingLine.objects.all().delete()
-    contract = w.site.contract
+    contract = contract_for(w.site)
     contract.multi_frequency_rule = contract.MultiFrequencyRule.SUPERSEDE
     contract.save()
     w2 = W()
@@ -61,7 +62,7 @@ def test_variant_class_prices_from_the_variants_rate_line(w):
     for variant, ref in seen.items():
         line = BillingLine.objects.get(round_id=w.round_id, asset_ref=ref, frequency_code="12M")
         assert line.rate_variant == variant
-        rate = [r for r in pricing_api.list_rate_lines(w.site.contract_id)
+        rate = [r for r in pricing_api.list_rate_lines(contract_for(w.site).pk)
                 if r["kind"] == "service" and r["variant"] == variant
                 and r["asset_class_id"] == Asset.objects.get(asset_ref=ref).asset_class_id
                 and r["frequency_id"] == line.frequency_id]
@@ -76,7 +77,7 @@ class S2(W):
 
     def __init__(self):
         self.site = Site.objects.get(code="DEMO-S2")
-        self.round_id = rounds_api.plan_round(self.site.pk, "S2 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+        self.round_id = rounds_api.plan_round(self.site.pk, contract_for(self.site).pk, "S2 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
         self.user = get_user_model().objects.create_user("coord2")
         self.copy_ids = rounds_api.allocate(self.round_id, [
             {"technicians": ["DT1"], "by": "subsystem", "values": ["CCTV"]},
@@ -151,16 +152,16 @@ def test_lines_are_frozen_copies(w):
     before = [(x.pk, x.class_name, x.client_wo, x.unit_price, x.total) for x in BillingLine.objects.order_by("pk")]
     asset = Asset.objects.get(asset_ref=w.refs[0])
     AssetClass.objects.filter(pk=asset.asset_class_id).update(name="Renamed class")
-    for r in rules_api.list_rules(w.site.contract_id):
+    for r in rules_api.list_rules(contract_for(w.site).pk):
         rules_api.upsert_rule(
-            contract_id=w.site.contract_id, site_id=r["site_id"], class_group_id=r["class_group_id"],
+            contract_id=contract_for(w.site).pk, site_id=r["site_id"], class_group_id=r["class_group_id"],
             frequency_id=r["frequency_id"], valid_from=r["valid_from"], scope_location_ids=r["scope_location_ids"],
             client_wo="CHANGED-" + r["client_wo"], contractor_wo=r["contractor_wo"], valid_to=r["valid_to"],
             billable=r["billable"], billing_mode=r["billing_mode"], fixed_amount=r["fixed_amount"])
-    for r in pricing_api.list_rate_lines(w.site.contract_id):
+    for r in pricing_api.list_rate_lines(contract_for(w.site).pk):
         if r["kind"] == "service":
             pricing_api.set_rate_line(
-                contract_id=w.site.contract_id, kind="service", asset_class_id=r["asset_class_id"],
+                contract_id=contract_for(w.site).pk, kind="service", asset_class_id=r["asset_class_id"],
                 frequency_id=r["frequency_id"], variant=r["variant"], unit_price=r["unit_price"] + 1)
     after = [(x.pk, x.class_name, x.client_wo, x.unit_price, x.total) for x in BillingLine.objects.order_by("pk")]
     assert after == before
@@ -176,9 +177,9 @@ def test_half_cent_gst_rounds_up(w):
 # -- 10.8 -------------------------------------------------------------------------------------------
 def _drop_rates(w):
     asset = Asset.objects.get(asset_ref=w.refs[0])
-    for r in pricing_api.list_rate_lines(w.site.contract_id):
+    for r in pricing_api.list_rate_lines(contract_for(w.site).pk):
         if r["kind"] == "service" and r["asset_class_id"] == asset.asset_class_id and r["variant"] == asset.rate_variant:
-            pricing_api.delete_rate_line(w.site.contract_id, "service", r["asset_class_id"], r["frequency_id"], r["variant"])
+            pricing_api.delete_rate_line(contract_for(w.site).pk, "service", r["asset_class_id"], r["frequency_id"], r["variant"])
 
 
 @pytest.mark.parametrize("changes", [{"billable": False},

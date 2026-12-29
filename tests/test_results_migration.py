@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 3.5: results gain frequencies, technicians and tech notes; defects gain estimates; contracts default to each."""
 from datetime import date
 
@@ -61,7 +62,7 @@ def test_stored_frequency_moves_to_frequencies_and_back_takes_highest(old_schema
 def test_result_records_frequencies_technicians_notes_and_long_initials():
     asset = make_asset()
     from sara.core.models import Round
-    rnd = Round.objects.create(site=asset.site, period_label="R")
+    rnd = Round.objects.create(site=asset.site, contract=contract_for(asset.site), period_label="R")
     ret = Return.objects.create(copy_id=rounds_api.create_copy(rnd.pk, 1), file="returns/x.xlsx")
     ab, cd = Technician.objects.create(initials="AB", name="A"), Technician.objects.create(initials="CD", name="C")
     result = RoundResult.objects.create(

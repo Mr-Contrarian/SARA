@@ -5,7 +5,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from openpyxl import load_workbook
 
-from sara.core.models import Site
+from sara.core.models import Contract, Site
 from sara.modules.returns import api as returns_api
 from sara.modules.rounds import api as rounds_api
 
@@ -17,7 +17,7 @@ class W:
     def __init__(self, frequencies=("6M", "12M")):
         self.site = Site.objects.get(code="DEMO-S1")
         self.round_id = rounds_api.plan_round(
-            self.site.pk, "B 1", list(frequencies), date(2027, 3, 1), date(2027, 3, 31))
+            self.site.pk, Contract.objects.get(number="DEMO-001").pk, "B 1", list(frequencies), date(2027, 3, 1), date(2027, 3, 31))
         (self.copy_id,) = rounds_api.allocate(self.round_id, [{"technicians": ["DT1"], "by": "all"}])
         self.data = rounds_api.generate(self.copy_id)
         wb = load_workbook(io.BytesIO(self.data))

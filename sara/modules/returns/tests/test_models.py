@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 import pytest
 from django.db import IntegrityError, transaction
 
@@ -17,7 +18,7 @@ def test_result_values_match_spec_order():
 
 def test_one_result_per_asset_per_round():
     asset = make_asset()
-    rnd = Round.objects.create(site=asset.site, period_label="R")
+    rnd = Round.objects.create(site=asset.site, contract=contract_for(asset.site), period_label="R")
     ret = Return.objects.create(copy_id=rounds_api.create_copy(rnd.pk, 1), file="returns/x.xlsx")
     RoundResult.objects.create(round=rnd, asset=asset, source_return=ret, result="Pass")
     with pytest.raises(IntegrityError), transaction.atomic():

@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-2 section 2.2 and 2.3: integrity rules held by the database, tested with raw SQL."""
 from datetime import date
 
@@ -54,7 +55,7 @@ def _rule():
     site = make_site()
     group = ClassGroup.objects.get(name="CCTV")
     rule = WorkOrderRule.objects.create(
-        contract=site.contract, site=site, class_group=group, frequency=freq("6M"), valid_from=date(2026, 1, 1))
+        contract=contract_for(site), site=site, class_group=group, frequency=freq("6M"), valid_from=date(2026, 1, 1))
     return site, rule
 
 

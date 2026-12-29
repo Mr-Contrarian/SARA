@@ -266,7 +266,7 @@ def generate(seed: int) -> dict:
                 else:
                     rules_api.upsert_rule(**common, client_wo="C-" + wo, contractor_wo="K-" + wo)
 
-    preset = SeverityScale.objects.get(is_preset=True, name__startswith="Critical /")
+    preset = SeverityScale.objects.get(is_preset=True, name__startswith="Critical / Non-critical")
     scale = SeverityScale.objects.create(name="Demo severity scale", contract=contract, source_preset=preset)
     for level in preset.levels.all():
         SeverityLevel.objects.create(

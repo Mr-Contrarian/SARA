@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 section 4: format 3 columns, initials warning, Tasks sheet from covered work order pairs."""
 import io
 from datetime import date
@@ -27,7 +28,7 @@ def _media(media_root):
 def world():
     contract = make_contract()
     scale = SeverityScale.objects.create(name="S", contract=contract)
-    SeverityLevel.objects.create(scale=scale, order=1, name="Minor")
+    SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     site = make_site(contract, code="F3S")
     loc = Location.objects.create(site=site, level1="Block A", level2="Ground", level3="Main")
     cctv = AssetClass.objects.get_or_create(group=ClassGroup.objects.get(name="CCTV", parent__isnull=True), name="F3 Cam")[0]
@@ -40,7 +41,7 @@ def world():
     # CCTV is covered at 6M only; Access Control has no rule at all
     upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=cctv.group_id,
                 frequency_id=freq("6M").pk, valid_from=date(2027, 1, 1))
-    rid = api.plan_round(site.pk, "f3", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+    rid = api.plan_round(site.pk, contract_for(site).pk, "f3", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
     (cid,) = api.allocate(rid, [{"technicians": ["AA"], "by": "all"}])
     api.generate(cid)
     wb = load_workbook(io.BytesIO(WorkbookCopy.objects.get(pk=cid).file.read()))
@@ -111,7 +112,7 @@ def test_tasks_sheet_supersede_keeps_highest_covered_frequency_each_keeps_all(wo
     from sara.modules.rounds.models import WorkbookCopy as Copy
 
     contract = Contract.objects.get(pk=world["contract"].pk)
-    site = contract.sites.get()
+    site = contract.client.sites.get()
     cctv = ClassGroup.objects.get(name="CCTV", parent__isnull=True)
     upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=cctv.pk,
                 frequency_id=freq("12M").pk, valid_from=date(2027, 1, 1))
@@ -134,7 +135,7 @@ def test_tasks_sheet_supersede_applies_to_a_covered_class_with_no_assets_on_the_
     from sara.modules.rounds.models import WorkbookCopy as Copy
 
     contract = Contract.objects.get(pk=world["contract"].pk)
-    site = contract.sites.get()
+    site = contract.client.sites.get()
     cctv = ClassGroup.objects.get(name="CCTV", parent__isnull=True)
     spare = AssetClass.objects.create(group=cctv, name="F3 Spare")  # no asset of it on the copy
     upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=cctv.pk,

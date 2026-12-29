@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 section 2: integrity rules 1 to 5 (spec 5). Several modules, so these live in tests/."""
 import pytest
 from django.contrib.auth import get_user_model
@@ -132,7 +133,7 @@ def test_rule_contract_must_be_its_sites_contract_through_the_orm_and_raw_sql():
     from sara.modules.work_order_rules.models import WorkOrderRule
 
     world = build_evidence()
-    other_contract = make_site().contract
+    other_contract = contract_for(make_site())
     with pytest.raises(IntegrityError, match="must be its site's contract"):
         with transaction.atomic():
             WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=other_contract)
@@ -149,7 +150,7 @@ def test_rule_contract_must_be_its_sites_contract_through_the_orm_and_raw_sql():
 
 def test_site_cannot_change_contract_while_rules_exist():
     world = build_evidence()
-    other_contract = make_site().contract
+    other_contract = contract_for(make_site())
     with pytest.raises(IntegrityError, match="cannot move to another contract"):
         with transaction.atomic():
             Site.objects.filter(pk=world["site"].pk).update(contract=other_contract)
@@ -166,7 +167,7 @@ def test_trigger_messages_are_exact():
 
     with pytest.raises(IntegrityError) as exc:
         with transaction.atomic():
-            WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=make_site().contract)
+            WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=contract_for(make_site()))
     assert RULE_MSG in str(exc.value)
 
 
@@ -183,7 +184,7 @@ def _other_site_world(world):
 
     other = make_site(world["contract"])
     other_loc = Location.objects.create(site=other, level1="Z")
-    other_round = Round.objects.create(site=other, period_label="EV-2", planned_start=date(2027, 2, 1))
+    other_round = Round.objects.create(site=other, contract=contract_for(other), period_label="EV-2", planned_start=date(2027, 2, 1))
     return other, other_loc, other_round
 
 

@@ -73,3 +73,14 @@ def rebuild_database():
     with connection.cursor() as cur:
         cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     call_command("migrate", verbosity=0)
+
+
+def contract_for(site):
+    """The first contract of the site's client, made when it has none (sites belong to the client, rounds to a contract)."""
+    from sara.core.models import Contract
+
+    found = Contract.objects.filter(client=site.client).order_by("pk").first()
+    if found:
+        return found
+    return Contract.objects.create(
+        client=site.client, name="Test contract", number=f"N-{site.client.code}", start_date=date(2026, 1, 1))

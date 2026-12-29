@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 """Stage 3b-1 2.3: core location helpers and rule scope links (spec 5, rule 3)."""
 from datetime import date
 
@@ -31,7 +32,7 @@ def test_rename_level_keeps_every_rule_matching_the_same_assets():
     site = make_site()
     asset = make_asset(site, location=Location.objects.create(site=site, level1="Block A", level2="G", level3="R1"))
     node = scope_node(site.pk, "Block A")
-    base = dict(contract_id=site.contract_id, site_id=site.pk, class_group_id=asset.asset_class.group_id, frequency_id=freq("6M").pk)
+    base = dict(contract_id=contract_for(site).pk, site_id=site.pk, class_group_id=asset.asset_class.group_id, frequency_id=freq("6M").pk)
     rule = api.upsert_rule(**base, valid_from=date(2026, 1, 1), scope_location_ids=[node.pk])
     on = date(2026, 6, 1)
     before = api.rules_matching(site.pk, asset.asset_class_id, base["frequency_id"], asset.location_id, on)

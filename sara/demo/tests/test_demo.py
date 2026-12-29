@@ -22,11 +22,11 @@ def run(*args):
 
 
 def demo_contract():
-    return Contract.objects.get(client__code="DEMO")
+    return Contract.objects.get(number="DEMO-001")
 
 
 def counts():
-    contract = Contract.objects.filter(client__code="DEMO").first()
+    contract = Contract.objects.filter(number="DEMO-001").first()
     rate_lines = len(pricing_api.list_rate_lines(contract.pk)) if contract else 0
     rules = len(rules_api.list_rules(contract.pk)) if contract else 0
     return (Client.objects.count(), Asset.objects.count(), rate_lines, rules)
@@ -34,8 +34,8 @@ def counts():
 
 def test_demo_meets_brief_shape():
     run("sara_demo", "--seed", "1")
-    contract = Contract.objects.get(client__code="DEMO")
-    sites = list(contract.sites.all())
+    contract = Contract.objects.get(number="DEMO-001")
+    sites = list(contract.client.sites.all())
     assert len(sites) == 2
     for site in sites:
         assert site.locations.count() >= 3
@@ -71,7 +71,7 @@ def test_every_class_frequency_in_use_has_task_list_rate_and_rule():
     for class_id in {c for c, _ in used}:
         assert len([t for t in task_lists if t["asset_class_id"] == class_id]) == 2
     rule_keys = {(r["site_id"], r["class_group_id"], r["frequency_id"]) for r in rules_api.list_rules(contract.pk)}
-    for site in contract.sites.all():
+    for site in contract.client.sites.all():
         for sub in {a.asset_class.subsystem for a in site.assets.all()}:
             for code in ("6M", "12M"):
                 assert (site.pk, sub.pk, freq_ids[code]) in rule_keys

@@ -1,3 +1,4 @@
+from sara.core.tests.helpers import contract_for  # noqa: E402
 from datetime import date
 
 import pytest
@@ -24,7 +25,7 @@ def tree():
 
 
 def make_rule(t, group, **kw):
-    base = dict(contract=t["site"].contract, site=t["site"], class_group=group, frequency=t["f"],
+    base = dict(contract=contract_for(t["site"]), site=t["site"], class_group=group, frequency=t["f"],
                 valid_from=date(2026, 1, 1))
     base.update(kw)
     return WorkOrderRule(**base)
@@ -73,7 +74,7 @@ def test_scope_links_must_be_scope_nodes_on_the_rules_site(tree):
 
 def test_rules_matching_and_covered_pairs(tree):
     t = tree
-    site_id, cid = t["site"].pk, t["site"].contract_id
+    site_id, cid = t["site"].pk, contract_for(t["site"]).pk
     leaf_class = AssetClass.objects.create(group=t["child"], name="Panel X")
     ag = scope_node(site_id, "A", "G")
     a1 = scope_node(site_id, "A", "1")
@@ -103,6 +104,6 @@ def test_rules_matching_and_covered_pairs(tree):
     # covered_pairs: pairs with at least one item and one matching rule
     other_freq = freq("12M")
     pairs = api.covered_pairs(site_id, [(leaf_class.pk, loc_ag.pk), (leaf_class.pk, loc_b.pk)],
-                              [t["f"].pk, other_freq.pk], date(2027, 6, 1))
+                              [t["f"].pk, other_freq.pk], date(2027, 6, 1), contract_id=cid)
     assert pairs == {(leaf_class.pk, t["f"].pk)}
     assert api.covered_pairs(site_id, [(leaf_class.pk, loc_b.pk)], [t["f"].pk], date(2027, 6, 1)) == set()
