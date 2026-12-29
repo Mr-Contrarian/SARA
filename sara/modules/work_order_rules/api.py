@@ -64,6 +64,11 @@ def list_rules(contract_id: int) -> list[dict]:
     ]
 
 
+def contracts_for_site(site_id: int) -> list[int]:
+    """Ids of the contracts that have a work order rule at the site, distinct."""
+    return list(WorkOrderRule.objects.filter(site_id=site_id).values_list("contract_id", flat=True).distinct())
+
+
 def sites_for_contract(contract_id: int) -> list[int]:
     """Ids of the sites the contract's work order rules name, distinct, ordered by site code."""
     ids = WorkOrderRule.objects.filter(contract_id=contract_id).values_list("site_id", flat=True)

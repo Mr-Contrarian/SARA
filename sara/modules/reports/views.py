@@ -116,14 +116,24 @@ def defects(request):
     site_id = _int(request, "site")
     status = request.GET.get("status", "open") if request.GET else "open"
     filters = [dict(_choices(request, "site", data.sites()), required=True, label="Site")]
+    building = ""
     if site_id:
-        filters.append(dict(_choices(request, "severity", data.severities(site_id)), label="Severity"))
+        from sara.core.models import Location
+        filters.append(dict(_choices(request, "contract", data.contracts_at_site(site_id)), label="Contract"))
+        filters.append(dict(_choices(request, "group", [(str(g.pk), g.path()) for g in ClassGroup.objects.all()]),
+                            label="Class group"))
+        filters.append(dict(_choices(request, "building", [
+            (v, v) for v in sorted(set(Location.objects.filter(site_id=site_id).values_list("level1", flat=True)) - {""})]),
+            label="Building"))
+        building = request.GET.get("building", "")
     filters.append(dict(_choices(request, "status", [("open", "Open"), ("quoted", "Quoted"), ("approved", "Approved"),
                                                      ("rectified", "Rectified"), ("closed", "Closed")]),
                         label="Status", default="open"))
     filters[-1]["value"] = status
+    filters.append(dict(_choices(request, "priority", data.PRIORITY_CHOICES), label="Priority"))
     return _page(request, "defects", "Defect Report", filters, lambda: data.defects(
-        site_id, severity_id=_int(request, "severity"), status=status, customer=audience(request) == "customer"))
+        site_id, contract_id=_int(request, "contract"), group_id=_int(request, "group"), building=building,
+        status=status, max_rank=_int(request, "priority"), customer=audience(request) == "customer"))
 
 
 @require_perm("billing.view_billingline")
