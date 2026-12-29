@@ -11,10 +11,11 @@ from django.test import Client, override_settings
 from openpyxl import load_workbook
 
 from sara.core import registry
-from sara.core.models import Round, Site
+from sara.core.models import Contract, Round, Site
 from sara.modules.returns import api as returns_api
 from sara.modules.returns.models import Return
 from sara.modules.rounds import api as rounds_api
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 TODAY = date.today()
@@ -46,7 +47,7 @@ def world(tmp_path):
     with override_settings(MEDIA_ROOT=tmp_path):
         call_command("sara_demo", "--seed", "1")
         site = Site.objects.get(code="DEMO-S1")
-        rid = rounds_api.plan_round(site.pk, "T 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+        rid = rounds_api.plan_round(site.pk, contract_for(site).pk, "T 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
         (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
         data = rounds_api.generate(cid)
         yield {"rid": rid, "cid": cid, "data": data}
@@ -132,12 +133,12 @@ def test_pick_dropdown_and_reject_confirmation(world):
 def test_two_copies_imported_separately(world):
     user = get_user_model().objects.create_user("c2")
     rid = rounds_api.plan_round(
-        Site.objects.get(code="DEMO-S1").pk, "T 2", ["6M"], date(2027, 6, 1), date(2027, 6, 30))
+        Site.objects.get(code="DEMO-S1").pk, Contract.objects.get(number="DEMO-001").pk, "T 2", ["6M"], date(2027, 6, 1), date(2027, 6, 30))
     from sara.core.models import ClassGroup
     names = list(ClassGroup.objects.filter(parent__isnull=True).values_list("name", flat=True))
     c1, c2 = rounds_api.allocate(rid, [
         {"technicians": ["DT1"], "by": "subsystem", "values": ["Access Control"]},
-        {"technicians": ["DT1"], "by": "subsystem", "values": [n for n in names if n != "Access Control"]}])
+        {"technicians": ["DT1"], "by": "subsystem", "values": [n for n in names if n not in ("Access Control", "Emergency Lighting", "Intercom")]}])
     d1, d2 = rounds_api.generate(c1), rounds_api.generate(c2)
     r1 = returns_api.stage_return(c1, d1, user)
     returns_api.approve(r1, user)

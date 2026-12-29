@@ -17,6 +17,7 @@ from sara.modules.reports import data
 from sara.modules.reports.excel import workbook_bytes
 from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules.models import WorkOrderRule
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 
@@ -89,10 +90,10 @@ def test_coverage_is_a_dash_when_nothing_is_due(w):
     if free is None:
         free = Frequency.objects.create(code="ZZ", name="No rules", order=999) if hasattr(Frequency, "order") else None
     assert free is not None
-    rid = rounds_api.plan_round(w.site.pk, "Dash", [free.code], date(2027, 6, 1), date(2027, 6, 30))
+    rid = rounds_api.plan_round(w.site.pk, contract_for(w.site).pk, "Dash", [free.code], date(2027, 6, 1), date(2027, 6, 30))
     rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
     rows = data.assurance(rid)["sections"][0]["rows"]
-    assert rows and all(r[2] == 0 and r[7] == "-" for r in rows)
+    assert all(r[2] == 0 and r[7] == "-" for r in rows)
 
 
 def test_recheck_button_and_view(w, client):

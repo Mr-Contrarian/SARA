@@ -6,7 +6,7 @@ from hypothesis import given, strategies as st
 
 from sara.core.locations import scope_node
 from sara.core.models import ClassGroup, Location
-from sara.core.tests.helpers import freq, make_site
+from sara.core.tests.helpers import freq, make_site, contract_for
 from sara.modules.work_order_rules.models import WorkOrderRule
 from sara.modules.work_order_rules.overlap import ranges_intersect, scopes_intersect
 
@@ -77,7 +77,7 @@ def test_same_building_level1_node_covers_a_level2_node():
 @pytest.fixture
 def setup():
     site = make_site()
-    return {"contract": site.contract, "site": site, "sub": ClassGroup.objects.get(name="Fire"), "f": freq("6M")}
+    return {"contract": contract_for(site), "site": site, "sub": ClassGroup.objects.get(name="Fire"), "f": freq("6M")}
 
 
 def rule(setup, scope=(), **kw):

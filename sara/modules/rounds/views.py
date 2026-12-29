@@ -54,7 +54,7 @@ def round_list(request):
     status = request.GET.get("status", "open")
     live = ~Q(copies__status=WorkbookCopy.Status.VOID)
     rounds = (
-        Round.objects.select_related("site__contract__client")
+        Round.objects.select_related("site__client", "contract")
         .prefetch_related("frequencies")
         .annotate(
             n_copies=Count("copies", filter=live, distinct=True),
@@ -69,12 +69,14 @@ def round_list(request):
     if q:
         rounds = rounds.filter(
             Q(site__code__icontains=q) | Q(site__name__icontains=q) | Q(period_label__icontains=q)
-            | Q(site__contract__client__name__icontains=q)
+            | Q(site__client__name__icontains=q) | Q(contract__name__icontains=q)
+            | Q(contract__number__icontains=q)
         )
     rows = [{
-        "round": f"{r.site.code} {r.period_label}",
+        "round": str(r),
         "site": r.site.name,
-        "client": r.site.contract.client.name,
+        "client": r.site.client.name,
+        "contract": r.contract.name,
         "frequencies": ", ".join(f.code for f in sorted(r.frequencies.all(), key=lambda f: f.months)),
         "copies": r.n_copies,
         "assets": r.n_assets,
@@ -128,7 +130,7 @@ def _history(rnd, copy_ids):
 
 @require_perm(VIEW)
 def round_detail(request, round_id):
-    rnd = get_object_or_404(Round.objects.select_related("site__contract__client"), pk=round_id)
+    rnd = get_object_or_404(Round.objects.select_related("site__client", "contract"), pk=round_id)
     level1 = rnd.site.level1_name
     all_copies = list(rnd.copies.annotate(n_assets=Count("copy_assets")).prefetch_related("technicians"))
     copies = [{
@@ -162,7 +164,7 @@ def round_detail(request, round_id):
             {"label": "Allocate", "url": reverse("rounds:allocate", args=[rnd.pk]), "method": "get", "primary": False},
             {"label": "Generate workbooks", "url": reverse("rounds:generate", args=[rnd.pk]), "method": "post", "primary": True},
         ]
-    title = f"{rnd.site.code} {rnd.period_label}"
+    title = str(rnd)
     return screens.render_record(
         request, ROUND_RECORD, context, title,
         badge={"label": rnd.get_status_display(), "tone": ROUND_TONES.get(rnd.status, "neutral")},
@@ -225,7 +227,7 @@ def allocate(request, round_id):
         rows = _form_rows(count, existing=existing)
         if rnd.status != Round.Status.PLANNED:
             errors = [f"Round is already issued (status: {rnd.status}); copies can no longer change."]
-    title = f"{rnd.site.code} {rnd.period_label}"
+    title = str(rnd)
     return render(request, "rounds/allocate.html", {
         "round": rnd, "rows": rows, "count": len(rows), "errors": errors, "choices": ALLOCATE_CHOICES,
         "crumbs": [("Home", "/"), ("Rounds", reverse("rounds:round_list")),

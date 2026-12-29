@@ -4,6 +4,7 @@ from sara.core import containers
 from sara.core.models import AssetClass, ClassGroup, Location
 
 from .helpers import make_asset, make_site
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 
@@ -80,7 +81,7 @@ def test_contents_any_depth_and_find_by_barcode():
     card.parent = chassis
     card.save()
     assert containers.contents(rack) == sorted([chassis, card], key=lambda a: a.asset_ref)
-    client_id = site.contract.client_id
+    client_id = contract_for(site).client_id
     found = containers.find_by_barcode(client_id, " rack-9 ")
     assert found[0] == rack and set(found[1:]) == {chassis, card}
     assert containers.find_by_barcode(client_id, "card-9") == [card]

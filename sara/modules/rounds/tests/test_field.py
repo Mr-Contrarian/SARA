@@ -39,9 +39,9 @@ def covered(world):
 
 def test_covered_subsystems_returns_top_level_groups(covered):
     site, fire_id = covered["site"].pk, ClassGroup.objects.get(name="Fire").pk
-    ids = rules_api.covered_subsystems(site, [freq("12M").pk], date(2027, 3, 1))
+    ids = rules_api.covered_subsystems(site, [freq("12M").pk], date(2027, 3, 1), contract_id=covered["contract"].pk)
     assert fire_id in ids and ClassGroup.objects.get(name="Intercom").pk not in ids
-    assert rules_api.covered_subsystems(site, [freq("6M").pk], date(2027, 3, 1)) == {
+    assert rules_api.covered_subsystems(site, [freq("6M").pk], date(2027, 3, 1), contract_id=covered["contract"].pk) == {
         ClassGroup.objects.get(name=n).pk for n in ("CCTV", "Access Control")}
 
 
@@ -49,7 +49,7 @@ def test_covered_subsystem_of_a_nested_group_is_its_root(covered):
     child = ClassGroup.objects.create(name="Heads", parent=ClassGroup.objects.get(name="Fire"))
     upsert_rule(contract_id=covered["contract"].pk, site_id=covered["site"].pk, class_group_id=child.pk,
                 frequency_id=freq("6M").pk, valid_from=date(2027, 1, 1))
-    ids = rules_api.covered_subsystems(covered["site"].pk, [freq("6M").pk], date(2027, 3, 1))
+    ids = rules_api.covered_subsystems(covered["site"].pk, [freq("6M").pk], date(2027, 3, 1), contract_id=covered["contract"].pk)
     assert ClassGroup.objects.get(name="Fire").pk in ids and child.pk not in ids
 
 

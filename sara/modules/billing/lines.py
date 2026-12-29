@@ -36,8 +36,8 @@ class _Codes:
 
 def write_asset_lines(return_id: int, round_id: int) -> int:
     """One line per billable per-asset work order link of a Pass or Fail result that has a rate (4.2)."""
-    rnd = Round.objects.select_related("site__contract").get(pk=round_id)
-    contract = rnd.site.contract
+    rnd = Round.objects.select_related("contract").get(pk=round_id)
+    contract = rnd.contract
     results = returns_api.approved_results(return_id)
     rules = rules_api.rule_info({wo["rule_id"] for r in results for wo in r["work_orders"]})
     codes = _Codes(contract)
@@ -70,8 +70,8 @@ def write_asset_lines(return_id: int, round_id: int) -> int:
 
 def write_lump_sums(round_id: int) -> int:
     """One line per billable fixed_per_round rule among the round's work order links (4.3, 13.8)."""
-    rnd = Round.objects.select_related("site__contract").get(pk=round_id)
-    contract = rnd.site.contract
+    rnd = Round.objects.select_related("contract").get(pk=round_id)
+    contract = rnd.contract
     results = returns_api.round_results(round_id)
     rules = rules_api.rule_info({wo["rule_id"] for r in results for wo in r["work_orders"]})
     written = 0

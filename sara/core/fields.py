@@ -132,7 +132,7 @@ def clean_values(asset_class, values, *, client_id, asset_id=None, at=None):
         if field.unique:
             clash = (
                 Asset.objects.filter(
-                    site__contract__client_id=client_id, status=Asset.Status.ACTIVE,
+                    site__client_id=client_id, status=Asset.Status.ACTIVE,
                     **{f"values__{key}__iexact": value},
                 )
                 .exclude(pk=asset_id)

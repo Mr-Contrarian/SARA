@@ -1,7 +1,7 @@
 import pytest
 from django.db import IntegrityError, transaction
 
-from sara.core.tests.helpers import make_asset, make_contract
+from sara.core.tests.helpers import make_asset, make_contract, contract_for
 from sara.modules.rounds import api
 from sara.modules.rounds.models import CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 
@@ -41,7 +41,7 @@ def test_copy_numbers_and_assets_unique():
     from sara.core.models import Round
 
     asset = make_asset()
-    rnd = Round.objects.create(site=asset.site, period_label="R1")
+    rnd = Round.objects.create(site=asset.site, contract=contract_for(asset.site), period_label="R1")
     copy = WorkbookCopy.objects.create(round=rnd, copy_number=1)
     CopyAsset.objects.create(copy=copy, asset=asset)
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -56,7 +56,7 @@ def test_create_copy_api_returns_id_and_rejects_duplicate_number():
     from sara.core.models import Round
 
     asset = make_asset()
-    rnd = Round.objects.create(site=asset.site, period_label="R2")
+    rnd = Round.objects.create(site=asset.site, contract=contract_for(asset.site), period_label="R2")
     copy_id = api.create_copy(rnd.pk, 1)
     copy = WorkbookCopy.objects.get(pk=copy_id)
     assert (copy.round_id, copy.copy_number, copy.status, copy.version) == (rnd.pk, 1, "issued", 1)
@@ -116,7 +116,7 @@ def test_workbook_copy_file_fields_default_empty():
     from sara.core.models import Round
 
     asset = make_asset()
-    rnd = Round.objects.create(site=asset.site, period_label="R9")
+    rnd = Round.objects.create(site=asset.site, contract=contract_for(asset.site), period_label="R9")
     copy = WorkbookCopy.objects.create(round=rnd, copy_number=1)
     assert not copy.file and copy.checksum == "" and copy.generated_at is None and copy.version == 1
 

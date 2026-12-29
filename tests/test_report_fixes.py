@@ -13,6 +13,7 @@ from sara.core.models import Frequency
 from sara.modules.billing.models import BillingLine
 from sara.modules.billing.tests.helpers import GOOD, W
 from sara.modules.billing.tests.test_lines import approve
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 
@@ -63,7 +64,7 @@ def test_billing_page_shows_money_with_thousands_separators_and_csv_stays_plain(
     approve(w, [(w.refs[0], dict(GOOD))])
     rule = BillingLine.objects.first().work_order_rule
     BillingLine.objects.filter(round_id=w.round_id).delete()
-    contract = w.site.contract
+    contract = contract_for(w.site)
     contract.gst_setting = "exclusive"
     contract.save()
     with connection.cursor():

@@ -8,7 +8,7 @@ A severity scale is the list of levels a defect can be given when a technician f
 
 Start from the preset closest to what the contract says, copy it, and give the copy a name. SARA records which preset it came from, which only helps you trace its origin. A preset can never belong to a contract. For each level you fill in:
 
-1. Order: the position in the list and in the dropdown. Orders are unique within a scale, so two levels cannot share one. Put the most serious level first.
+1. Priority rank: a number from 1 (most urgent) to 5. Ranks are unique within a scale, may skip numbers, and a scale holds at most 5 levels. The rank orders the dropdown and lets the Defect Report sort defects from contracts with different scales together.
 2. Name: the short label shown in the workbook, up to 100 characters.
 3. Description: a sentence telling a technician when to choose this level. Take it from the contract's definitions where it has them.
 4. Target response in hours: optional. Leave it blank when the contract sets no response time.

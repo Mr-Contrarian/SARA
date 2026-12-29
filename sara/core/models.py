@@ -68,7 +68,9 @@ class Contract(Timestamped):
 
 
 class Site(Timestamped):
-    contract = models.ForeignKey(Contract, on_delete=models.PROTECT, related_name="sites")
+    """A site belongs to the client (the asset owner); any of the client's contracts may cover it."""
+
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="sites")
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=40)
     address = models.TextField(blank=True)
@@ -79,7 +81,8 @@ class Site(Timestamped):
     level4_name = models.CharField(max_length=60, blank=True, default="Room")
 
     class Meta:
-        ordering = ["contract_id", "code"]
+        ordering = ["client_id", "code"]
+        constraints = [models.UniqueConstraint(fields=["client", "code"], name="uniq_site_code_per_client")]
 
     def __str__(self):
         return f"{self.code} {self.name}"
@@ -571,7 +574,7 @@ class Asset(Timestamped):
         kept = {k: v for k, v in stored.items() if k not in active}  # retired fields keep their values
         self.values = {
             **kept,
-            **clean_values(self.asset_class, checked, client_id=self.site.contract.client_id, asset_id=self.pk),
+            **clean_values(self.asset_class, checked, client_id=self.site.client_id, asset_id=self.pk),
         }
         if self.asset_class.container and not str(self.value("barcode")).strip():
             raise ValidationError("A container needs a barcode.")
@@ -603,6 +606,7 @@ class Round(Timestamped):
         CLOSED = "closed", "Closed"
 
     site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="rounds")
+    contract = models.ForeignKey(Contract, on_delete=models.PROTECT, related_name="rounds")
     period_label = models.CharField(max_length=60)
     frequencies = models.ManyToManyField(Frequency, related_name="rounds", blank=True)
     planned_start = models.DateField(null=True, blank=True)
@@ -613,7 +617,15 @@ class Round(Timestamped):
         ordering = ["site_id", "period_label"]
 
     def __str__(self):
-        return f"{self.site.code} {self.period_label}"
+        return f"{self.site.code} {self.contract.number or self.contract_id} {self.period_label}"
+
+    def clean(self):
+        if self.site_id and self.contract_id and self.contract.client_id != self.site.client_id:
+            raise ValidationError({"contract": "The contract belongs to a different client than the site."})
+
+
+MAX_SCALE_LEVELS = 5
+SCALE_SIZE_MESSAGE = "A severity scale has at most 5 levels."
 
 
 class SeverityScale(Timestamped):
@@ -637,21 +649,30 @@ class SeverityScale(Timestamped):
     def clean(self):
         if self.is_preset and self.contract_id:
             raise ValidationError("A preset scale belongs to no contract.")
+        if self.pk and self.levels.count() > MAX_SCALE_LEVELS:
+            raise ValidationError(SCALE_SIZE_MESSAGE)
 
 
 class SeverityLevel(Timestamped):
     scale = models.ForeignKey(SeverityScale, on_delete=models.CASCADE, related_name="levels")
-    order = models.PositiveIntegerField()
+    rank = models.PositiveSmallIntegerField(help_text="Priority rank: 1 (most urgent) to 5. Ranks may skip.")
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     target_response_hours = models.PositiveIntegerField(null=True, blank=True)
     colour = models.CharField(max_length=20, blank=True)
 
     class Meta:
-        ordering = ["scale_id", "order"]
+        ordering = ["scale_id", "rank"]
         constraints = [
-            models.UniqueConstraint(fields=["scale", "order"], name="uniq_level_order_per_scale")
+            models.UniqueConstraint(fields=["scale", "rank"], name="uniq_level_rank_per_scale"),
+            models.CheckConstraint(condition=models.Q(rank__gte=1, rank__lte=5), name="severity_rank_1_to_5"),
         ]
+
+    def clean(self):
+        if self.rank is not None and not 1 <= self.rank <= 5:
+            raise ValidationError({"rank": "Priority rank must be 1 (most urgent) to 5."})
+        if self.scale_id and not self.pk and self.scale.levels.count() >= MAX_SCALE_LEVELS:
+            raise ValidationError(SCALE_SIZE_MESSAGE)
 
     def __str__(self):
         return f"{self.scale.name}: {self.name}"

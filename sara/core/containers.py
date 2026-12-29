@@ -71,7 +71,7 @@ def find_by_barcode(client_id, barcode):
         return []
     matches = list(
         Asset.objects.filter(
-            site__contract__client_id=client_id, status=Asset.Status.ACTIVE, **{f"values__{key}__iexact": wanted}
+            site__client_id=client_id, status=Asset.Status.ACTIVE, **{f"values__{key}__iexact": wanted}
         ).select_related("asset_class").order_by("asset_ref")
     )
     out = []

@@ -1115,6 +1115,114 @@
       "serial": "DS00120032",
       "site": "DEMO-S2",
       "status": "active"
+    },
+    {
+      "asset_ref": "A000063",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Exit Sign",
+      "client_asset_id": "CA-A000063",
+      "date_installed": "2024-01-15",
+      "description": "Demo Exit Sign 01",
+      "level": "Ground",
+      "model": "DM-798",
+      "parent_barcode": null,
+      "rate_variant": "",
+      "serial": "DS0011E0001",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000064",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Emergency Luminaire",
+      "client_asset_id": "CA-A000064",
+      "date_installed": "2024-02-15",
+      "description": "Demo Emergency Luminaire 02",
+      "level": "Level 1",
+      "model": "DM-347",
+      "parent_barcode": null,
+      "rate_variant": "",
+      "serial": "DS0011E0002",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000065",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block B",
+      "cable_type": null,
+      "class": "Demo Exit Sign",
+      "client_asset_id": "CA-A000065",
+      "date_installed": "2024-03-15",
+      "description": "Demo Exit Sign 03",
+      "level": "Ground",
+      "model": "DM-934",
+      "parent_barcode": null,
+      "rate_variant": "",
+      "serial": "DS0011E0003",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000066",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Emergency Luminaire",
+      "client_asset_id": "CA-A000066",
+      "date_installed": "2024-04-15",
+      "description": "Demo Emergency Luminaire 04",
+      "level": "Ground",
+      "model": "DM-336",
+      "parent_barcode": null,
+      "rate_variant": "",
+      "serial": "DS0011E0004",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000067",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block A",
+      "cable_type": null,
+      "class": "Demo Exit Sign",
+      "client_asset_id": "CA-A000067",
+      "date_installed": "2024-05-15",
+      "description": "Demo Exit Sign 05",
+      "level": "Level 1",
+      "model": "DM-241",
+      "parent_barcode": null,
+      "rate_variant": "",
+      "serial": "DS0011E0005",
+      "site": "DEMO-S1",
+      "status": "active"
+    },
+    {
+      "asset_ref": "A000068",
+      "barcode": "",
+      "battery_date": null,
+      "building": "Block B",
+      "cable_type": null,
+      "class": "Demo Emergency Luminaire",
+      "client_asset_id": "CA-A000068",
+      "date_installed": "2024-06-15",
+      "description": "Demo Emergency Luminaire 06",
+      "level": "Ground",
+      "model": "DM-163",
+      "parent_barcode": null,
+      "rate_variant": "",
+      "serial": "DS0011E0006",
+      "site": "DEMO-S1",
+      "status": "active"
     }
   ],
   "classes": [
@@ -1157,6 +1265,26 @@
       "rate_variant_required": true,
       "requires_barcode": true,
       "subsystem": "CCTV"
+    },
+    {
+      "aliases": [
+        "Emergency Luminaire"
+      ],
+      "container": false,
+      "name": "Demo Emergency Luminaire",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "Emergency Lighting"
+    },
+    {
+      "aliases": [
+        "Exit Sign"
+      ],
+      "container": false,
+      "name": "Demo Exit Sign",
+      "rate_variant_required": false,
+      "requires_barcode": false,
+      "subsystem": "Emergency Lighting"
     },
     {
       "aliases": [
@@ -1240,6 +1368,16 @@
       "group": null
     },
     {
+      "class": "Demo Emergency Luminaire",
+      "code": "AC-EMLU",
+      "group": null
+    },
+    {
+      "class": "Demo Exit Sign",
+      "code": "AC-EXIT",
+      "group": null
+    },
+    {
       "class": "Demo Fire Panel",
       "code": "AC-FIRE",
       "group": null
@@ -1283,6 +1421,11 @@
       "class": null,
       "code": "SS-CCT",
       "group": "CCTV"
+    },
+    {
+      "class": null,
+      "code": "SS-EML",
+      "group": "Emergency Lighting"
     },
     {
       "class": null,
@@ -1408,6 +1551,85 @@
       "building": "Workshop",
       "level": "Mezzanine",
       "site": "DEMO-S2"
+    }
+  ],
+  "other_contracts": [
+    {
+      "gst_setting": "exclusive",
+      "name": "Demo Electrical Services",
+      "number": "DEMO-ELE",
+      "rate_lines": [
+        {
+          "class": "Demo Emergency Luminaire",
+          "description": "",
+          "frequency": "6M",
+          "kind": "service",
+          "unit_price": "16.00",
+          "variant": ""
+        },
+        {
+          "class": "Demo Emergency Luminaire",
+          "description": "",
+          "frequency": "12M",
+          "kind": "service",
+          "unit_price": "24.00",
+          "variant": ""
+        },
+        {
+          "class": "Demo Exit Sign",
+          "description": "",
+          "frequency": "6M",
+          "kind": "service",
+          "unit_price": "14.00",
+          "variant": ""
+        },
+        {
+          "class": "Demo Exit Sign",
+          "description": "",
+          "frequency": "12M",
+          "kind": "service",
+          "unit_price": "21.00",
+          "variant": ""
+        }
+      ],
+      "severity_scale": {
+        "levels": [
+          {
+            "name": "Critical",
+            "rank": 1
+          },
+          {
+            "name": "Safety",
+            "rank": 2
+          },
+          {
+            "name": "Compliance",
+            "rank": 3
+          },
+          {
+            "name": "Non-critical",
+            "rank": 4
+          },
+          {
+            "name": "Recommendation",
+            "rank": 5
+          }
+        ],
+        "name": "Demo electrical severity scale",
+        "source_preset": "Critical / Safety / Compliance / Non-critical / Recommendation"
+      },
+      "status": "active",
+      "work_order_rules": [
+        {
+          "billable": true,
+          "billing_mode": "per_asset",
+          "client_wo": "ELE-6M",
+          "contractor_wo": "K-ELE-6M",
+          "frequency": "6M",
+          "site": "DEMO-S1",
+          "subsystem": "Emergency Lighting"
+        }
+      ]
     }
   ],
   "rate_lines": [
@@ -1681,19 +1903,19 @@
       {
         "colour": "#c0392b",
         "name": "Critical",
-        "order": 1,
+        "rank": 1,
         "target_response_hours": null
       },
       {
         "colour": "#e67e22",
         "name": "Non-critical",
-        "order": 2,
+        "rank": 3,
         "target_response_hours": null
       },
       {
         "colour": "#2980b9",
         "name": "Recommendation",
-        "order": 3,
+        "rank": 5,
         "target_response_hours": null
       }
     ],
@@ -1821,6 +2043,48 @@
       "class": "Demo Door Controller",
       "frequency": "6M",
       "site": "DEMO-S2",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Emergency Luminaire",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Emergency Luminaire",
+      "frequency": "6M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Exit Sign",
+      "frequency": "12M",
+      "site": "DEMO-S1",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Exit Sign",
+      "frequency": "6M",
+      "site": "DEMO-S1",
       "tasks": [
         "Visual check of the device",
         "Functional test",
@@ -2196,6 +2460,44 @@
     },
     {
       "class": "Demo Door Controller",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Emergency Luminaire",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Emergency Luminaire",
+      "frequency": "6M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Exit Sign",
+      "frequency": "12M",
+      "tasks": [
+        "Visual check of the device",
+        "Functional test",
+        "Clean and inspect fixings",
+        "Record the result"
+      ]
+    },
+    {
+      "class": "Demo Exit Sign",
       "frequency": "6M",
       "tasks": [
         "Visual check of the device",

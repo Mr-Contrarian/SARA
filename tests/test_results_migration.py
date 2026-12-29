@@ -6,7 +6,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from sara.core.models import Contract, Defect, Technician
-from sara.core.tests.helpers import freq, make_asset, make_contract, rebuild_database
+from sara.core.tests.helpers import freq, make_asset, make_contract, rebuild_database, contract_for
 from sara.modules.returns.models import Return, RoundResult
 from sara.modules.rounds import api as rounds_api
 
@@ -61,7 +61,7 @@ def test_stored_frequency_moves_to_frequencies_and_back_takes_highest(old_schema
 def test_result_records_frequencies_technicians_notes_and_long_initials():
     asset = make_asset()
     from sara.core.models import Round
-    rnd = Round.objects.create(site=asset.site, period_label="R")
+    rnd = Round.objects.create(site=asset.site, contract=contract_for(asset.site), period_label="R")
     ret = Return.objects.create(copy_id=rounds_api.create_copy(rnd.pk, 1), file="returns/x.xlsx")
     ab, cd = Technician.objects.create(initials="AB", name="A"), Technician.objects.create(initials="CD", name="C")
     result = RoundResult.objects.create(
@@ -79,7 +79,7 @@ def test_result_records_frequencies_technicians_notes_and_long_initials():
 def test_defect_estimate_fields_default_blank():
     from sara.core.models import SeverityLevel, SeverityScale
     contract = make_contract()
-    level = SeverityLevel.objects.create(scale=SeverityScale.objects.create(name="Sc", contract=contract), order=1, name="M")
+    level = SeverityLevel.objects.create(scale=SeverityScale.objects.create(name="Sc", contract=contract), rank=1, name="M")
     asset = make_asset()
     d = Defect.objects.create(asset=asset, location=asset.location, description="d", severity=level)
     assert (d.material_required, d.labour_required, d.plant_required) == ("", "", "")

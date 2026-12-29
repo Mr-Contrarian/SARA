@@ -22,7 +22,7 @@ def test_shipped_subsystems_and_frequencies():
 def test_shipped_groups_and_presets():
     assert set(Group.objects.values_list("name", flat=True)) >= {"Admin", "Coordinator", "Viewer"}
     presets = SeverityScale.objects.filter(is_preset=True, contract__isnull=True)
-    assert presets.count() == 3
+    assert presets.count() == 4
     for scale in presets:
         assert scale.levels.count() >= 3
 
@@ -119,9 +119,9 @@ def test_severity_scale_one_per_contract_and_preset_has_no_contract():
 
 def test_severity_level_order_unique():
     scale = SeverityScale.objects.create(name="S")
-    SeverityLevel.objects.create(scale=scale, order=1, name="a")
+    SeverityLevel.objects.create(scale=scale, rank=1, name="a")
     with pytest.raises(IntegrityError), transaction.atomic():
-        SeverityLevel.objects.create(scale=scale, order=1, name="b")
+        SeverityLevel.objects.create(scale=scale, rank=1, name="b")
 
 
 def test_timestamps_set():

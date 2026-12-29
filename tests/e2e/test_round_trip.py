@@ -23,7 +23,7 @@ from sara.modules.pricing import api as pricing_api
 from sara.modules.returns import api as returns_api
 from sara.modules.returns import events as returns_events
 from sara.modules.returns.models import Return, ReturnException, ResultWorkOrder, RoundResult
-from sara.core.tests.helpers import rebuild_database
+from sara.core.tests.helpers import rebuild_database, contract_for
 from sara.modules.class_library import api as class_api
 from sara.modules.rounds import api as rounds_api
 from sara.modules.rounds.models import ROUND_ENTRY_KEYS, WorkbookCopy
@@ -84,11 +84,11 @@ def _check_untouched_rows_valid(wb, touched_serial_refs):
 
 def test_1_setup(world):
     call_command("sara_demo", "--seed", "1")
-    contract = Contract.objects.get(client__code="DEMO")
-    assert contract.sites.count() == 2
+    contract = Contract.objects.get(number="DEMO-001")
+    assert contract.client.sites.count() == 2
     camera = Asset.objects.filter(asset_class__name="Demo Fixed Camera").first().asset_class
     f12 = Frequency.objects.get(code="12M")
-    for site in contract.sites.all():
+    for site in contract.client.sites.all():
         lists = class_api.list_task_lists([camera.pk], site_id=site.pk)
         assert {t["source"] for t in lists} == {"site"}, f"{site.code}: task lists were not copied to the site"
     assert class_api.get_task_list(camera.pk, f12.pk, site_id=Site.objects.get(code="DEMO-S1").pk)[-1] == CAMERA_EXTRA_STEP
@@ -98,7 +98,7 @@ def test_1_setup(world):
 
 def test_2_round(world):
     site = Site.objects.get(code="DEMO-S1")
-    rid = rounds_api.plan_round(site.pk, "E2E 2027", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+    rid = rounds_api.plan_round(site.pk, contract_for(site).pk, "E2E 2027", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
     (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
     data = rounds_api.generate(cid)
     wb = load_workbook(io.BytesIO(data))
@@ -466,7 +466,7 @@ def test_8_reports(world):
     info = rounds_api.round_assets(rid)
     covered = rules_api.asset_work_orders(
         info["site_id"], [(a["asset_id"], a["class_id"], a["location_id"]) for a in info["assets"]],
-        info["frequency_ids"], info["on"])
+        info["frequency_ids"], info["on"], contract_id=info["contract_id"])
     due = {pk for pk, found in covered.items() if found}
     results = {r.asset_id: r for r in RoundResult.objects.filter(round_id=rid, asset_id__in=due)}
     served = [r for r in results.values() if r.result in ("Pass", "Fail - defect raised")]
@@ -489,7 +489,7 @@ def test_8_reports(world):
     # Defect report: internal shows the estimate; customer does not; tech notes never.
     internal = data.defects(site.pk)["sections"][0]
     customer = data.defects(site.pk, customer=True)["sections"][0]
-    assert any(row[0] == "Bracket cracked" for row in internal["rows"])
+    assert any(row[3] == "Bracket cracked" for row in internal["rows"])
     assert "Labour required" in internal["columns"] and "Labour required" not in customer["columns"]
     shown = " ".join(str(v) for sec in (internal, customer) for row in sec["rows"] for v in row)
     assert "1 hour" in " ".join(str(v) for row in internal["rows"] for v in row)
@@ -519,3 +519,89 @@ def test_8_reports(world):
         site.pk, [(Asset.objects.get(asset_ref=refs[MOVED]).pk,) + tuple(
             Asset.objects.filter(asset_ref=refs[MOVED]).values_list("asset_class_id", "location_id"))[0]],
         list(Frequency.objects.values_list("pk", flat=True)), date.today())[Asset.objects.get(asset_ref=refs[MOVED]).pk])
+
+
+def test_9_second_contract(world):
+    """Stage 4a2. One site serves two contracts of one client: the second contract (DEMO-ELE, Emergency Lighting) has its own
+    rule, round, workbook, return, billing and defects, and nothing of the first contract moves.
+
+    Billing by hand: six Emergency Lighting assets, three Demo Exit Signs at 14.00 and three Demo Emergency Luminaires at
+    16.00 (6M prices), every one passed or failed once, each billed once per asset: 3 x 14.00 + 3 x 16.00 = 90.00 ex GST."""
+    from decimal import Decimal
+
+    from sara.core.models import ClassGroup
+    from sara.core.tests.helpers import make_site
+    from sara.modules.reports import data
+    from sara.modules.reports.excel import workbook_bytes
+
+    site = Site.objects.get(code="DEMO-S1")
+    first = Contract.objects.get(number="DEMO-001")
+    second = Contract.objects.get(number="DEMO-ELE")
+    f6 = Frequency.objects.get(code="6M")
+    group = ClassGroup.objects.get(name="Emergency Lighting", parent__isnull=True)
+    first_lines = list(BillingLine.objects.order_by("pk").values_list("pk", "unit_price", "total", "contract_number"))
+
+    # 1. A first-contract rule over the same group, frequency and dates is refused, naming the other contract.
+    with pytest.raises(ValidationError, match="Demo Electrical Services"):
+        rules_api.upsert_rule(
+            contract_id=first.pk, site_id=site.pk, class_group_id=group.pk, frequency_id=f6.pk,
+            valid_from=date(2026, 6, 1), client_wo="X", contractor_wo="Y")
+
+    # 2. The second contract's round: one sheet, six assets, none of them in the first contract's workbook.
+    rid = rounds_api.plan_round(site.pk, second.pk, "2027-H1", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
+    (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
+    original = rounds_api.generate(cid)
+    rows = _sheet_rows(load_workbook(io.BytesIO(original)))
+    assert {sheet for sheet, _ in rows} == {"Emergency Lighting"} and len(rows) == 6
+    first_refs = {ref for _, ref in _sheet_rows(load_workbook(io.BytesIO(world["original"])))}
+    assert not first_refs & {ref for _, ref in rows}
+
+    # 3. A round for the second contract at another client's site is refused.
+    other = make_site()
+    with pytest.raises(ValidationError, match="belongs to a different client than the site"):
+        rounds_api.plan_round(other.pk, second.pk, "2027-H1", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
+
+    # 4. Five pass, one fails with a Safety defect (rank 2); import, approve, bill.
+    today = date.today()
+    service = {"tech_initials": "DT1", "date_serviced": today}
+    actions = [{"sheet": "Emergency Lighting", "ref": ref, "set": {"result": "Pass", **service}} for _, ref in rows[:5]]
+    actions.append({"sheet": "Emergency Lighting", "ref": rows[5][1], "set": {
+        "result": "Fail - defect raised", **service, "defect_description": "Lens cracked", "defect_severity": "Safety",
+        "defect_labour": "2 hours"}})
+    saved = fill(original, actions)
+    ret = returns_api.stage_return(cid, saved, world["user"])
+    returns_api.approve(ret, world["user"])
+    assert Round.objects.get(pk=rid).status == "approved"
+    lines = BillingLine.objects.filter(round_id=rid)
+    assert lines.count() == 6 and {x.contract_number for x in lines} == {"DEMO-ELE"}
+    # DEMO-ELE subtotal by hand (brief 7.3): the rule covers the Emergency Lighting group at 6M, which holds six assets:
+    # three Demo Exit Signs at the 6M price 14.00 = 42.00 and three Demo Emergency Luminaires at the 6M price 16.00 = 48.00.
+    # Five Pass and one Fail (defect raised); a Fail is billed like a Pass, so all six rows bill, once each (6M only).
+    # 42.00 + 48.00 = 90.00 ex GST.
+    assert billing_api.round_totals(rid)["subtotal"] == Decimal("90.00")
+    assert list(BillingLine.objects.exclude(round_id=rid).order_by("pk").values_list(
+        "pk", "unit_price", "total", "contract_number")) == first_lines
+    defect = Defect.objects.get(round_id=rid)
+    assert (defect.severity.name, defect.severity.rank, defect.labour_required) == ("Safety", 2, "2 hours")
+
+    # 5. One more first-contract defect at rank 3, then the Defect Report across both contracts.
+    first_round = Round.objects.get(pk=world["round_id"])
+    level3 = first.severity_scale.levels.filter(rank__gte=3).order_by("rank").first()
+    Defect.objects.create(asset=Asset.objects.get(asset_ref=world["refs"][0]), round=first_round,
+                          description="Label faded", severity=level3)
+
+    def listed(**kw):
+        return data.defects(site.pk, **kw)["sections"][0]["rows"]
+
+    everything = listed()
+    ranks = [r[0] for r in everything]
+    assert ranks == sorted(ranks) and len(everything) == 3 and ranks[:2] == [1, 2]
+    assert [r[2] for r in everything if r[0] == 2] == ["Demo Electrical Services"]
+    assert [r[2] for r in listed(contract_id=second.pk)] == ["Demo Electrical Services"]
+    assert [r[0] for r in listed(max_rank=2)] == [1, 2] and [r[0] for r in listed(max_rank=1)] == [1]
+    report = data.defects(site.pk, contract_id=second.pk, max_rank=2)
+    exported = load_workbook(io.BytesIO(workbook_bytes(report)))
+    cells = [[c.value for c in row] for ws in exported.worksheets for row in ws.iter_rows()]
+    assert any("Lens cracked" in str(v) for row in cells for v in row)
+    assert "Contract: Demo Electrical Services" in report["sections"][0]["heading"]
+    assert "Priority: 1 to 2" in report["sections"][0]["heading"]

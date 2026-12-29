@@ -4,7 +4,7 @@ from datetime import date
 from django.core.files.base import ContentFile
 
 from sara.core.models import Defect, Round, SeverityLevel, SeverityScale
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.quotes.models import Quote, QuoteLine
 from sara.modules.returns.models import Return, RoundResult
 from sara.modules.rounds.models import CopyAsset, WorkbookCopy
@@ -14,10 +14,10 @@ from sara.modules.work_order_rules.models import WorkOrderRule
 def build_evidence():
     contract = make_contract()
     scale = SeverityScale.objects.create(name="Ev scale", contract=contract)
-    level = SeverityLevel.objects.create(scale=scale, order=1, name="Minor")
+    level = SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     site = make_site(contract)
     asset = make_asset(site)
-    rnd = Round.objects.create(site=site, period_label="EV-1", planned_start=date(2027, 1, 1))
+    rnd = Round.objects.create(site=site, contract=contract_for(site), period_label="EV-1", planned_start=date(2027, 1, 1))
     copy = WorkbookCopy.objects.create(round=rnd, copy_number=1)
     copy_asset = CopyAsset.objects.create(copy=copy, asset=asset)
     ret = Return.objects.create(copy=copy)

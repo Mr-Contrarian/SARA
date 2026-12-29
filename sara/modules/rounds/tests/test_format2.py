@@ -12,7 +12,7 @@ from sara.core.models import (
     Asset, AssetClass, ClassGroup, Field, Frequency, Location, Round, SeverityLevel, SeverityScale, Site, Technician,
     ValueList, ValueListGroup, ValueListItem,
 )
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.work_order_rules.api import upsert_rule
 from sara.modules.rounds import api
 from sara.modules.rounds.models import ROUND_ENTRY_KEYS, SheetTemplate, TemplateField, WorkbookCopy
@@ -30,7 +30,7 @@ def _media(media_root):
 def world():
     contract = make_contract()
     scale = SeverityScale.objects.create(name="S", contract=contract)
-    SeverityLevel.objects.create(scale=scale, order=1, name="Minor")
+    SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     site = make_site(contract, code="F2S")
     loc = Location.objects.create(site=site, level1="Block A", level2="Ground", level3="Main")
     cctv = ClassGroup.objects.get(name="CCTV", parent__isnull=True)
@@ -54,7 +54,7 @@ def world():
     for group in (cctv, acs):
         upsert_rule(contract_id=contract.pk, site_id=site.pk, class_group_id=group.pk,
                     frequency_id=freq("6M").pk, valid_from=date(2027, 1, 1))
-    rid = api.plan_round(site.pk, "F2 round", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
+    rid = api.plan_round(site.pk, contract_for(site).pk, "F2 round", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
     (cid,) = api.allocate(rid, [{"technicians": ["AA"], "by": "all"}])
     return {"site": site, "contract": contract, "rid": rid, "cid": cid, "cam": a_cam, "rdr": a_rdr,
             "cabinet": cabinet, "loc": loc, "cctv": cctv, "acs": acs}
@@ -270,14 +270,14 @@ def test_rounds_0003_forwards_and_backwards():
 def test_round_copy_generated_before_upgrade_regenerates_as_current_format(media_root):
     contract = make_contract()
     scale = SeverityScale.objects.create(name="S", contract=contract)
-    SeverityLevel.objects.create(scale=scale, order=1, name="Minor")
+    SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     site = make_site(contract, code="UPG")
     # an earlier transactional test flushes the shipped class groups, so make what this test needs
     ClassGroup.objects.get_or_create(name="CCTV", parent=None)
     Frequency.objects.get_or_create(code="6M", defaults={"months": 6})
     make_asset(site)
     Technician.objects.create(initials="UP", name="Up")
-    rid = api.plan_round(site.pk, "upg", ["6M"])
+    rid = api.plan_round(site.pk, contract_for(site).pk, "upg", ["6M"])
     (cid,) = api.allocate(rid, [{"technicians": ["UP"], "by": "all"}])
     api.generate(cid)
     assert WorkbookCopy.objects.get(pk=cid).version == 1

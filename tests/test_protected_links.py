@@ -17,7 +17,7 @@ from django.db.models.deletion import ProtectedError
 from sara.core.models import (
     AssetClass, ClassGroup, Defect, Location, Round, SeverityLevel, SeverityScale,
 )
-from sara.core.tests.helpers import freq, make_asset, make_contract, make_site
+from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.billing.models import BillingLine
 from sara.modules.class_library.models import TaskList
 from sara.modules.quotes.models import Quote, QuoteLine
@@ -45,11 +45,11 @@ def guarded_links():
 
 def _level(contract):
     scale = SeverityScale.objects.create(name=f"Scale {contract.pk}", contract=contract)
-    return SeverityLevel.objects.create(scale=scale, order=1, name="Minor")
+    return SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
 
 
 def _round(site, label="P1"):
-    return Round.objects.create(site=site, period_label=label, planned_start=date(2027, 1, 1))
+    return Round.objects.create(site=site, contract=contract_for(site), period_label=label, planned_start=date(2027, 1, 1))
 
 
 def _return(rnd):
@@ -65,7 +65,7 @@ def _result(rnd, asset, ret):
 
 def _defect(**kw):
     site = kw.pop("site", None) or make_site()
-    level = _level(site.contract)
+    level = _level(contract_for(site))
     return Defect.objects.create(description="d", severity=level, **kw)
 
 
@@ -76,9 +76,14 @@ def b_client():
     return contract.client, contract, []
 
 
-def b_contract_site():
+def b_client_site():
     site = make_site()
-    return site.contract, site, []
+    return site.client, site, [contract_for(site)]
+
+
+def b_contract_round():
+    site = make_site()
+    return contract_for(site), _round(site), []
 
 
 def b_location_site():
@@ -130,15 +135,15 @@ def b_tasklist_site():
 def b_rule_contract():
     site = make_site()
     rule = WorkOrderRule.objects.create(
-        contract=site.contract, site=site, class_group=ClassGroup.objects.get(name="CCTV"),
+        contract=contract_for(site), site=site, class_group=ClassGroup.objects.get(name="CCTV"),
         frequency=freq("6M"), valid_from=date(2026, 1, 1))
-    return site.contract, rule, [site]
+    return contract_for(site), rule, [site]
 
 
 def b_rule_site():
     site = make_site()
     rule = WorkOrderRule.objects.create(
-        contract=site.contract, site=site, class_group=ClassGroup.objects.get(name="CCTV"),
+        contract=contract_for(site), site=site, class_group=ClassGroup.objects.get(name="CCTV"),
         frequency=freq("6M"), valid_from=date(2026, 1, 1))
     return site, rule, []
 
@@ -189,7 +194,7 @@ def b_quote_contract():
 def b_quoteline_defect():
     asset = make_asset()
     defect = _defect(asset=asset, site=asset.site)
-    quote = Quote.objects.create(contract=asset.site.contract, number="Q1")
+    quote = Quote.objects.create(contract=contract_for(asset.site), number="Q1")
     return defect, QuoteLine.objects.create(quote=quote, kind="remedial", defect=defect, unit_price=1), []
 
 
@@ -207,7 +212,7 @@ def _work_order():
     _copy, ret = _return(rnd)
     result = _result(rnd, asset, ret)
     rule = WorkOrderRule.objects.create(
-        contract=asset.site.contract, site=asset.site, class_group=asset.asset_class.group,
+        contract=contract_for(asset.site), site=asset.site, class_group=asset.asset_class.group,
         frequency=freq("6M"), valid_from=date(2026, 1, 1))
     return result, rule, ResultWorkOrder.objects.create(result=result, frequency=freq("6M"), rule=rule)
 
@@ -250,7 +255,8 @@ BUILDERS = {
     "returns.ResultWorkOrder.result": b_workorder_result,
     "returns.ResultWorkOrder.rule": b_workorder_rule,
     "core.Contract.client": b_client,
-    "core.Site.contract": b_contract_site,
+    "core.Site.client": b_client_site,
+    "core.Round.contract": b_contract_round,
     "core.Location.site": b_location_site,
     "core.Asset.site": b_asset_site,
     "core.Asset.location": b_asset_location,

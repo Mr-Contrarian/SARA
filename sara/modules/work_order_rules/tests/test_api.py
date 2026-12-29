@@ -5,7 +5,7 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from sara.core.models import ClassGroup
-from sara.core.tests.helpers import freq, make_site
+from sara.core.tests.helpers import freq, make_site, contract_for
 from sara.modules.work_order_rules import api
 
 pytestmark = pytest.mark.django_db
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 def args():
     site = make_site()
-    return dict(contract_id=site.contract_id, site_id=site.pk,
+    return dict(contract_id=contract_for(site).pk, site_id=site.pk,
                 class_group_id=ClassGroup.objects.get(name="Fire").pk,
                 frequency_id=freq("6M").pk, valid_from=date(2026, 1, 1))
 

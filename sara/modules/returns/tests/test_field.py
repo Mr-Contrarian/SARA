@@ -237,7 +237,7 @@ def test_send_back_with_nothing_open_and_skipped_rows(world):
 def test_file_name_fallback(world):
     _, user = login("Coordinator")
     ret = api.stage_return(world["cid"], edited(world["data"], [{**GOOD, "tech_initials": "ZZ"}]), user)
-    assert api.sent_back_name(Return.objects.get(pk=ret)) == "DEMO-S1_T-1_copy1_v1_sent-back.xlsx"
+    assert api.sent_back_name(Return.objects.get(pk=ret)) == "DEMO-S1_DEMO-001_T-1_copy1_v1_sent-back.xlsx"
 
 
 # -- guards added after mutation scoring (brief 9.2, 9.3, 12.1, 12.3, 12.9) ---------------------------

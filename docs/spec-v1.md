@@ -78,7 +78,7 @@ audit entries.
 - Contract: client, name, number, start/end dates, status, parts markup %, GST setting, active
   sheet template, severity scale (8a), multi-frequency rule (6), require client reference to
   issue quotes Y/N (8c).
-- Site: contract, name, code, address, access notes.
+- Site: client, name, code (unique per client), address, access notes. A site belongs to the asset owner; every contract of the client may service it (4a2).
 - Site also holds the names of its four location levels (5a.2).
 - Location: site, level 1, level 2, level 3, level 4. Level 1 required; levels 2-4 may be blank,
   filled left to right (no gaps). Unique per (site, levels 1-4).
@@ -145,8 +145,8 @@ Integrity rules (Caleb, 2026-12-26; docs/design/data-model.md section 5):
    round or return that service results, defects or billing lines depend on is refused. Clients
    and contracts are made inactive instead.
 2. No fact is stored twice where the copies could disagree: an asset's site is its location's
-   site; a work order rule's contract is its site's contract (redundant columns are removed or
-   checked by the database).
+   site; a work order rule's site belongs to the rule's contract's client; a round's contract belongs
+   to its site's client (redundant columns are removed or checked by the database).
 3. A work order rule's location scope is a set of links to locations (level-1 or level-1 +
    level-2 rows of core_location), never typed text, so renaming a location cannot silently
    stop a rule matching.
@@ -317,8 +317,8 @@ parts markup %.
 - SARA ships reference scales (read-only presets) that a coordinator copies into a contract and
   edits: e.g. "Critical / Non-critical / Recommendation", "Priority 1-4 with response times",
   and a fire-industry style "Critical defect / Non-critical defect / Non-conformance".
-- SeverityScale: name, source preset (if copied). SeverityLevel: scale, order, name,
-  description, target response (hours, optional), colour.
+- SeverityScale: name, source preset (if copied). SeverityLevel: scale, rank (1 = most urgent to 5, unique per scale, may skip), name,
+  description, target response (hours, optional), colour. A scale holds at most 5 levels.
 - Each contract uses one scale; the workbook dropdown and reports use that contract's levels.
 
 ### 8b. Labour Card
@@ -637,10 +637,11 @@ pass before any commit to a stage branch and before every merge to main.
    site, one location tree and one asset list serve every contract and in-house crew that
    maintains it. Severity levels gain a common priority rank (1 = most urgent) so defects from
    contracts with different severity scales sort together. Accept: one demo site serviced
-   under two contracts (fire and security) with one asset list; rounds, workbooks, returns,
-   billing and the four reports work per contract on it; the Defect Report sorts both
-   contracts' defects by priority rank; the migration moves existing data with no loss and
-   refuses a site whose assets span two clients.
+   under two contracts (security and Emergency Lighting, DEMO-ELE) with one asset list; each
+   round carries one contract; rounds, workbooks, returns, billing and the four reports work per
+   contract on it; the Defect Report sorts both contracts' defects by priority rank. There is no
+   data migration: the schema migration refuses to run over existing sites or rounds (reset the
+   database or demo data first).
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a

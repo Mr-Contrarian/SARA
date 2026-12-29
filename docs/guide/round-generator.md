@@ -2,7 +2,7 @@
 
 ## Overview
 
-A round is one visit cycle for one site: a period label such as 2027-H1, the frequencies being serviced, and planned start and end dates. The Round Generator splits the site's active assets into workbook copies, one Excel file per copy, which the technicians fill in offline on their laptops. Open Rounds from the Setup page to see every round with its site, period and status. Rounds are created in the admin (Round) for now. A round starts as planned and becomes issued the first time any of its workbooks is generated.
+A round is one visit cycle for one site under one contract (a site is shared by every contract of its client, so choose the contract; it must belong to the site's client): a period label such as 2027-H1, the frequencies being serviced, and planned start and end dates. The Round Generator splits the site's active assets into workbook copies, one Excel file per copy, which the technicians fill in offline on their laptops. Open Rounds from the Setup page to see every round with its site, period and status. Rounds are created in the admin (Round) for now. A round starts as planned and becomes issued the first time any of its workbooks is generated.
 
 ## Copies
 

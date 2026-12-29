@@ -2,7 +2,7 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from sara.core.models import AssetClass, ClassGroup
-from sara.core.tests.helpers import freq
+from sara.core.tests.helpers import freq, contract_for
 from sara.modules.class_library import api, events
 from sara.modules.class_library.models import TaskList
 
@@ -120,7 +120,7 @@ def test_list_task_lists_site_wins_and_reports_source(cls, site):
 
 def test_other_sites_lists_never_leak(cls, site):
     from sara.core.tests.helpers import make_site
-    other = make_site(site.contract)
+    other = make_site(contract_for(site))
     api.set_task_list(cls.pk, freq("6M").pk, ["other"], site_id=other.pk)
     assert api.list_task_lists([cls.pk], site_id=site.pk) == []
     assert api.get_task_list(cls.pk, freq("6M").pk, site_id=site.pk) is None

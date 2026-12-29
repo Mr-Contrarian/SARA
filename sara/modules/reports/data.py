@@ -11,12 +11,14 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
+from django.db.models import Q
+
 import sara.modules.billing.api as billing_api
 import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core.models import (
-    Asset, ClassGroup, ClientClassCode, Defect, Field, Frequency, Location, Round, SeverityLevel, Site,
+    Asset, ClassGroup, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, SeverityLevel, Site,
 )
 
 SERVICED = ("Pass", "Fail - defect raised")
@@ -52,7 +54,7 @@ def _section(heading, columns, rows, bold=()) -> dict:
 # -- Asset Register (6.3) -----------------------------------------------------------------------
 def asset_register(site_id: int, *, levels=(), group_id=None, status="", customer=False, on: date | None = None) -> dict:
     on = on or date.today()
-    site = Site.objects.select_related("contract").get(pk=site_id)
+    site = Site.objects.get(pk=site_id)
     qs = Asset.objects.filter(site_id=site_id).select_related("location", "asset_class__group")
     for i, value in enumerate(levels, start=1):
         if value:
@@ -70,7 +72,7 @@ def asset_register(site_id: int, *, levels=(), group_id=None, status="", custome
     client_id_field = next((f for f in fields if f.role == "client_asset_id"), None)
     other_fields = [f for f in fields if f.role != "client_asset_id"]
 
-    codes = list(ClientClassCode.objects.filter(client_id=site.contract.client_id))
+    codes = list(ClientClassCode.objects.filter(client_id=site.client_id))
     by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
     by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
 
@@ -107,12 +109,12 @@ def _value(value):
 
 # -- Assurance Report (6.4) -----------------------------------------------------------------------
 def assurance(round_id: int, *, group_by="") -> dict:
-    rnd = Round.objects.select_related("site").get(pk=round_id)
+    rnd = Round.objects.select_related("site", "contract").get(pk=round_id)
     info = rounds_api.round_assets(round_id)
     assets = {a["asset_id"]: a for a in info["assets"]}
     covered = rules_api.asset_work_orders(
         info["site_id"], [(a["asset_id"], a["class_id"], a["location_id"]) for a in info["assets"]],
-        info["frequency_ids"], info["on"])
+        info["frequency_ids"], info["on"], contract_id=info["contract_id"])
     due = {pk for pk, found in covered.items() if found}
     refs = dict(Asset.objects.filter(pk__in=due).values_list("pk", "asset_ref"))
     roots = _roots()
@@ -165,7 +167,7 @@ def assurance(round_id: int, *, group_by="") -> dict:
     if missing:
         listed = [[refs[pk], _path_of(assets[pk]["location_id"]), sub_of[pk]] for pk in missing]
         sections.append(_section("Not reported", ["Asset ref", "Location", "Subsystem"], listed))
-    return _report("Assurance Report", f"{rnd.site.code} {rnd.period_label}", sections=sections)
+    return _report("Assurance Report", f"{rnd.site.code} {rnd.contract.name} {rnd.period_label}", sections=sections)
 
 
 def _path_of(location_id: int) -> str:
@@ -173,27 +175,57 @@ def _path_of(location_id: int) -> str:
 
 
 # -- Defect Report (6.5) --------------------------------------------------------------------------
-def defects(site_id: int, *, severity_id=None, status="open", customer=False) -> dict:
+PRIORITY_CHOICES = [("1", "1 only"), ("2", "1 to 2"), ("3", "1 to 3"), ("4", "1 to 4")]
+
+
+def defects(
+    site_id: int, *, contract_id=None, group_id=None, building="", status="open", max_rank=None, customer=False,
+) -> dict:
+    """Open defects at a site over every contract of its client, narrowed by the optional filters (6.1 to 6.4)."""
     site = Site.objects.get(pk=site_id)
-    qs = Defect.objects.filter(asset__site_id=site_id).select_related(
-        "asset__location", "severity", "round__site")
-    if severity_id:
-        qs = qs.filter(severity_id=severity_id)
+    qs = Defect.objects.filter(Q(asset__site_id=site_id) | Q(asset__isnull=True, location__site_id=site_id)).select_related(
+        "asset__location", "asset__asset_class", "location", "severity", "round__site", "round__contract")
+    if contract_id:
+        qs = qs.filter(round__contract_id=contract_id)
+    if group_id:
+        qs = qs.filter(asset__asset_class__group_id__in={group_id} | ClassGroup.objects.get(pk=group_id).descendant_ids())
+    if building:
+        qs = qs.filter(Q(asset__location__level1=building) | Q(asset__isnull=True, location__level1=building))
     if status:
         qs = qs.filter(status=status)
-    items = sorted(qs, key=lambda d: (d.severity.order, d.asset.location.path(), d.asset.asset_ref, d.pk))
-    columns = ["Description", "Asset ref", "Location", "Severity", "Status", "Needs inspection", "Round", "Raised"]
+    if max_rank:
+        qs = qs.filter(severity__rank__lte=max_rank)
+
+    def where(d):
+        return d.asset.location if d.asset_id else d.location
+
+    items = sorted(qs, key=lambda d: (d.severity.rank, where(d).path(), d.asset.asset_ref if d.asset_id else "", d.pk))
+    columns = ["Priority", "Severity", "Contract", "Description", "Asset", "Location", "Status", "Needs inspection",
+               "Round", "Raised"]
     if not customer:
         columns += ["Material required", "Labour required", "Plant required"]
     rows = []
     for d in items:
-        row = [d.description, d.asset.asset_ref, _path(d.asset.location), d.severity.name, d.get_status_display(),
-               "Yes" if d.needs_inspection else "No",
-               f"{d.round}" if d.round_id else "", d.created_at.date()]
+        row = [d.severity.rank, d.severity.name, d.round.contract.name if d.round_id else "-", d.description,
+               d.asset.asset_ref if d.asset_id else "", _path(where(d)), d.get_status_display(),
+               "Yes" if d.needs_inspection else "No", f"{d.round}" if d.round_id else "", d.created_at.date()]
         if not customer:
             row += [d.material_required, d.labour_required, d.plant_required]
         rows.append(row)
-    return _report("Defect Report", f"{site.code} {site.name}", sections=[_section("", columns, rows)])
+    contract = Contract.objects.get(pk=contract_id).name if contract_id else "All"
+    priority = dict(PRIORITY_CHOICES).get(str(max_rank), "All") if max_rank else "All"
+    heading = " | ".join([
+        f"Contract: {contract}", f"Priority: {priority}",
+        f"Class group: {ClassGroup.objects.get(pk=group_id).path() if group_id else 'All'}",
+        f"Building: {building or 'All'}", f"Status: {dict(Defect.Status.choices).get(status, 'All')}"])
+    return _report("Defect Report", f"{site.code} {site.name}", sections=[_section(heading, columns, rows)])
+
+
+def contracts_at_site(site_id: int) -> list[tuple[str, str]]:
+    """Contracts with a rule or a round at the site, by name."""
+    ids = set(rules_api.contracts_for_site(site_id)) | set(
+        Round.objects.filter(site_id=site_id).values_list("contract_id", flat=True))
+    return [(str(c.pk), c.name) for c in Contract.objects.filter(pk__in=ids).order_by("name")]
 
 
 # -- Billing Report (6.6) -------------------------------------------------------------------------
@@ -201,7 +233,7 @@ UNPRICED_FREQUENCY = re.compile(r"^no rate for .+? (\S+?)(?: \(.*\))?\.?$")
 
 
 def billing(round_id: int) -> dict:
-    rnd = Round.objects.select_related("site__contract").get(pk=round_id)
+    rnd = Round.objects.select_related("site", "contract").get(pk=round_id)
     lines = billing_api.lines_for_round(round_id)
     totals = billing_api.round_totals(round_id)
     results = returns_api.round_results(round_id)
@@ -209,7 +241,7 @@ def billing(round_id: int) -> dict:
     if rnd.status not in (Round.Status.APPROVED, Round.Status.CLOSED):
         banner = f"Round not yet approved: {rounds_api.round_assets(round_id)['copies_open']} copies not imported"
     exported = sorted(x["exported_at"] for x in lines if x["exported_at"])
-    subtitle = f"{rnd.site.code} {rnd.period_label}"
+    subtitle = f"{rnd.site.code} {rnd.contract.name} {rnd.period_label}"
     if exported:
         subtitle += f" - Exported {exported[0].date().isoformat()}"
 
@@ -254,7 +286,8 @@ def _billing_exceptions(rnd, lines, results) -> list[list]:
     billed = {x["rule_id"] for x in lines if x["kind"] == "lump_sum"}
     on = rounds_api.round_assets(rnd.pk)
     code = dict(Frequency.objects.values_list("pk", "code"))
-    for rule_id in rules_api.fixed_rules_for_round(rnd.site_id, on["frequency_ids"], on["on"]):
+    for rule_id in rules_api.fixed_rules_for_round(
+            rnd.site_id, on["frequency_ids"], on["on"], contract_id=rnd.contract_id):
         if rule_id not in billed:
             rows.append(["", code[rules_api.rule_info([rule_id])[rule_id]["frequency_id"]],
                          "Lump sum not billed: no results"])
@@ -263,15 +296,10 @@ def _billing_exceptions(rnd, lines, results) -> list[list]:
 
 # -- filters --------------------------------------------------------------------------------------
 def sites() -> list[tuple[str, str]]:
-    return [(str(s.pk), f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
+    return [(str(s.pk), f"{s.client.code} / {s.code} {s.name}")
+            for s in Site.objects.select_related("client").order_by("client__code", "code")]
 
 
 def rounds() -> list[tuple[str, str]]:
-    return [(str(r.pk), f"{r.site.code} {r.period_label}")
-            for r in Round.objects.select_related("site").order_by("site__code", "period_label")]
-
-
-def severities(site_id: int) -> list[tuple[str, str]]:
-    site = Site.objects.get(pk=site_id)
-    return [(str(s.pk), s.name) for s in SeverityLevel.objects.filter(scale__contract_id=site.contract_id)
-            .order_by("order")]
+    return [(str(r.pk), str(r)) for r in Round.objects.select_related("site", "contract").order_by(
+        "site__code", "contract__number", "period_label")]

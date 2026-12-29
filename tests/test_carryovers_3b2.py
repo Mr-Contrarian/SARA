@@ -7,7 +7,7 @@ from django.db import IntegrityError, connection, transaction
 from sara.core.models import (
     AssetClass, AssetClassAlias, ClassGroup, Location, Manufacturer, ManufacturerAlias,
 )
-from sara.core.tests.helpers import freq, make_site
+from sara.core.tests.helpers import freq, make_site, contract_for
 from sara.modules.work_order_rules.models import WorkOrderRule
 
 pytestmark = pytest.mark.django_db
@@ -54,7 +54,7 @@ def _rule():
     site = make_site()
     group = ClassGroup.objects.get(name="CCTV")
     rule = WorkOrderRule.objects.create(
-        contract=site.contract, site=site, class_group=group, frequency=freq("6M"), valid_from=date(2026, 1, 1))
+        contract=contract_for(site), site=site, class_group=group, frequency=freq("6M"), valid_from=date(2026, 1, 1))
     return site, rule
 
 

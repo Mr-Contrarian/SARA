@@ -15,6 +15,7 @@ from sara.modules.returns import api as returns_api
 from sara.modules.work_order_rules import api as rules_api
 
 from .helpers import GOOD, W
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 
@@ -28,9 +29,9 @@ def w(tmp_path):
 
 def set_rules(w, **changes):
     """Change every rule of the demo contract through the api (billable, billing_mode, fixed_amount)."""
-    for r in rules_api.list_rules(w.site.contract_id):
+    for r in rules_api.list_rules(contract_for(w.site).pk):
         args = dict(
-            contract_id=w.site.contract_id, site_id=r["site_id"], class_group_id=r["class_group_id"],
+            contract_id=contract_for(w.site).pk, site_id=r["site_id"], class_group_id=r["class_group_id"],
             frequency_id=r["frequency_id"], valid_from=r["valid_from"], scope_location_ids=r["scope_location_ids"],
             client_wo=r["client_wo"], contractor_wo=r["contractor_wo"], valid_to=r["valid_to"],
             billable=r["billable"], billing_mode=r["billing_mode"], fixed_amount=r["fixed_amount"])
@@ -53,7 +54,7 @@ def test_pass_bills_one_line_per_work_order_with_copies(w):
     asset = Asset.objects.get(asset_ref=w.refs[0])
     assert line.kind == "asset" and line.asset_ref == w.refs[0] and line.class_name == asset.asset_class.name
     assert line.qty == 1 and line.total == line.unit_price == line.rate_line.unit_price
-    assert line.contract_number == w.site.contract.number
+    assert line.contract_number == contract_for(w.site).number
     assert line.client_wo and line.frequency_code
 
 
@@ -121,7 +122,7 @@ def test_delete_site_lines_leaves_other_sites_alone(w):
     n = BillingLine.objects.filter(round_id=w.round_id).count()
     template = BillingLine.objects.first()
     other_site = Site.objects.exclude(pk=w.site.pk).first()
-    other_round = Round.objects.create(site=other_site, period_label="Other 1")
+    other_round = Round.objects.create(site=other_site, contract=contract_for(other_site), period_label="Other 1")
     keep = BillingLine.objects.create(
         kind="lump_sum", round=other_round, frequency=template.frequency, work_order_rule=template.work_order_rule,
         frequency_code="12M", unit_price=Decimal("5.00"), total=Decimal("5.00"))
@@ -156,7 +157,7 @@ def test_round_totals_gst(w, setting, sub, gst, total):
     approve(w, [(w.refs[0], dict(GOOD))])
     line_rule = BillingLine.objects.first().work_order_rule
     BillingLine.objects.filter(round_id=w.round_id).delete()
-    contract = w.site.contract
+    contract = contract_for(w.site)
     contract.gst_setting = setting
     contract.save()
     freq = Frequency.objects.first()

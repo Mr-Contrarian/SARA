@@ -18,10 +18,11 @@ def make_contract(code=None):
     )
 
 
-def make_site(contract=None, code=None):
+def make_site(contract=None, code=None, client=None):
+    """A site of `client`, else of the contract's client, else of a new client (sites belong to the client)."""
     code = code or f"S{next(_n)}"
-    contract = contract or make_contract()
-    return Site.objects.create(contract=contract, name=f"Site {code}", code=code)
+    client = client or (contract or make_contract()).client
+    return Site.objects.create(client=client, name=f"Site {code}", code=code)
 
 
 def make_asset(site=None, **kwargs):
@@ -46,6 +47,10 @@ def migrate_latest():
     from django.db.migrations.executor import MigrationExecutor
 
     executor = MigrationExecutor(connection)
+    if ("core", "0020_site_client_round_contract") not in executor.loader.applied_migrations:
+        # Old-state migration tests leave sites and rounds behind; 0020 refuses to run over them (4a2, 11.3).
+        with connection.cursor() as cur:
+            cur.execute("TRUNCATE core_round, core_site CASCADE")
     executor.migrate(executor.loader.graph.leaf_nodes())
 
 
@@ -72,3 +77,14 @@ def rebuild_database():
     with connection.cursor() as cur:
         cur.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     call_command("migrate", verbosity=0)
+
+
+def contract_for(site):
+    """The first contract of the site's client, made when it has none (sites belong to the client, rounds to a contract)."""
+    from sara.core.models import Contract
+
+    found = Contract.objects.filter(client=site.client).order_by("pk").first()
+    if found:
+        return found
+    return Contract.objects.create(
+        client=site.client, name="Test contract", number=f"N-{site.client.code}", start_date=date(2026, 1, 1))

@@ -90,10 +90,10 @@ from django.core.exceptions import ValidationError  # noqa: E402
 from django.db import IntegrityError, connection, transaction  # noqa: E402
 
 from sara.core.models import Asset, Location, Site  # noqa: E402
-from sara.core.tests.helpers import make_asset, make_site  # noqa: E402
+from sara.core.tests.helpers import contract_for, make_asset, make_site  # noqa: E402
 
 ASSET_MSG = "The asset's site must be its location's site."
-RULE_MSG = "The rule's contract must be its site's contract."
+RULE_MSG = "The site belongs to a different client than the contract."
 
 
 def test_asset_site_must_be_its_locations_site_through_the_orm():
@@ -128,31 +128,23 @@ def test_location_cannot_change_site_while_assets_are_on_it():
     Location.objects.filter(pk=empty.pk).update(site=other)  # nothing on it: allowed
 
 
-def test_rule_contract_must_be_its_sites_contract_through_the_orm_and_raw_sql():
+def test_rule_contract_must_be_of_its_sites_client_through_the_orm_and_raw_sql():
     from sara.modules.work_order_rules.models import WorkOrderRule
 
     world = build_evidence()
-    other_contract = make_site().contract
-    with pytest.raises(IntegrityError, match="must be its site's contract"):
+    other_contract = contract_for(make_site())
+    with pytest.raises(IntegrityError, match="belongs to a different client than the contract"):
         with transaction.atomic():
             WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=other_contract)
-    with pytest.raises(IntegrityError, match="must be its site's contract"):
+    with pytest.raises(IntegrityError, match="belongs to a different client than the contract"):
         with transaction.atomic(), connection.cursor() as cur:
             cur.execute("UPDATE work_order_rules_workorderrule SET contract_id = %s WHERE id = %s",
                         [other_contract.pk, world["rule"].pk])
-    with pytest.raises(IntegrityError, match="must be its site's contract"):
+    with pytest.raises(IntegrityError, match="belongs to a different client than the contract"):
         with transaction.atomic():
             WorkOrderRule.objects.create(
                 contract=other_contract, site=world["site"], class_group=world["rule"].class_group,
                 frequency=world["rule"].frequency, valid_from=world["rule"].valid_from)
-
-
-def test_site_cannot_change_contract_while_rules_exist():
-    world = build_evidence()
-    other_contract = make_site().contract
-    with pytest.raises(IntegrityError, match="cannot move to another contract"):
-        with transaction.atomic():
-            Site.objects.filter(pk=world["site"].pk).update(contract=other_contract)
 
 
 def test_trigger_messages_are_exact():
@@ -166,7 +158,7 @@ def test_trigger_messages_are_exact():
 
     with pytest.raises(IntegrityError) as exc:
         with transaction.atomic():
-            WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=make_site().contract)
+            WorkOrderRule.objects.filter(pk=world["rule"].pk).update(contract=contract_for(make_site()))
     assert RULE_MSG in str(exc.value)
 
 
@@ -183,7 +175,7 @@ def _other_site_world(world):
 
     other = make_site(world["contract"])
     other_loc = Location.objects.create(site=other, level1="Z")
-    other_round = Round.objects.create(site=other, period_label="EV-2", planned_start=date(2027, 2, 1))
+    other_round = Round.objects.create(site=other, contract=contract_for(other), period_label="EV-2", planned_start=date(2027, 2, 1))
     return other, other_loc, other_round
 
 
@@ -228,7 +220,7 @@ def test_quote_line_defect_must_belong_to_the_quotes_contract():
     from sara.modules.quotes.models import Quote, QuoteLine
 
     world = build_evidence()
-    foreign_quote = Quote.objects.create(contract=ms().contract, number="Q2")
+    foreign_quote = Quote.objects.create(contract=contract_for(ms()), number="Q2")
     with pytest.raises(IntegrityError) as exc:
         with transaction.atomic():
             QuoteLine.objects.create(quote=foreign_quote, kind="remedial", defect=world["defect"], unit_price=1)

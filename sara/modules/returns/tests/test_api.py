@@ -16,6 +16,7 @@ from sara.modules.returns import api as returns_api
 from sara.modules.returns.models import Return, ResultWorkOrder, RoundResult
 from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules import api as rules_api
+from sara.core.tests.helpers import contract_for
 
 SHEET = "Access Control"
 TODAY = date.today()
@@ -27,7 +28,7 @@ class W:
 
     def __init__(self):
         self.site = Site.objects.get(code="DEMO-S1")
-        self.round_id = rounds_api.plan_round(self.site.pk, "T 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
+        self.round_id = rounds_api.plan_round(self.site.pk, contract_for(self.site).pk, "T 1", ["6M", "12M"], date(2027, 3, 1), date(2027, 3, 31))
         (self.copy_id,) = rounds_api.allocate(self.round_id, [{"technicians": ["DT1"], "by": "all"}])
         self.data = rounds_api.generate(self.copy_id)
         wb = load_workbook(io.BytesIO(self.data))
@@ -449,7 +450,7 @@ def test_item_retired_after_generation_is_accepted_and_written(w):
 
 # -- brief 10.6 / 13.7: higher frequency supersedes --------------------------------------------------
 def test_supersede_one_work_order_for_the_highest_frequency(w):
-    contract = w.site.contract
+    contract = contract_for(w.site)
     contract.multi_frequency_rule = contract.MultiFrequencyRule.SUPERSEDE
     contract.save()
     w.stage([(w.refs[0], dict(GOOD))])
@@ -463,10 +464,10 @@ def test_supersede_one_work_order_for_the_highest_frequency(w):
 # -- brief 4.3.12 / 4.4: a matched rule that is not billable ---------------------------------------
 def test_not_billable_rule_is_an_exception_and_accept_keeps_the_work_order(w):
     six = Frequency.objects.get(code="6M").pk
-    for r in rules_api.list_rules(w.site.contract_id):
+    for r in rules_api.list_rules(contract_for(w.site).pk):
         if r["frequency_id"] == six:
             rules_api.upsert_rule(
-                contract_id=w.site.contract_id, site_id=r["site_id"], class_group_id=r["class_group_id"],
+                contract_id=contract_for(w.site).pk, site_id=r["site_id"], class_group_id=r["class_group_id"],
                 frequency_id=six, valid_from=r["valid_from"], scope_location_ids=r["scope_location_ids"],
                 client_wo=r["client_wo"], contractor_wo=r["contractor_wo"], valid_to=r["valid_to"],
                 billable=False, billing_mode=r["billing_mode"], fixed_amount=r["fixed_amount"])
