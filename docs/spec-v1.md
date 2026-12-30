@@ -135,8 +135,9 @@ audit entries.
 - ValueListItem: list, value, order, retired_at (never deleted; 7a).
 - SheetTemplate, TemplateField: section 7. TemplateField: template, column (a core column or a
   Field), label override, order, hidden, required, read-only.
-- Manufacturer: name, aliases. The value list of the ready-made Manufacturer field; aliases catch
-  variant spellings on import.
+- Manufacturer: name, aliases, needs review (set when an import added it). The suggestion list of
+  the ready-made Manufacturer field; lenient (Caleb 2026-12-30): an unknown make is accepted as
+  written and added; aliases catch variant spellings on import; the admin cleans up by merging.
 - Technician: initials, name. Global list (no login).
 - HelpTopic: section 12.
 
@@ -362,7 +363,8 @@ Business Central (resource groups, work types, project-specific prices) handle i
    copy reported are listed as not reported.
 2. Each row is parsed into a staging record and validated: required fields, dropdown values,
    location exists (or flagged new location), field types and Value List items, barcode rules,
-   manufacturer alias resolution, duplicate values in a unique field (exception), parent
+   manufacturer name or alias resolution (an unknown make is added to the register, needs
+   review, never an exception), duplicate values in a unique field (exception), parent
    barcode resolves to a container in the register or on another row of the same return
    (otherwise an exception).
 3. Diff shown before anything is written: new assets, changed attributes, removals, results,
@@ -372,8 +374,8 @@ Business Central (resource groups, work types, project-specific prices) handle i
 5. A row deleted by the technician means "not reported", never "removed". Removal only via the
    Removed result.
 6. Exceptions are resolved with fixed actions only (Caleb, 2026-12-26): accept, skip the row, or
-   pick the right class, location or manufacturer (picking a manufacturer saves the written text
-   as an alias). Anything else: reject the return; the technician corrects the same file and it
+   pick the right class or location. Manufacturers raise no exception (section 5, lenient
+   register). Anything else: reject the return; the technician corrects the same file and it
    is uploaded again. Editing cells in Return Review is later (section 16).
 7. Field realities (Caleb, 2026-12-27): technicians discover locations on site, so the
    workbook's location dropdowns warn rather than refuse, and a typed location comes back as a
@@ -649,6 +651,14 @@ pass before any commit to a stage branch and before every merge to main.
    contract list screen follows 11c.9; client class codes are entered by typing into the Code
    column of the list; sheet template columns are reordered by drag and the generated workbook
    follows the new order; a class moved with "Move to..." shows its impact first.
+   Manufacturers (Caleb 2026-12-30): the workbook Manufacturer column offers the register as a
+   dropdown but accepts any typed make (Excel validation as a warning, not a stop); import adds
+   an unknown make to the register as needs review. The Manufacturers screen lists each make
+   with its asset count and a Needs review filter, and has two actions on a make: Merge into
+   another make (its assets move to the target; "remember this spelling" ticked by default
+   saves the name as an alias of the target, unticked overwrites only; the merged make is then
+   gone), and Rename (fixes the spelling; the old spelling kept as an alias). Mark reviewed
+   clears the flag. Every merge and rename is in the audit log. No manufacturer-to-group links.
 4c. Quote Builder (section 8c), from the defect estimates captured since 3b-2. Accept: a quote
    with a needs_inspection defect excludes it; labour lines follow the 8b lookup order.
 4d. Setup packages: the definitions layer (class tree, fields, value lists and items, task list
@@ -799,6 +809,11 @@ sections 7 to 9.
   the invoice check; 4d's first starter pack is shire building services; stage 5 is hosted
   per customer in Australia. Not taken: schools as a tier, a register spreadsheet import, a
   pilot price for the first shire.
+- 2026-12-30 (Caleb): manufacturer is a lenient register. Subsystem and asset class carry what
+  defects and quotes need; make is for the owner (replacement, recalls, obsolescence) and needs
+  only consistent spelling. Imports add unknown makes as needs review instead of raising an
+  exception; the admin merges (alias or overwrite) and renames in 4b's Manufacturers screen. Not
+  taken: manufacturer lists per class group; plain free text.
 
 ## 15. Open questions
 
