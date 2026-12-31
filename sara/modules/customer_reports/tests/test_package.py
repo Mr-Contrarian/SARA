@@ -124,3 +124,16 @@ def test_unknown_sheet_is_refused():
 def test_whitespace_text_is_preserved_and_escaped():
     out, _ = fill(build_package(), 1, columns={"A": [T(" a & b ")]})
     assert '<t xml:space="preserve"> a &amp; b </t>' in read_parts(out)["xl/worksheets/sheet2.xml"].decode()
+
+
+def test_values_for_a_formula_column_are_never_written_in_template_or_copied_rows():
+    """Brief 3.8: a formula in the first data row means SARA never writes the column, in rows it fills and rows it copies."""
+    out, report = fill(build_package(), 6, columns={"C": [N("777")] * 6, "E": [T("zzz")] * 6})  # rows 5..10, template 5..7
+    sheet = read_parts(out)["xl/worksheets/sheet2.xml"].decode()
+    assert report["formula_columns"] == ["C", "E"]
+    assert "777" not in sheet and "zzz" not in sheet
+    for row_no in range(5, 11):
+        for letter in "CE":
+            cell = re.search(rf'<c r="{letter}{row_no}"[^>]*>.*?</c>', sheet).group(0)
+            assert "<f" in cell and "<is>" not in cell, cell  # formula kept, no value written
+    assert "<f>SUM(E10,F10)+$G$1</f>" in sheet  # the copied row's formula, not a value

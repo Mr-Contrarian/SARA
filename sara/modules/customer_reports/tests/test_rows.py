@@ -73,3 +73,42 @@ def test_asset_register_rows_sort_as_the_report_class_name_before_asset_ref():
     b = make_asset(site, asset_class=alpha, asset_ref="A000002")
     data = rows.asset_register(site.pk)
     assert [r["asset_ref"] for r in data.rows] == [b.asset_ref, a.asset_ref]  # (path, ref) would give a, b
+
+
+def _defect(level, status, asset=None, rnd=None, loc=None, text="d"):
+    return Defect.objects.create(asset=asset, location=loc, round=rnd, description=text, severity=level,
+                                 status=status)
+
+
+def test_defects_without_a_status_scope_return_open_defects_only():
+    contract = make_contract()
+    site = make_site(contract)
+    loc = make_asset(site).location
+    scale = SeverityScale.objects.create(name="S", contract=contract)
+    level = SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
+    open_d = _defect(level, Defect.Status.OPEN, loc=loc, text="still open")
+    _defect(level, Defect.Status.CLOSED, loc=loc, text="done with")
+    data = rows.defects({"site_id": site.pk})
+    assert [r["defect_id"] for r in data.rows] == [open_d.pk]
+    assert [r["defect_status"] for r in data.rows] == ["open"]
+
+
+def test_round_handover_defect_yes_no_counts_only_defects_raised_in_this_round():
+    from sara.core.models import Round
+    from django.apps import apps
+    from sara.modules.rounds import api as rounds_api
+    Return, RoundResult = apps.get_model("returns", "Return"), apps.get_model("returns", "RoundResult")
+    contract = make_contract()
+    site = make_site(contract)
+    earlier_asset, this_asset = make_asset(site), make_asset(site)
+    scale = SeverityScale.objects.create(name="S", contract=contract)
+    level = SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
+    earlier = Round.objects.create(site=site, contract=contract, period_label="P1", status=Round.Status.CLOSED)
+    this = Round.objects.create(site=site, contract=contract, period_label="P2", status=Round.Status.APPROVED)
+    _defect(level, Defect.Status.OPEN, asset=earlier_asset, rnd=earlier, text="old")
+    _defect(level, Defect.Status.OPEN, asset=this_asset, rnd=this, text="new")
+    ret = Return.objects.create(copy_id=rounds_api.create_copy(this.pk, 1), file="returns/x.xlsx")
+    for a in (earlier_asset, this_asset):
+        RoundResult.objects.create(round=this, asset=a, source_return=ret, result="Pass")
+    by_ref = {r["asset_ref"]: r["defect_yes_no"] for r in rows.round_handover(this.pk).rows}
+    assert by_ref == {earlier_asset.asset_ref: "No", this_asset.asset_ref: "Yes"}
