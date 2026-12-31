@@ -203,3 +203,70 @@ not parse appears in the fill report; `Various`; Replace file keeps mappings by 
 
 Last line `DONE-4A3`. Before it: commits, tests run, coverage per module, each spec or brief
 divergence, each open choice you took.
+
+## 10. Clarifications (dry run 2026-12-31; these win over sections 1 to 9)
+
+1. Step 10 fills from the first-contract round `world['round_id']`, approved in step 6.
+2. A round_handover has one row per RoundResult of the round (assets with no result are left
+   out; the removed and the new asset are rows).
+3. Package writing: read with ElementTree; write by string splicing. Keep the original bytes of
+   the sheet part outside `<sheetData>`, `<dimension>`, `sqref` attributes, `<xm:sqref>` text,
+   and in the table part outside `ref` attributes. Serialise only new or changed `<row>`
+   elements, with the prefixes of the original. Never re-serialise a root element; never call
+   `register_namespace`. "Byte-identical" means the decompressed bytes of each other part, zip
+   entry order kept. `calcChain.xml` stays unchanged (fullCalcOnLoad rebuilds it).
+4. Data area: from `first_data_row` to the table's last row when a table covers
+   `first_data_row`, else to the last row with any cell value or formula (styled empty rows do
+   not count). When more rows are needed and a non-empty row lies below the data area, refuse:
+   `The template has content below row <n>; move it or add rows to the template.`
+5. Billing sources: `description` is the class name, plus ` (<variant>)` when the line has one;
+   the quantity key is `qty`. Rows in `billing_api` line order (the CSV order), lump-sum lines
+   included.
+6. Each fill saves a `TemplateFill` row (template, template version, user, scope JSON, fill
+   report JSON, created); its create entry is the audit entry. The fill report is shown on the
+   fill screen after the download starts.
+7. Defects scope keys are the report builder's: `{site_id, contract_id=None, group_id=None,
+   building='', status='open', max_rank=None}`; add `reports.api.defect_ids(site_id, **filters)`
+   returning ids in the Defect Report's order, and use it.
+8. New api functions as needed, named in the commit: e.g. `returns.api.round_result_details(
+   round_id)` (technician names, tech notes, frequency codes, values, date serviced, result).
+   Existing ones to use: `work_order_rules.api.asset_work_orders` (handover: the round's
+   contract, frequencies and planned start, as Assurance does; register: as the Asset
+   Register does), `returns.api.result_work_orders` for `round_work_orders`,
+   `returns.api.last_serviced`. `manufacturer` is `Asset.value("manufacturer")` (a name).
+9. Where fills start: no module imports `customer_reports` except the demo. It owns one screen
+   `/customer-reports/fill/` (template picker limited to the scope's client and kind, then the
+   scope: an approved round, a site (+ contract), or the Defect Report filters). The four report
+   pages show a `Customer template` link to it with their current scope in the query string
+   (a URL, no import); the round page gets nothing.
+10. Viewers cannot fill or edit templates (menu entry, editor and fill screen need
+    `customer_reports.change_customertemplate`; Viewers hold view permissions only).
+11. Demo reset: add `customer_reports.api.delete_client_templates(client_id)` (files included)
+    and call it from `reset()` before the client is deleted; add the module to the demo-via-api
+    import contract.
+12. Formulas in copied rows: shared formulas (`t="shared"`) are expanded on copied rows to the
+    master's formula shifted to the row; array formula `ref` attributes shift; table
+    structured references are copied as is.
+13. Range growth: grow only ranges (in `sqref`, `xm:sqref`, conditional formatting including
+    `x14:conditionalFormattings`) whose last row is the template's last data row; each part of
+    a multi-range `sqref` separately; never change whole-column ranges or ranges reaching row
+    1048576. A table totals row moves down with the table. `<dimension>` is updated.
+14. Fixtures must look like Excel output: the build script writes the workbook with openpyxl,
+    then edits the sheet XML to add `mc:Ignorable="x14ac xr xr2 xr3"` with those namespaces
+    declared, `x14ac:dyDescent` on rows, `xr:uid` on the worksheet, one shared formula in the
+    defects table, and the x14 extension list as the last child of `<worksheet>`. A test opens
+    each fixture with openpyxl and checks the raw XML holds these.
+15. Goldens go in `tests/golden/` with `--update-golden`. Normalise asset refs with the
+    `rounds/normalise.py` tokens; replace dates and defect ids with tokens.
+16. Step 10 data: set conditions on three of the round's assets (Good, Fair, Poor) before the
+    fill so the value map and number type are exercised; raise at least two more open defects at
+    DEMO-S1 so the defects table (three rows) must grow.
+17. Sources: `defect_id` is the pk, `raised_date` is `created_at` (date), `severity_label` is
+    the level's name; on defects the header `work_orders` comes from `round_work_orders`; a
+    blank value does not count as distinct for `Various`; when every value is blank the header
+    is left blank. `status` is the raw value (`active`); `work_orders` joins `<freq>: <WO>` with
+    `; ` as the Asset Register does.
+18. Inline strings carry `xml:space="preserve"` when they start or end with a space; control
+    characters other than tab and newline are dropped (listed in the fill report). Date serials
+    count from 1899-12-30; stored ISO date strings are converted.
+19. Refusal message article: `'<key>' is not a source of the <kind label> template kind.`
