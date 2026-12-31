@@ -16,7 +16,7 @@ from .models import CustomerTemplate, TemplateFill
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CHANGE = "customer_reports.change_customertemplate"
 SESSION_KEY = "customer_reports_last_fill"
-ROUND_KINDS = (kinds.ROUND_HANDOVER, kinds.BILLING)
+ROUND_KINDS = kinds.ROUND_KINDS
 
 
 def _int(source, name):
@@ -72,7 +72,7 @@ def _context(request, source, error="", report=None):
 def fill(request):
     if request.method == "POST":
         kind = request.POST.get("kind", "")
-        if kind == kinds.BILLING and not request.user.has_perm("billing.view_billingline"):
+        if kind in kinds.BILLING_KINDS and not request.user.has_perm("billing.view_billingline"):
             from django.core.exceptions import PermissionDenied
             raise PermissionDenied
         scope = scope_from(kind, request.POST)

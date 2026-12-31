@@ -1,0 +1,17 @@
+from django.apps import AppConfig
+
+
+class RegisterImportConfig(AppConfig):
+    name = "sara.modules.register_import"
+    label = "register_import"
+    verbose_name = "Register import"
+    sara_module = {
+        "name": "Register import",
+        "menu": [
+            {"section": "setup", "label": "Import register", "url": "register_import:list",
+             "perm": "register_import.change_importrun"},
+        ],
+        "help_pages": ["import-register"],
+        "report_providers": [],
+        "exception_providers": [],
+    }

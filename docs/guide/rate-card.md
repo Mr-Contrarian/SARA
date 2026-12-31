@@ -14,6 +14,7 @@ Each line is identified by contract, kind, asset class, frequency and variant. F
 4. Variant: optional text such as Small or Large, used when the contract prices the same class differently by size or type. Some classes are flagged as needing a variant; for those, each asset carries one and you need a line per variant.
 5. Unit price: dollars, two decimal places.
 6. Description: optional note, up to 300 characters.
+7. SOR code: optional, the customer's schedule-of-rates code for the line (up to 50 characters). It is copied onto each billing line, shown after the class in the billing CSV, and used by the Billing summary customer template. A rate line has one SOR code; changing it does not change billing lines already written.
 
 Entering the same combination twice is refused, so correct the existing line instead. A missing rate is never treated as zero: the reports list the asset as an exception so the gap is seen and fixed.
 

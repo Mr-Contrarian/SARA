@@ -56,7 +56,9 @@ def test_billing_rows_carry_the_quantity_under_qty(monkeypatch):
     rnd = Round.objects.create(site=site, contract=contract, period_label="P1")
     line = {"contract_number": "C1", "client_wo": "W1", "contractor_wo": "K1", "asset_ref": "A-1",
             "class_name": "Test camera", "rate_variant": "", "frequency_code": "6M", "qty": Decimal("3"),
-            "unit_price": Decimal("10.00"), "total": Decimal("30.00"), "kind": "per_asset"}
+            "unit_price": Decimal("10.00"), "total": Decimal("30.00"), "kind": "asset",
+            "sor_code": "S-1", "subsystem_name": "CCTV", "rate_description": "Camera service",
+            "frequency_months": 6}
     monkeypatch.setattr(billing_api, "lines_for_round", lambda round_id: [line])
     data = rows.billing(rnd.pk)
     assert data.rows[0]["qty"] == Decimal("3") and "quantity" not in data.rows[0]
@@ -112,3 +114,68 @@ def test_round_handover_defect_yes_no_counts_only_defects_raised_in_this_round()
         RoundResult.objects.create(round=this, asset=a, source_return=ret, result="Pass")
     by_ref = {r["asset_ref"]: r["defect_yes_no"] for r in rows.round_handover(this.pk).rows}
     assert by_ref == {earlier_asset.asset_ref: "No", this_asset.asset_ref: "Yes"}
+
+
+def _round_with_lines(monkeypatch, lines):
+    from sara.core.models import Round
+    from sara.modules.billing import api as billing_api
+    contract = make_contract()
+    site = make_site(contract)
+    rnd = Round.objects.create(site=site, contract=contract, period_label="P1")
+    monkeypatch.setattr(billing_api, "lines_for_round", lambda round_id: lines)
+    return rnd
+
+
+def _line(**kw):
+    from decimal import Decimal
+    base = {"contract_number": "C1", "client_wo": "W1", "contractor_wo": "K1", "asset_ref": "A-1",
+            "class_name": "Dome", "rate_variant": "", "frequency_code": "6M", "frequency_months": 6,
+            "qty": Decimal("1"), "unit_price": Decimal("10.00"), "total": Decimal("10.00"), "kind": "asset",
+            "sor_code": "S-1", "subsystem_name": "CCTV", "rate_description": "Dome service"}
+    base.update(kw)
+    return base
+
+
+def test_billing_summary_groups_per_asset_lines_and_skips_lump_sums(monkeypatch):
+    from decimal import Decimal
+    rnd = _round_with_lines(monkeypatch, [
+        _line(asset_ref="A-1"), _line(asset_ref="A-2"),
+        _line(asset_ref="A-3", sor_code="S-2"),
+        _line(asset_ref="A-4", class_name="Box", frequency_months=3, frequency_code="3M"),
+        _line(kind="lump_sum", asset_ref="", total=Decimal("99.00")),
+    ])
+    data = rows.billing_summary(rnd.pk)
+    got = [(r["class"], r["frequency"], r["sor_code"], r["count"], r["total"]) for r in data.rows]
+    assert got == [("Box", "3M", "S-1", 1, Decimal("10.00")),
+                   ("Dome", "6M", "S-1", 2, Decimal("20.00")),
+                   ("Dome", "6M", "S-2", 1, Decimal("10.00"))]
+    assert data.header["total"] == Decimal("40.00")
+
+
+def test_billing_summary_ties_sort_by_variant_then_unit_price(monkeypatch):
+    from decimal import Decimal
+    rnd = _round_with_lines(monkeypatch, [
+        _line(asset_ref="A-1", rate_variant="Small", unit_price=Decimal("48.00"), total=Decimal("48.00")),
+        _line(asset_ref="A-2", rate_variant="Large", unit_price=Decimal("60.00"), total=Decimal("60.00")),
+        _line(asset_ref="A-3", rate_variant="", unit_price=Decimal("70.00"), total=Decimal("70.00")),
+        _line(asset_ref="A-4", rate_variant="Large", unit_price=Decimal("55.00"), total=Decimal("55.00")),
+    ])
+    got = [(r["variant"], r["unit_price"]) for r in rows.billing_summary(rnd.pk).rows]
+    # blank first, then by variant name (Large before Small although Small is cheaper), then by price
+    assert got == [("", Decimal("70.00")), ("Large", Decimal("55.00")), ("Large", Decimal("60.00")),
+                   ("Small", Decimal("48.00"))]
+
+
+def test_billing_summary_sorts_frequencies_by_months_not_by_code_text(monkeypatch):
+    rnd = _round_with_lines(monkeypatch, [
+        _line(asset_ref="A-1", frequency_code="12M", frequency_months=12),
+        _line(asset_ref="A-2", frequency_code="3M", frequency_months=3),
+    ])
+    assert [r["frequency"] for r in rows.billing_summary(rnd.pk).rows] == ["3M", "12M"]  # text order is 12M, 3M
+
+
+def test_location_path_skips_gap_levels_with_their_separator():
+    row = {"_loc": ("Site A", ("B1", "Ground", "-", "Cell 4"))}
+    assert rows.location_path(row, True, "-", "/", (None, None, " ")) == "Site A-B1/Ground Cell 4"
+    assert rows.location_path(row, True, "-", "/", ("", None, None)) == "Site A-B1Ground/Cell 4"
+    assert rows.location_path({"_loc": ("Site A", ("", "Floor"))}, False, "-", "/") == "Floor"

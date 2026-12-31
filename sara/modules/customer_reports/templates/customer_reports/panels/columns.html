@@ -16,6 +16,9 @@
       <br><label><input type="checkbox" name="ps_{{ c.letter }}"{% if c.values.include_site %} checked{% endif %}> Include site name</label>
       <label>after site <input name="psep_{{ c.letter }}" size="3" value="{{ c.values.site_sep }}"></label>
       <label>between levels <input name="lsep_{{ c.letter }}" size="3" value="{{ c.values.level_sep }}"></label>
+      {% for s in c.values.seps %}<br><label>before level {{ forloop.counter|add:1 }}
+        <input name="psep{{ forloop.counter|add:1 }}_{{ c.letter }}" size="3" value="{{ s.text }}"></label>
+        <label><input type="checkbox" name="psame{{ forloop.counter|add:1 }}_{{ c.letter }}"{% if s.same %} checked{% endif %}> Same as level separator</label>{% endfor %}
       {% endif %}</td>
     <td><input name="fixed_{{ c.letter }}" value="{{ c.values.fixed }}" maxlength="500">
       {% if c.errors.fixed %}<br><span class="errorlist" role="alert">{{ c.errors.fixed }}</span>{% endif %}</td>

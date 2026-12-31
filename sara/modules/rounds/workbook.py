@@ -42,6 +42,8 @@ RESULTS = [
     "New asset",
 ]
 
+NEW_ASSET_HELP = "  New asset - the asset is not on the sheet; use it on a blank row (see below)."
+
 HELP_LINES = [
     "How to fill in this workbook",
     "",
@@ -53,7 +55,7 @@ HELP_LINES = [
     "  Not tested - no access - you could not get to the asset (locked room, site restriction).",
     "  Not tested - other - you could not test it for any other reason; say why in Notes.",
     "  Removed - the asset is no longer there. This is the only way to remove an asset.",
-    "  New asset - the asset is not on the sheet; use it on a blank row (see below).",
+    NEW_ASSET_HELP,
     "",
     "To add a new asset: use the first empty row at the bottom of the right subsystem sheet. Fill in the location,",
     "asset class and what you know about the asset, then set Result to New asset.",
@@ -507,7 +509,11 @@ def build(copy, template, version: int, generated_at: datetime):
     ws = wb.create_sheet("Help")
     _protect(ws)
     ws.column_dimensions["A"].width = 120
-    for i, line in enumerate(HELP_LINES, start=1):
+    help_lines = list(HELP_LINES)
+    cond_field = next((c.field for cols in sheet_cols.values() for c in cols if c.key == "condition" and c.field), None)
+    if cond_field is not None and cond_field.help_text:  # brief 4a4 section 10.1 / 11.4
+        help_lines.insert(help_lines.index(NEW_ASSET_HELP) + 1, f"Condition: {cond_field.help_text}")
+    for i, line in enumerate(help_lines, start=1):
         _put(ws, i, 1, line)
     ws["A1"].font = Font(bold=True, size=14)
 

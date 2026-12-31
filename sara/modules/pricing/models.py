@@ -18,6 +18,9 @@ class RateLine(Timestamped):
     variant = models.CharField(max_length=100, blank=True, default="")
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)
     description = models.CharField(max_length=300, blank=True)
+    sor_code = models.CharField(
+        "SOR code", max_length=50, blank=True, default="",
+        help_text="Schedule of Rates code the customer uses for this line; copied onto billing lines.")
 
     class Meta:
         ordering = ["contract_id", "kind", "asset_class__name", "frequency__months", "variant"]

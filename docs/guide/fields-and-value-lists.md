@@ -6,7 +6,7 @@ Fields decide what is recorded about an asset. Description, manufacturer, model,
 
 ## Value lists
 
-A value list has a key, a name and ordered items. Lists are kept in groups so a long set stays tidy. The ready-made list Condition holds Good, Fair and Poor. Items are never deleted: set "retired at" on an item instead. A retired item is no longer offered or accepted on new entries, but assets that already hold it, and any date before it was retired, still accept it.
+A value list has a key, a name and ordered items. Lists are kept in groups so a long set stays tidy. The ready-made list Condition holds the 1 to 5 condition scale, 1 the best. Items are never deleted: set "retired at" on an item instead. A retired item is no longer offered or accepted on new entries, but assets that already hold it, and any date before it was retired, still accept it.
 
 ## Fields
 

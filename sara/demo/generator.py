@@ -21,6 +21,7 @@ from sara.modules.class_library import api as class_api
 from sara.modules.customer_reports import api as customer_reports_api
 from sara.modules.pricing import api as pricing_api
 from sara.modules.quotes import api as quotes_api
+from sara.modules.register_import import api as register_import_api
 from sara.modules.returns import api as returns_api
 from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules import api as rules_api
@@ -95,6 +96,7 @@ def reset() -> None:
     for contract in contracts:
         quotes_api.delete_contract_quotes(contract.pk)
     for site in list(Site.objects.filter(client__code=CLIENT_CODE)):
+        register_import_api.delete_site_runs(site.pk)  # ImportRun.site and .mapping are PROTECT
         billing_api.delete_site_lines(site.pk)
         returns_api.delete_site_results(site.pk)
         Defect.objects.filter(round__site=site).delete()
@@ -219,6 +221,7 @@ def generate(seed: int) -> dict:
                 asset.values["client_asset_id"] = f"CA-{asset.asset_ref}"
             if not ac.container:
                 asset.values["date_installed"] = f"2024-{i % 12 + 1:02d}-15"
+                asset.values["condition"] = str(i % 5 + 1)  # derived, not drawn: the random stream stays as it was
             if code == "DEMO-S1" or not ac.container:
                 asset.full_clean()
                 asset.save()

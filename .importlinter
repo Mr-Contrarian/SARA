@@ -33,6 +33,7 @@ source_modules =
     sara.modules.billing
     sara.modules.reports
     sara.modules.customer_reports
+    sara.modules.register_import
 forbidden_modules =
     sara.modules.class_library.models
     sara.modules.class_library.admin
@@ -51,6 +52,8 @@ forbidden_modules =
     sara.modules.billing.admin
     sara.modules.customer_reports.models
     sara.modules.customer_reports.admin
+    sara.modules.register_import.models
+    sara.modules.register_import.admin
 allow_indirect_imports = True
 ignored_imports =
     sara.modules.class_library.** -> sara.modules.class_library.**
@@ -61,6 +64,7 @@ ignored_imports =
     sara.modules.quotes.** -> sara.modules.quotes.**
     sara.modules.billing.** -> sara.modules.billing.**
     sara.modules.customer_reports.** -> sara.modules.customer_reports.**
+    sara.modules.register_import.** -> sara.modules.register_import.**
 
 [importlinter:contract:rounds-allowed-deps]
 name = Rounds imports nothing from pricing, quotes, reports
@@ -143,6 +147,8 @@ forbidden_modules =
     sara.modules.billing.admin
     sara.modules.customer_reports.models
     sara.modules.customer_reports.admin
+    sara.modules.register_import.models
+    sara.modules.register_import.admin
 
 [importlinter:contract:billing-deps]
 name = Billing imports only returns, rounds, work_order_rules, pricing
@@ -180,3 +186,38 @@ source_modules =
     sara.modules.customer_reports
 forbidden_modules =
     sara.modules.quotes
+
+[importlinter:contract:register-import-deps]
+name = Register import imports core only
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.modules.register_import
+forbidden_modules =
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.billing
+    sara.modules.reports
+    sara.modules.customer_reports
+
+[importlinter:contract:nobody-imports-register-import]
+name = No module imports register_import (the demo may, through its api)
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.core
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.billing
+    sara.modules.reports
+    sara.modules.customer_reports
+forbidden_modules =
+    sara.modules.register_import

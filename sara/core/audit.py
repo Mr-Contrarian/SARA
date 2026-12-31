@@ -69,6 +69,23 @@ def _write(action, instance, before, after):
     )
 
 
+def write_created(instances, user=None):
+    """Audit entries for instances made with bulk_create (which sends no signals): one `create` entry each, the same
+    shape `_post_save` writes. Instances must already have their pk."""
+    from .models import AuditEntry
+
+    with acting_user(user):
+        who = _current_user()
+    AuditEntry.objects.bulk_create(
+        [
+            AuditEntry(user=who, action="create", model=i._meta.label, object_id=str(i.pk), before=None,
+                       after=snapshot(i))
+            for i in instances
+        ],
+        batch_size=500,
+    )
+
+
 def _in_scope(sender):
     # Historical models inside migrations are different classes and are skipped on purpose.
     return sender in audited_models()

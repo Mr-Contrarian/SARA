@@ -282,6 +282,8 @@ class ClientClassCode(Timestamped):
     class_group = models.ForeignKey(ClassGroup, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     asset_class = models.ForeignKey(AssetClass, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     code = models.CharField(max_length=60)
+    barcode_required = models.BooleanField(
+        default=False, help_text="Assets of this class (or group) must carry a barcode (register import, brief 12).")
 
     class Meta:
         ordering = ["client__code", "code"]
@@ -510,6 +512,16 @@ def next_asset_ref():
     with connection.cursor() as cur:
         cur.execute("SELECT nextval(%s)", [ASSET_REF_SEQUENCE])
         return "A%06d" % cur.fetchone()[0]
+
+
+def next_asset_refs(count):
+    """`count` refs taken as one block from the sequence (the numbers `next_asset_ref` would issue one by one)."""
+    if count <= 0:
+        return []
+    with connection.cursor() as cur:
+        cur.execute("SELECT nextval(%s) FROM generate_series(1, %s)", [ASSET_REF_SEQUENCE, count])
+        numbers = sorted(row[0] for row in cur.fetchall())
+    return ["A%06d" % n for n in numbers]
 
 
 class Asset(Timestamped):

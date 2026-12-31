@@ -84,14 +84,14 @@ def test_site_level_names():
 
 def test_retired_items_refused_after_retirement_and_accepted_earlier():
     vl = ValueList.objects.get(key="condition")
-    item = ValueListItem.objects.get(value_list=vl, value="Poor")
+    item = ValueListItem.objects.get(value_list=vl, value="4")
     item.retired_at = datetime(2026, 6, 1, tzinfo=timezone.utc)
     item.save()
     c, cid = cls(), make_contract().client_id
-    assert any("'Poor' is not in list Condition" in m for m in problems(c, {"condition": "Poor"}, client_id=cid))
+    assert any("'4' is not in list Condition" in m for m in problems(c, {"condition": "4"}, client_id=cid))
     early = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    assert clean_values(c, {"condition": "Poor"}, client_id=cid, at=early) == {"condition": "Poor"}
-    assert vl.current_items() == ["Good", "Fair"]
+    assert clean_values(c, {"condition": "4"}, client_id=cid, at=early) == {"condition": "4"}
+    assert vl.current_items() == ["1", "2", "3", "5"]
 
 
 def test_value_list_item_not_deletable_and_key_validated():
@@ -157,17 +157,17 @@ def test_clean_values_each_rule():
     ManufacturerAlias.objects.create(manufacturer=Manufacturer.objects.create(name="Acme"), alias="Acme Ltd")
     out = clean_values(c, {
         "description": "  hi  ", "n": "13.80", "d": "2026-03-04", "y": "Y", "manufacturer": "acme ltd",
-        "condition": "Good", "notes": "   ",
+        "condition": "2", "notes": "   ",
     }, client_id=cid)
     assert out == {"description": "hi", "n": "13.8", "d": "2026-03-04", "y": True,
-                   "manufacturer": "Acme", "condition": "Good"}
+                   "manufacturer": "Acme", "condition": "2"}
     assert clean_values(c, {"n": "1E+1"}, client_id=cid) == {"n": "10"}
     assert clean_values(c, {"y": "NO", "d": datetime(2026, 1, 2).date()}, client_id=cid) == {
         "y": False, "d": "2026-01-02"}
     msgs = problems(c, {"n": "abc", "d": "04/03/2026", "y": "maybe", "condition": "Awful",
                         "manufacturer": "Nobody", "zzz": "1"}, client_id=cid)
     for fragment in ("N: not a number", "D: not a date (YYYY-MM-DD)", "Y: not yes or no",
-                     "Condition: 'Awful' is not in list Condition",
+                     "Condition (1-5): 'Awful' is not in list Condition",
                      "Manufacturer: 'Nobody' is not in list Manufacturers", "unknown field zzz"):
         assert any(fragment in m for m in msgs), fragment
     assert problems(c, {"n": True}, client_id=cid) and problems(c, {"n": "NaN"}, client_id=cid)

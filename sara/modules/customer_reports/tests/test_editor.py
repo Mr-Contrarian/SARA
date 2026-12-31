@@ -331,3 +331,37 @@ def test_layout_reads_columns_formula_and_edges():
     assert [c["formula"] for c in cols] == [False, False, True, False]
     assert layout.read_columns(data, "Missing", 2) == []
     assert layout.read_columns(data, "Data", 1) == []
+
+
+def test_level_separators_same_blank_and_text_round_trip(coord):
+    tpl = make_template(kind="asset_register")
+    coord.post(url(tpl, "columns"), {"src_A": "location_path", "type_A": "text", "lsep_A": "/",
+                                     "psame2_A": "on", "psep2_A": "ignored", "psep3_A": "", "psep4_A": " "})
+    col = tpl.columns.get(letter="A")
+    assert (col.path_separator_2, col.path_separator_3, col.path_separator_4) == (None, "", " ")
+    page = coord.get(url(tpl)).content.decode()
+    assert 'name="psame2_A" checked' in page and 'name="psame3_A"' in page and 'name="psame3_A" checked' not in page
+    other = Client.objects.create(code="OTH", name="Other")
+    coord.post(url(tpl, "copy"), {"client": other.pk})
+    copy = TemplateColumn.objects.get(template__client=other, letter="A")
+    assert (copy.path_separator_2, copy.path_separator_3, copy.path_separator_4) == (None, "", " ")
+
+
+def test_billing_summary_template_offers_total_and_sor_code(coord):
+    tpl = make_template(kind="billing_summary")
+    page = coord.get(url(tpl)).content.decode()
+    assert "SOR code" in page and "Total (sum of the rows)" in page
+    coord.post(url(tpl, "headers"), {"hcell_new": "B4", "hsrc_new": "total", "htype_new": "number"})
+    assert tpl.header_cells.get().source_key == "total"
+    other = make_template(kind="asset_register", name="Reg")
+    coord.post(url(other, "headers"), {"hcell_new": "B4", "hsrc_new": "total", "htype_new": "number"})
+    assert not other.header_cells.exists()
+
+
+def test_billing_summary_preview_is_refused_without_the_billing_right(client):
+    from django.contrib.auth.models import Permission
+    u = get_user_model().objects.create_user("noprice")
+    u.user_permissions.add(Permission.objects.get(codename="change_customertemplate"))
+    client.force_login(u)
+    tpl = make_template(kind="billing_summary")
+    assert client.post(url(tpl, "preview"), {"round": 1}).status_code == 403

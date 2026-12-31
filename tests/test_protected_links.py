@@ -265,6 +265,13 @@ def b_customer_template_client():
     return contract.client, template, [contract]
 
 
+def b_import_run_site():
+    from sara.modules.register_import.models import ImportRun
+
+    site = make_site()
+    return site, ImportRun.objects.create(site=site, file_name="r.xlsx", sheet_name="S"), []
+
+
 BUILDERS = {
     "returns.ReturnRow.asset": b_returnrow_asset,
     "returns.ResultWorkOrder.result": b_workorder_result,
@@ -291,6 +298,7 @@ BUILDERS = {
     "quotes.Quote.contract": b_quote_contract,
     "quotes.QuoteLine.defect": b_quoteline_defect,
     "customer_reports.CustomerTemplate.client": b_customer_template_client,
+    "register_import.ImportRun.site": b_import_run_site,
     "billing.BillingLine.round": b_billing_round,
     "billing.BillingLine.result": b_billing_result,
     "billing.BillingLine.work_order_rule": b_billing_rule,

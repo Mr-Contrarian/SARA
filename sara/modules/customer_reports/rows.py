@@ -132,9 +132,19 @@ def _asset_keys():
     return sources.ASSET + sources.REGISTER_ONLY
 
 
-def location_path(row: dict, include_site=True, site_sep="-", level_sep="/") -> str:
+def location_path(row: dict, include_site=True, site_sep="-", level_sep="/", level_seps=(None, None, None)) -> str:
+    """Site, then the levels. `level_seps` is the text before level 2, 3 and 4 (None = `level_sep`, "" = none).
+    Empty levels and levels equal to the import gap text `-` are skipped with the separator before them (6.3)."""
     site_name, levels = row.get("_loc", ("", ()))
-    path = level_sep.join(x for x in levels if x)
+    seps = (None, *level_seps)
+    path = ""
+    for i, level in enumerate(levels):
+        if not level or level.strip() == "-":
+            continue
+        if path:
+            sep = seps[i] if i < len(seps) else None
+            path += (level_sep if sep is None else sep)
+        path += level
     if include_site and site_name:
         return f"{site_name}{site_sep}{path}" if path else site_name
     return path
@@ -272,14 +282,48 @@ def billing(round_id: int) -> Data:
         desc = x["class_name"] + (f" ({x['rate_variant']})" if x["rate_variant"] else "")
         rows.append({
             "contract_number": x["contract_number"], "client_wo": x["client_wo"], "contractor_wo": x["contractor_wo"],
-            "asset_ref": x["asset_ref"], "class": x["class_name"], "frequency": x["frequency_code"],
-            "description": desc, "qty": x["qty"], "unit_price": x["unit_price"], "line_total": x["total"],
+            "asset_ref": x["asset_ref"], "class": x["class_name"], "sor_code": x["sor_code"],
+            "frequency": x["frequency_code"], "description": desc, "qty": x["qty"], "unit_price": x["unit_price"], "line_total": x["total"],
             "kind": "lump sum" if x["kind"] == "lump_sum" else "per asset",
             "_wos": [x["client_wo"]] if x["client_wo"] else [],
             "contract_name": rnd.contract.name, "round_period": rnd.period_label,
         })
-    return Data(rows, _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client),
-                (rnd.site.code, rnd.period_label), rnd.site.client_id)
+    header = _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client)
+    header["total"] = sum((r["line_total"] for r in rows), Decimal("0"))
+    return Data(rows, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
+
+
+def billing_summary(round_id: int) -> Data:
+    """One row per (client WO, subsystem, class, frequency, variant, unit price, SOR code) over the round's
+    per-asset billing lines (4a4 brief 6.2); sorted by client WO, subsystem, class, frequency months."""
+    rnd = Round.objects.select_related("site", "contract__client").filter(pk=round_id).first()
+    if rnd is None:
+        raise ScopeError("That round does not exist.")
+    groups: dict[tuple, dict] = {}
+    for x in billing_api.lines_for_round(round_id):
+        if x["kind"] != "asset":  # per-asset lines only; lump sums are not summarised
+            continue
+        key = (x["client_wo"], x["subsystem_name"], x["class_name"], x["frequency_months"], x["frequency_code"],
+               x["rate_variant"], x["unit_price"], x["sor_code"])
+        g = groups.get(key)
+        if g is None:
+            g = groups[key] = {
+                "client_wo": x["client_wo"], "contractor_wo": x["contractor_wo"], "contract_number": x["contract_number"],
+                "subsystem": x["subsystem_name"], "class": x["class_name"], "frequency": x["frequency_code"],
+                "variant": x["rate_variant"], "sor_code": x["sor_code"], "rate_description": x["rate_description"],
+                "count": 0, "unit_price": x["unit_price"], "total": Decimal("0"),
+                "_months": x["frequency_months"],
+                "_wos": [x["client_wo"]] if x["client_wo"] else [],
+                "contract_name": rnd.contract.name, "round_period": rnd.period_label,
+            }
+        g["count"] += x["qty"]
+        g["total"] += x["total"]
+    # ties on WO, subsystem, class and frequency: variant (blank first, then by name), then unit price (brief 6.2)
+    out = sorted(groups.values(), key=lambda g: (g["client_wo"], g["subsystem"], g["class"], g["_months"],
+                                                 bool(g["variant"]), g["variant"] or "", g["unit_price"], g["sor_code"]))
+    header = _header(out, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client)
+    header["total"] = sum((r["total"] for r in out), Decimal("0"))
+    return Data(out, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
 
 
 # -- header cells ---------------------------------------------------------------------------------
@@ -325,4 +369,6 @@ def build(kind: str, scope: dict) -> Data:
         return asset_register(scope.get("site_id"), scope.get("contract_id"))
     if kind == kinds.DEFECTS:
         return defects(scope)
+    if kind == kinds.BILLING_SUMMARY:
+        return billing_summary(scope.get("round_id"))
     return billing(scope.get("round_id"))

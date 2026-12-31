@@ -42,7 +42,7 @@ def test_form_has_one_field_per_applicable_field_with_right_widgets(admin):
     for key in ("description", "manufacturer", "model", "serial", "barcode", "condition", "notes", "armed"):
         assert f'name="value__{key}"' in html, key
     assert "value__lens" not in html and "value__wired" not in html
-    assert '<select name="value__condition"' in html and '<option value="Good">' in html
+    assert '<select name="value__condition"' in html and '<option value="1">' in html
     assert '<option value="Acme">' in html
     assert 'type="checkbox" name="value__armed"' in html
     assert 'type="text" name="value__model"' in html
@@ -52,11 +52,11 @@ def test_form_has_one_field_per_applicable_field_with_right_widgets(admin):
 def test_post_saves_normalised_values_and_shows_errors(admin):
     asset = make_asset(asset_class=klass("Cam"))
     url = f"/admin/core/asset/{asset.pk}/change/"
-    ok = admin.post(url, post_data(asset, value__model="  M9 ", value__condition="Fair"))
+    ok = admin.post(url, post_data(asset, value__model="  M9 ", value__condition="3"))
     assert ok.status_code == 302
     asset.refresh_from_db()
     assert asset.values["model"] == "M9" and asset.values["description"] == "Edited"
-    assert asset.values["condition"] == "Fair"
+    assert asset.values["condition"] == "3"
     page = admin.post(url, post_data(asset, value__condition="Terrible"))
     assert page.status_code == 200 and "Select a valid choice" in page.content.decode()  # a Select refuses it
     Field.objects.create(key="volts", label="Volts", type="number", audience="customer")
@@ -137,5 +137,5 @@ def test_value_list_items_inline_cannot_delete_and_can_retire(admin):
     vl = ValueList.objects.get(key="condition")
     html = admin.get(f"/admin/core/valuelist/{vl.pk}/change/").content.decode()
     assert "items-0-value" in html and "items-0-DELETE" not in html
-    assert ValueListItem.objects.filter(value_list=vl).count() == 3
+    assert ValueListItem.objects.filter(value_list=vl).count() == 5
     assert Asset.objects.count() == 0

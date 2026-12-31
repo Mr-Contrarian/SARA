@@ -1,0 +1,13 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Stale import - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Stale run" %}
+<h1>Stale import</h1>
+<p>{{ run.file_name }} for {{ run.site }} was staged more than 7 days ago and was never imported.</p>
+<div class="page-actions">
+  <a class="btn" href="{% url 'register_import:map' run.pk %}">Continue anyway</a>
+  <form method="post" action="{% url 'register_import:delete' run.pk %}" class="inline-form">{% csrf_token %}<button type="submit" class="btn">Delete run</button></form>
+</div>
+</div>
+{% endblock %}

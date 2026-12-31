@@ -397,7 +397,11 @@ Business Central (resource groups, work types, project-specific prices) handle i
 4. Billing Report: per round, per work order, priced lines and lump sums with totals;
    exceptions listed separately.
 5. Billing Export: CSV of billing lines for ERP import (contract no., client WO, contractor WO,
-   asset ref, class, frequency, qty, unit price, total; lump sums as one line per rule).
+   asset ref, class, SOR code, frequency, qty, unit price, total; lump sums as one line per rule).
+   Each line carries the customer's SOR code and rate description from its rate line (4a4).
+6. Billing summary (4a4, customer templates only): per round, one row per client WO, subsystem,
+   class, frequency, variant, unit price and SOR code, with the count and count x unit price;
+   lump sums are not summarised; the header `total` is the sum of the rows.
 
 Customer report templates (built in stage 4a3, section 13): a client's own Excel template for the
 round handover, asset register, defect report or billing report is uploaded once and filled from

@@ -7,7 +7,7 @@ from decimal import Decimal
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-CSV_COLUMNS = ["contract_number", "client_wo", "contractor_wo", "asset_ref", "client_asset_id", "class",
+CSV_COLUMNS = ["contract_number", "client_wo", "contractor_wo", "asset_ref", "client_asset_id", "class", "sor_code",
                "client_group_code", "client_class_code", "frequency", "variant", "qty", "unit_price", "total", "kind"]
 
 
@@ -63,6 +63,6 @@ def billing_csv(lines: list[dict]) -> bytes:
     writer.writerow(CSV_COLUMNS)
     for x in lines:
         writer.writerow([x["contract_number"], x["client_wo"], x["contractor_wo"], x["asset_ref"], x["client_asset_id"],
-                         x["class_name"], x["client_group_code"], x["client_class_code"], x["frequency_code"],
+                         x["class_name"], x["sor_code"], x["client_group_code"], x["client_class_code"], x["frequency_code"],
                          x["rate_variant"], x["qty"], x["unit_price"], x["total"], x["kind"]])
     return b"\xef\xbb\xbf" + buf.getvalue().encode("utf-8")
