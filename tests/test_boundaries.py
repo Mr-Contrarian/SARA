@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1] / "sara"
-MODULES = ["class_library", "work_order_rules", "rounds", "returns", "pricing", "quotes", "billing", "reports"]
+MODULES = ["class_library", "work_order_rules", "rounds", "returns", "pricing", "quotes", "billing", "reports", "register_import"]
 ALLOWED_FILES = {"api", "events"}
 
 

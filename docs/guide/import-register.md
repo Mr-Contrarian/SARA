@@ -1,0 +1,35 @@
+# Import a register
+
+## Overview
+
+When you win a site that already has its asset register in a spreadsheet, you do not retype it. Upload the spreadsheet once, say which column is which, fix what does not match, and import. The site then has a register, and SARA generates its round workbooks from it. Import only adds assets: it does not update a site's existing register, and it does not bring in service history, defects or results.
+
+Open Setup > Import register (Coordinator and Admin). The steps are Upload, Map, Resolve, Preview, Import and Result. Each step can go back.
+
+## Prepare the file
+
+The file is an .xlsx or .xlsm workbook. Macros never run. Formula cells give the value Excel last saved: if SARA warns that some formula cells have no saved value, open the file in Excel, save it, and upload it again. The sheet may have a title above the headings; you say which row holds the headings. A sheet may have up to 5000 data rows: split a bigger one. The client, the site, the subsystems, the classes' groups and the fields the file needs must already exist in SARA; import never creates them (it can add a class, a list item or a manufacturer you approve).
+
+## Map the columns
+
+Every heading in the file is listed with three sample values. Choose what each one is: Level 1 to Level 4, Subsystem, Class, the client's group or class code, Rate variant, one of SARA's fields, or Ignore. Level 1 and Class are required. Save the mapping under a name; SARA reuses it for the client's next site when the new file has the same headings. Mapping is by heading text, never by column letter.
+
+## Resolve what does not match
+
+SARA reads every row and lists what it could not match. A class it does not know is answered with Use class (the spelling becomes a class alias) or Create class. A list value it does not know is answered with Use item or Add to the list; the answer is remembered on the mapping. An unknown manufacturer is added on import, or you can pick an existing one (it becomes a manufacturer alias). Create class and Add to the list need the right to change the class tree and the value lists; a Coordinator uses the existing ones.
+
+## Gap text
+
+A blank location level followed by a filled one is filled with the mapping's gap text, `-` by default, so every location has no gaps. Trailing blank levels stay blank. Customer templates leave the gap text out of the location path.
+
+## Skipped rows
+
+The preview lists every row error with its row number, heading and message. Tick Skip rows with errors to import the rest. Download skipped rows gives the skipped rows as they were in the file, with a last column Why skipped.
+
+## Undo an import
+
+Undo import removes the assets and the locations the import created, as long as none of those assets is in a round, has a result or has a defect. Classes, list items, manufacturers, codes and aliases stay. Once a round is planned from the assets, the import cannot be undone.
+
+## Reuse a mapping
+
+A saved mapping belongs to the client. When you upload a file for another site of that client and every heading the mapping uses is in the heading row, the mapping is picked for you and the remembered list answers apply, so there is little left to resolve.
