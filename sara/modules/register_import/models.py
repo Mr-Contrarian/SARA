@@ -138,6 +138,8 @@ class ImportRun(Timestamped):
         default=list, blank=True, help_text="Every barcode the import changed: row, asset_ref, old, new.")
     asset_ids = models.JSONField(default=list, blank=True)
     created_location_ids = models.JSONField(default=list, blank=True)
+    created_class_ids = models.JSONField(
+        default=list, blank=True, help_text="Classes this import created; only the demo reset reads it.")
     imported_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

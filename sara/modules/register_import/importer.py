@@ -8,7 +8,7 @@ from django.db.models import Max
 from django.utils import timezone
 from openpyxl import Workbook
 
-from sara.core.assets import create_asset
+from sara.core.assets import create_assets, create_locations
 from sara.core.models import (
     Asset, AssetClass, AssetClassAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, ValueListItem,
 )
@@ -130,34 +130,23 @@ def run_import(run, user=None):
     _save_aliases(run, answers)
 
     # locations, left to right
-    locations, created = {}, []
-    existing = {(loc.level1, loc.level2, loc.level3, loc.level4): loc for loc in Location.objects.filter(site=site)}
-    for planned in plan.kept:
-        levels = planned.levels
-        if levels in locations:
-            continue
-        loc = existing.get(levels)
-        if loc is None:
-            loc = Location.objects.create(
-                site=site, level1=levels[0], level2=levels[1], level3=levels[2], level4=levels[3])
-            created.append(loc.pk)
-        locations[levels] = loc
+    # Rows were validated in memory by `analyse` (the same ValueCleaner rules as clean_values, container barcode
+    # rule included), so locations and assets go in as batches with their audit entries (brief 4.4, 9.17).
+    existing = {(loc.level1, loc.level2, loc.level3, loc.level4): loc.pk for loc in Location.objects.filter(site=site)}
+    fresh = list(dict.fromkeys(p.levels for p in plan.kept if p.levels not in existing))
+    made = create_locations(site.pk, fresh, user=user)
+    created = [loc.pk for loc in made]
+    location_id = {**existing, **{levels: loc.pk for levels, loc in zip(fresh, made)}}
 
     # assets
-    asset_ids = []
-    for planned in plan.kept:
-        class_id = planned.class_id if planned.class_id else made_class[planned.new_class].pk
-        try:
-            asset = create_asset(
-                site.pk, locations[planned.levels].pk, class_id, planned.values, user=user,
-                rate_variant=planned.rate_variant)
-        except ValidationError as exc:
-            raise ValidationError([f"Row {planned.number}: {m}" for m in exc.messages]) from exc
-        asset_ids.append(asset.pk)
-    ref_of = {planned.number: asset_id for planned, asset_id in zip(plan.kept, asset_ids)}
-    refs = dict(Asset.objects.filter(pk__in=asset_ids).values_list("pk", "asset_ref"))
-    barcode_changes = [
-        {"row": n, "asset_ref": refs[ref_of[n]], "old": old, "new": new} for n, old, new in plan.barcode_changes]
+    assets = create_assets(
+        [(site.pk, location_id[p.levels], p.class_id if p.class_id else made_class[p.new_class].pk, p.values,
+          p.rate_variant) for p in plan.kept],
+        user=user,
+    )
+    asset_ids = [a.pk for a in assets]
+    ref_of = {p.number: a.asset_ref for p, a in zip(plan.kept, assets)}
+    barcode_changes = [{"row": n, "asset_ref": ref_of[n], "old": old, "new": new} for n, old, new in plan.barcode_changes]
 
     cells_of = {x.number: x.cells for x in sheet.rows}
     skipped = [
@@ -168,6 +157,7 @@ def run_import(run, user=None):
     run.imported_at = timezone.now()
     run.asset_ids = asset_ids
     run.created_location_ids = created
+    run.created_class_ids = sorted(c.pk for c in made_class.values())
     run.skipped_rows = skipped
     run.barcode_changes = barcode_changes
     run.counts = {

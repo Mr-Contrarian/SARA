@@ -514,6 +514,16 @@ def next_asset_ref():
         return "A%06d" % cur.fetchone()[0]
 
 
+def next_asset_refs(count):
+    """`count` refs taken as one block from the sequence (the numbers `next_asset_ref` would issue one by one)."""
+    if count <= 0:
+        return []
+    with connection.cursor() as cur:
+        cur.execute("SELECT nextval(%s) FROM generate_series(1, %s)", [ASSET_REF_SEQUENCE, count])
+        numbers = sorted(row[0] for row in cur.fetchall())
+    return ["A%06d" % n for n in numbers]
+
+
 class Asset(Timestamped):
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"

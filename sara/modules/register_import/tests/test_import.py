@@ -141,20 +141,19 @@ def test_unresolved_questions_block(world):
 
 
 def test_a_failure_part_way_writes_nothing(world, monkeypatch):
-    calls = []
-    real = importer.create_asset
+    real = importer.create_assets
 
-    def flaky(*a, **k):
-        calls.append(1)
-        if len(calls) == 2:
-            raise ValidationError("boom")
-        return real(*a, **k)
+    def flaky(rows, user=None):
+        real(rows, user=user)  # the assets are written, then something else goes wrong
+        raise ValidationError("boom")
 
-    monkeypatch.setattr(importer, "create_asset", flaky)
+    monkeypatch.setattr(importer, "create_assets", flaky)
     run = stage(world, [row(b="B1"), row(b="B2"), row(b="B3")], {"list_values": {}})
-    with pytest.raises(ValidationError, match="Row 3: boom"):
+    with pytest.raises(ValidationError, match="boom"):
         importer.run_import(run)
     assert not Asset.objects.exists() and not Location.objects.exists()
+    assert not AuditEntry.objects.filter(model__in=["core.Asset", "core.Location"]).exists()
+    assert ImportRun.objects.get(pk=run.pk).status == "staged"
 
 
 def test_skipped_rows_file(world):
@@ -197,16 +196,55 @@ def test_undo_refused_when_an_asset_has_a_defect(world):
     assert Asset.objects.count() == 1 and ImportRun.objects.get(pk=run.pk).status == "imported"
 
 
-def test_1500_rows_import_in_under_20_seconds(world):
+def test_1500_rows_preview_and_import_in_under_20_seconds(world):
+    """Brief 4.4: preview (the analysis the preview screen shows) plus import of a generated 1500-row file, with
+    assets already on the client (so the barcode lookups are real), in under 20 s; and the work does not grow a
+    query per row (lookups are read once, assets and audit entries go in as batches)."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
     cs = conds()
-    rows = [row(b=f"B{i % 30}", f=f"F{i % 7}", bc=f"BC{i}", cond=cs[i % len(cs)], make="Acme") for i in range(1500)]
     Manufacturer.objects.get_or_create(name="Acme")
+    other = make_site(client=world["client"])
+    old = Location.objects.create(site=other, level1="Old")
+    for i in range(300):  # existing register on another site of the client
+        Asset.objects.create(site=other, location=old, asset_class=world["cam"], values={"barcode": f"OLD{i}"})
+    rows = [row(b=f"B{i % 30}", f=f"F{i % 7}", bc=f"BC{i}", cond=cs[i % len(cs)], make="Acme") for i in range(1500)]
     run = stage(world, rows)
     start = time.monotonic()
-    done = importer.run_import(run)
+    with CaptureQueriesContext(connection) as preview_queries:
+        _sheet, plan = importer.plan_for(run)
+    preview_time = time.monotonic() - start
+    assert plan.rows_read == 1500 and not plan.error_rows and not plan.unresolved
+    mid = time.monotonic()
+    with CaptureQueriesContext(connection) as import_queries:
+        done = importer.run_import(run)
     elapsed = time.monotonic() - start
     assert done.counts["assets"] == 1500
-    assert elapsed < 20, f"import took {elapsed:.1f}s"
+    assert elapsed < 20, f"preview {preview_time:.1f}s + import {time.monotonic() - mid:.1f}s"
+    assert len(preview_queries) < 60, len(preview_queries)
+    assert len(import_queries) < 120, len(import_queries)  # the import analyses again, then writes in batches
+    # every asset and location has its audit entry and a ref from one block
+    made = AuditEntry.objects.filter(action="create")
+    assert made.filter(model="core.Asset", object_id__in=[str(a) for a in done.asset_ids]).count() == 1500
+    assert made.filter(model="core.Location", object_id__in=[str(a) for a in done.created_location_ids]).count() \
+        == len(done.created_location_ids) == 210
+    refs = sorted(Asset.objects.filter(pk__in=done.asset_ids).values_list("asset_ref", flat=True))
+    assert int(refs[-1][1:]) - int(refs[0][1:]) == 1499
+
+
+def test_bulk_audit_entry_matches_the_one_a_save_writes(world):
+    """The bulk path writes the same audit shape a normal save does (brief 9.17)."""
+    from sara.core.assets import create_asset
+
+    user = None
+    normal = create_asset(world["site"].pk, Location.objects.create(site=world["site"], level1="X").pk,
+                          world["cam"].pk, {}, user=user)
+    done = importer.run_import(stage(world, [row(b="B1")]))
+    bulk = AuditEntry.objects.get(model="core.Asset", object_id=str(done.asset_ids[0]))
+    saved = AuditEntry.objects.get(model="core.Asset", object_id=str(normal.pk))
+    assert (bulk.action, sorted(bulk.after), bulk.before) == (saved.action, sorted(saved.after), saved.before)
+    assert bulk.after["asset_ref"] == Asset.objects.get(pk=done.asset_ids[0]).asset_ref
 
 
 def test_substitute_import_stores_barcode_changes_and_offers_the_xlsx(world):
@@ -230,3 +268,22 @@ def test_substitute_import_stores_barcode_changes_and_offers_the_xlsx(world):
 def test_refuse_mode_stores_no_barcode_changes(world):
     done = importer.run_import(stage(world, [row(bc="A"), row(b="B2", bc="B")]))
     assert done.barcode_changes == []
+
+
+def test_delete_site_runs_removes_runs_files_and_unused_created_classes(world):
+    from sara.modules.register_import import api
+    answers = {"classes": {"cctv|ptz": {"action": "create", "name": "PTZ camera", "group_id": world["root"].pk}}}
+    run = importer.run_import(stage(world, [row(cls="PTZ")], answers))
+    path = run.file.path
+    ptz = AssetClass.objects.get(name="PTZ camera")
+    assert run.created_class_ids == [ptz.pk]
+    other = make_site(client=world["client"])
+    kept = stage(world, [row(b="B9")], site=other)
+    Asset.objects.filter(site=world["site"]).delete()
+    assert api.delete_site_runs(world["site"].pk) == {"runs": 1, "classes": 1}
+    import os
+    assert not os.path.exists(path) and not AssetClass.objects.filter(pk=ptz.pk).exists()
+    assert ImportRun.objects.filter(pk=kept.pk).exists()  # another site's run is left alone
+    assert world["cam"].pk and AssetClass.objects.filter(pk=world["cam"].pk).exists()
+    Location.objects.filter(site=world["site"]).delete()
+    world["site"].delete()  # the run no longer blocks the site (ImportRun.site is PROTECT)

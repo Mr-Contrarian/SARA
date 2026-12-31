@@ -123,7 +123,7 @@ class _World:
     def __init__(self, mapping, site):
         self.mapping, self.site = mapping, site
         self.client_id = site.client_id
-        self.cleaner = ValueCleaner(client_id=self.client_id)
+        self.cleaner = ValueCleaner(client_id=self.client_id, bulk=True)
         self.groups = {g.pk: g for g in ClassGroup.objects.all()}
         self.root_of = {}
         for gid in self.groups:
@@ -149,7 +149,7 @@ class _World:
             else:
                 self.group_codes[c.class_group_id] = c.code
         self.fields = self.cleaner.by_key
-        self.retired = {}
+        self._retired = {}  # list field pk -> lower-cased retired items, read once
         self.substitute = mapping.repeated_barcodes == "substitute"
         self.required_groups = {c.class_group_id for c in ClientClassCode.objects.filter(
             client_id=self.client_id, barcode_required=True, class_group__isnull=False)}
@@ -185,7 +185,11 @@ class _World:
         live = {v.lower() for v in self.cleaner.items(fld)}
         if wanted in live:
             return False
-        return fld.value_list.items.filter(value__iexact=value.strip(), retired_at__isnull=False).exists()
+        if fld.pk not in self._retired:
+            self._retired[fld.pk] = {
+                v.strip().lower() for v in fld.value_list.items.filter(retired_at__isnull=False).values_list(
+                    "value", flat=True)}
+        return wanted in self._retired[fld.pk]
 
 
 def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_errors: bool = False) -> Plan:

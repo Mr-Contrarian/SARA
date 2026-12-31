@@ -85,8 +85,12 @@ class ValueCleaner:
     Same rules and messages as `clean_values`; fields, field applicability, list items and manufacturers are
     read once instead of once per value."""
 
-    def __init__(self, *, client_id, at=None):
-        self.client_id, self.at = client_id, at
+    def __init__(self, *, client_id, at=None, bulk=False):
+        """`bulk=True` (the register import): the client's existing values of unique fields and the manufacturers
+        and their aliases are each read once, in one query, instead of one query per value. Same results."""
+        self.client_id, self.at, self.bulk = client_id, at, bulk
+        self._taken = None  # bulk: {field key: {lower value: first asset ref}}
+        self._make_names = None  # bulk: (names, aliases), each lower text -> manufacturer name
         self.by_key = {
             f.key: f
             for f in Field.objects.filter(active=True).select_related("value_list").prefetch_related(
@@ -122,8 +126,44 @@ class ValueCleaner:
     def manufacturer(self, value):
         wanted = str(value).strip().lower()
         if wanted not in self._makes:
-            self._makes[wanted] = _manufacturer(value)
+            if self.bulk:
+                if self._make_names is None:
+                    self._make_names = (
+                        {m.name.strip().lower(): m.name for m in Manufacturer.objects.order_by("-pk")},
+                        {a.alias.strip().lower(): a.manufacturer.name
+                         for a in ManufacturerAlias.objects.select_related("manufacturer").order_by("-pk")},
+                    )
+                names, aliases = self._make_names
+                self._makes[wanted] = names.get(wanted) or aliases.get(wanted)
+            else:
+                self._makes[wanted] = _manufacturer(value)
         return self._makes[wanted]
+
+    def _clash(self, field, value, asset_id):
+        """The asset ref of the first active asset of the client holding `value` in this unique field (case
+        ignored), or None."""
+        if not self.bulk or asset_id is not None:
+            clash = (
+                Asset.objects.filter(
+                    site__client_id=self.client_id, status=Asset.Status.ACTIVE,
+                    **{f"values__{field.key}__iexact": value},
+                )
+                .exclude(pk=asset_id)
+                .order_by("asset_ref")
+                .first()
+            )
+            return clash.asset_ref if clash is not None else None
+        if self._taken is None:
+            keys = [k for k, f in self.by_key.items() if f.unique]
+            self._taken = {k: {} for k in keys}
+            if keys:
+                rows = Asset.objects.filter(site__client_id=self.client_id, status=Asset.Status.ACTIVE).order_by(
+                    "asset_ref").values_list("asset_ref", *[f"values__{k}" for k in keys])
+                for ref, *held in rows.iterator():
+                    for key, text in zip(keys, held):
+                        if text is not None:
+                            self._taken[key].setdefault(str(text).lower(), ref)
+        return self._taken.get(field.key, {}).get(str(value).lower())
 
     def clean(self, asset_class, values, asset_id=None):
         out, problems = {}, []
@@ -169,17 +209,9 @@ class ValueCleaner:
                 problems.append(str(e))
                 continue
             if field.unique:
-                clash = (
-                    Asset.objects.filter(
-                        site__client_id=self.client_id, status=Asset.Status.ACTIVE,
-                        **{f"values__{key}__iexact": value},
-                    )
-                    .exclude(pk=asset_id)
-                    .order_by("asset_ref")
-                    .first()
-                )
+                clash = self._clash(field, value, asset_id)
                 if clash is not None:
-                    problems.append(f"{label} {value} is already used by {clash.asset_ref}")
+                    problems.append(f"{label} {value} is already used by {clash}")
                     continue
             out[key] = value
         if problems:
