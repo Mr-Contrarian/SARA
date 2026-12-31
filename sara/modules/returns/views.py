@@ -130,8 +130,9 @@ def return_detail(request, return_id):
     if can_change:
         actions = [
             {"label": "Approve", "url": reverse("returns:approve", args=[ret.pk]), "method": "post", "primary": True},
-            {"label": "Send back to technician", "url": reverse("returns:send_back", args=[ret.pk]), "method": "get",
-             "primary": False},
+            *([] if ret.source == Return.Source.COMPLETED else [
+                {"label": "Send back to technician", "url": reverse("returns:send_back", args=[ret.pk]),
+                 "method": "get", "primary": False}]),
             {"label": "Reject", "url": reverse("returns:reject", args=[ret.pk]), "method": "get", "primary": False},
         ]
     if ret.sent_back_file:
