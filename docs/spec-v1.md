@@ -402,6 +402,12 @@ Business Central (resource groups, work types, project-specific prices) handle i
 6. Billing summary (4a4, customer templates only): per round, one row per client WO, subsystem,
    class, frequency, variant, unit price and SOR code, with the count and count x unit price;
    lump sums are not summarised; the header `total` is the sum of the rows.
+7. Service summary (4a5-1): serviced assets counted per site, client work order, subsystem, class and
+   frequency, from approved returns (a result without a work order shows as `(no work order)`). The
+   customer template `service_summary` takes a round scope or a site scope (all results of the site's
+   rounds) with the same counts as the report, written as numbers. Round reports take their work
+   order numbers from the round (set per round: imported from a sheet or typed in a grid), which
+   are fixed once a return is approved.
 
 Customer report templates (built in stage 4a3, section 13): a client's own Excel template for the
 round handover, asset register, defect report or billing report is uploaded once and filled from
@@ -688,6 +694,10 @@ pass before any commit to a stage branch and before every merge to main.
    typed in a grid; a rule's own numbers seed the first round) and round reports take them from
    the round. A Service summary report counts serviced assets per site, client work order,
    subsystem, class and frequency (the report Caleb needs most). Brief: docs/briefs/stage-4a5-1.md.
+   Accept: scenario step 12. A numbers sheet lists `No rule for <subsystem> <frequency>.` lines
+   without blocking Save (the matched lines save); `Two numbers for <subsystem> <frequency>.`
+   saves nothing. The round screen links `Import numbers` and `Import a completed workbook`
+   (Coordinators and Admins). 1500 completed rows preview and stage in under 20 s.
    4a5-2. Reference sheets in: a simple rate card import (class, frequency, unit price; SOR code
    optional, Caleb: SOR codes are not important); a task list import from a job plan sheet
    (subsystem, class, frequency, task number, task text, active flag) into site task lists; a

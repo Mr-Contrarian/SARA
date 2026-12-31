@@ -16,7 +16,8 @@ from django.utils import timezone
 
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
-from sara.core.audit import acting_user
+from sara.core import fields as core_fields
+from sara.core.audit import acting, acting_user, write_created
 from sara.core.models import (
     Asset, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
 )
@@ -24,6 +25,7 @@ from sara.core.models import (
 from . import evaluate as ev_mod
 from . import events
 from . import reader
+from .counts import service_counts  # noqa: F401 - public, see counts.py
 from .models import Return, ReturnException, ReturnRow, ResultWorkOrder, RoundResult
 
 
@@ -66,6 +68,88 @@ def stage_return(copy_id: int, data: bytes, user, file_name: str = "") -> int:
     return ret.pk
 
 
+SEND_BACK_REFUSED = "Send back works only for SARA's own workbooks."
+UNKNOWN_SHEET = "Unknown"
+
+
+def stage_rows(copy_id: int, rows: list[dict], data: bytes, user, file_name: str = "") -> int:
+    """Stage rows read from a contractor's completed workbook as a Return (stage 4a5-1 brief 3.7, 7.2, 7.3).
+
+    Each row is {"number": sheet row number, "ref": the SARA asset ref of the matched asset or "",
+    "cells": {column key: text}}; the cells hold every mapped key (blank text for an empty cell), so the
+    mapped keys are known. Refuses like `stage_return` (nothing stored). `data` is the uploaded file."""
+    info = rounds_api.copy_info(copy_id)
+    if info["status"] == "void":
+        raise ValidationError("This copy is void.")
+    if info["status"] == "imported":
+        raise ValidationError("This copy is already imported.")
+    if Return.objects.filter(copy_id=copy_id, status=Return.Status.STAGED).exists():
+        raise ValidationError(f"Copy {info['copy_number']} already has a return waiting for review. Reject it first.")
+    keys: list[str] = []
+    for row in rows:
+        keys += [k for k in row["cells"] if k not in keys]
+    with acting_user(user), transaction.atomic():
+        ret = Return(copy_id=copy_id, uploaded_by=user, original_name=file_name[:255],
+                     source=Return.Source.COMPLETED, sheet_keys=keys)
+        ret.file.save(f"completed_{info['site_code']}_copy{info['copy_number']}.xlsx", ContentFile(data), save=False)
+        ret.save()
+        rounds_api.set_copy_status(copy_id, "returned")
+        _store_completed_rows(ret, copy_id, rows, keys)
+        _refresh(ret)
+        ret.checked_at = timezone.now()
+        ret.save()
+    return ret.pk
+
+
+def _store_completed_rows(ret, copy_id, rows, keys):
+    texts = ev_mod.AssetTexts()
+    site_ref = core_fields.field_for_role("site_ref")
+    compared = [k for k in keys if k not in rounds_api.ENTRY_KEYS and k != "subsystem"
+                and k != getattr(site_ref, "key", None)]
+    on_copy = {a.asset_ref: a for a in Asset.objects.filter(pk__in=rounds_api.copy_asset_ids(copy_id)).select_related(
+        "location", "asset_class", "parent")}
+    seen, made = set(), []
+    others = {}  # refs not on the copy, looked up once
+    missing = {item["ref"] for item in rows if item["ref"] and item["ref"] not in on_copy}
+    if missing:
+        others = {a.asset_ref: a for a in Asset.objects.filter(asset_ref__in=missing).select_related("asset_class")}
+    for item in rows:
+        cells = {k: v.strip() for k, v in item["cells"].items() if v and v.strip()}
+        ref = item["ref"]
+        asset = on_copy.get(ref) if ref else None
+        sheet = ""
+        if ref:
+            owner = asset or others.get(ref)
+            if owner is not None:
+                sheet = texts.root_title(owner.asset_class)
+        if not sheet and cells.get("subsystem"):
+            sheet = reader.sheet_title(cells["subsystem"])
+        if ref:
+            ok = True
+            if asset is not None:
+                current = texts.of(asset, compared)
+                ok = all(not cells.get(k) or cells[k] == current.get(k, "") for k in compared)
+            kind = ReturnRow.Kind.RESULT if cells.get("result") else (
+                ReturnRow.Kind.BLANK if ok else ReturnRow.Kind.CHANGED_ONLY)
+            cells["asset_ref"] = ref
+            if asset is not None:
+                if ref in seen:
+                    cells["_duplicate"] = True
+                seen.add(ref)
+            elif kind == ReturnRow.Kind.BLANK:
+                kind = ReturnRow.Kind.RESULT
+            made.append(ReturnRow(
+                return_ref=ret, sheet=sheet or UNKNOWN_SHEET, row_number=item["number"], asset=asset, cells=cells,
+                checksum_ok=ok, kind=kind))
+        elif any(v for k, v in cells.items() if k != "subsystem"):
+            made.append(ReturnRow(
+                return_ref=ret, sheet=sheet or UNKNOWN_SHEET, row_number=item["number"], cells=cells,
+                checksum_ok=None, kind=ReturnRow.Kind.NEW))
+    if made:  # one insert and one block of audit entries, not a pair of writes per row
+        ReturnRow.objects.bulk_create(made, batch_size=500)
+        write_created(made, user=acting.get())
+
+
 def _store_rows(ret, copy_id, sheets):
     on_copy = {a.asset_ref: a for a in Asset.objects.filter(pk__in=rounds_api.copy_asset_ids(copy_id))}
     seen = set()
@@ -101,7 +185,7 @@ def _refresh(ret):
     """Run the checks, bring the stored exceptions in step with them, return the evaluations."""
     evals = ev_mod.evaluate(ret)
     existing = {(e.row_id, e.kind, e.message): e for e in ret.exceptions.all()}
-    keep = set()
+    keep, new = set(), []
     for ev in evals:
         prefix = f"{ev.row.sheet} row {ev.row.row_number}: "
         for fnd in sorted(ev.findings, key=lambda x: ev_mod.RANK[x.kind]):
@@ -110,12 +194,15 @@ def _refresh(ret):
                 continue
             keep.add(key)
             if key not in existing:
-                existing[key] = ReturnException.objects.create(
+                new.append(ReturnException(
                     return_ref=ret, row=ev.row, kind=fnd.kind, message=key[2], actions=ev_mod.KINDS[fnd.kind],
-                    column_key=fnd.column)
+                    column_key=fnd.column))
             elif existing[key].column_key != fnd.column:
                 existing[key].column_key = fnd.column
                 existing[key].save()
+    if new:  # one insert and one block of audit entries, not a pair of writes per finding
+        ReturnException.objects.bulk_create(new, batch_size=500)
+        write_created(new, user=acting.get())
     for key, exc in existing.items():
         if key not in keep:
             exc.delete()
@@ -323,6 +410,8 @@ def open_marked_count(return_id: int) -> int:
 def send_back(return_id: int, user) -> int:
     """Mark the technician's file with the open exceptions, store it, then reject the return."""
     ret = _staged(return_id)
+    if ret.source == Return.Source.COMPLETED:
+        raise ValidationError(SEND_BACK_REFUSED)
     with acting_user(user), transaction.atomic():
         data, _n = _annotated(ret)
         ret.sent_back_file.save(sent_back_name(ret), ContentFile(data), save=False)
@@ -341,9 +430,17 @@ def review(return_id: int) -> dict:
     ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
     evals = ev_mod.evaluate(ret)  # also merges the provider kinds into RANK
     ctx = ev_mod.Ctx(ret)
-    order = {s.title: i for i, s in enumerate(reader.read_sheets(reader.load(ev_mod._file_bytes(ret))))}
+    if ret.source == Return.Source.COMPLETED:  # the contractor's file has no SARA sheets: order by first appearance
+        order = {}
+        for title in ret.rows.order_by("id").values_list("sheet", flat=True):
+            order.setdefault(title, len(order))
+    else:
+        order = {s.title: i for i, s in enumerate(reader.read_sheets(reader.load(ev_mod._file_bytes(ret))))}
     freq = {f.pk: f for f in Frequency.objects.all()}
     rules = {r["id"]: r for r in rules_api.list_rules(ctx.contract.pk)}
+    for rule_id, nums in rules_api.round_numbers(ret.copy.round_id).items():  # the round's own numbers (4a5-1)
+        if rule_id in rules:
+            rules[rule_id] = {**rules[rule_id], **nums}
     exceptions = [{
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
         "actions": e.actions, "resolution": e.resolution, "picked_id": e.picked_id,
@@ -488,6 +585,7 @@ def _apply(ret, evals, user):
         if e.parent_barcode is not None:
             set_parent(asset, e.parent_barcode)
         asset.save()
+        ctx.__dict__.pop("containers", None)  # a changed asset (barcode, place, class) invalidates the parent lookup
         e.asset = asset
         counts["changed_assets"] += 1
     for text, mid in picked.values():
@@ -548,8 +646,11 @@ def result_work_orders(round_id: int) -> list[dict]:
     rows = ResultWorkOrder.objects.filter(result__round_id=round_id).select_related(
         "result__asset", "frequency", "rule")
     out = sorted(rows, key=lambda r: (r.result.asset.asset_ref, r.frequency.months))
+    own = rules_api.round_numbers(round_id)  # a rule with no row on the round keeps its own numbers
     return [{"asset_ref": r.result.asset.asset_ref, "frequency": r.frequency.code, "rule_id": r.rule_id,
-             "client_wo": r.rule.client_wo, "contractor_wo": r.rule.contractor_wo} for r in out]
+             "client_wo": own.get(r.rule_id, {"client_wo": r.rule.client_wo})["client_wo"],
+             "contractor_wo": own.get(r.rule_id, {"contractor_wo": r.rule.contractor_wo})["contractor_wo"]}
+            for r in out]
 
 
 # -- read functions for Billing and the reports (stage 4 brief 2.4) -------------------------------

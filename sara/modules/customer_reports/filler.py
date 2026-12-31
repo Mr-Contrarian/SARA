@@ -11,6 +11,8 @@ from .models import CustomerTemplate, read_file
 EPOCH = date(1899, 12, 30)
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f]")
 MAX_CHARS = 32767
+# the service summary's counts are always written as numbers, whatever type the column was saved with (4a5-1 7.14)
+NUMERIC_SOURCES = {"service_summary": {"serviced", "passed", "failed", "not_tested"}}
 
 
 def serial(d: date) -> int:
@@ -84,7 +86,8 @@ def fill_template(template: CustomerTemplate, data: rows.Data) -> tuple[bytes, d
             if col.fixed_text:
                 value, issue = typed(col.fixed_text, col.output_type)
             else:
-                value, issue = typed(column_value(col, row), col.output_type, col.value_map)
+                kind_type = "number" if col.source_key in NUMERIC_SOURCES.get(template.kind, ()) else col.output_type
+                value, issue = typed(column_value(col, row), kind_type, col.value_map)
             if issue:
                 shown = rows.text_of(column_value(col, row)) if col.source_key else col.fixed_text
                 issues.append({"row": first + i, "column": col.letter, "value": _clip(shown), "reason": issue})

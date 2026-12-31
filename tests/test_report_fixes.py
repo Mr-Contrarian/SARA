@@ -51,13 +51,14 @@ def test_assurance_and_defect_reports_require_view_asset(w, client):
     client.force_login(viewer)
     assert client.get(urls[0]).status_code == 200
     assert client.get(urls[1]).status_code == 200
-    assert report_titles(viewer) == ["Asset Register", "Assurance Report", "Defect Report"]
+    assert report_titles(viewer) == ["Asset Register", "Assurance Report", "Defect Report", "Service summary"]
 
 
 def test_providers_declare_view_asset_for_the_three_data_reports():
     perms = {p["key"]: p["perm"] for p in registry.report_providers()}
     assert perms == {"asset_register": "core.view_asset", "assurance": "core.view_asset",
-                     "defects": "core.view_asset", "billing": "billing.view_billingline"}
+                     "defects": "core.view_asset", "billing": "billing.view_billingline",
+                     "service_summary": "core.view_asset"}
 
 
 def test_billing_page_shows_money_with_thousands_separators_and_csv_stays_plain(w, client):

@@ -10,7 +10,8 @@ from openpyxl import Workbook
 
 from sara.core.assets import create_assets, create_locations
 from sara.core.models import (
-    Asset, AssetClass, AssetClassAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, ValueListItem,
+    Asset, AssetClass, AssetClassAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, Site,
+    ValueListItem,
 )
 
 from . import reader, resolve
@@ -89,6 +90,25 @@ def _save_aliases(run, answers):
                 pass
 
 
+def advance_site_counter(site):
+    """Brief 1.4: after an import the site's next ref number is 1 + the highest number among the site's refs that
+    are the prefix followed by digits, when that is higher. Undo never lowers it."""
+    fld = Field.objects.filter(active=True, role=Field.Role.SITE_REF).first()
+    if fld is None or not site.ref_prefix:
+        return
+    prefix = site.ref_prefix.lower()
+    highest = 0
+    for text in Asset.objects.filter(site=site).values_list(f"values__{fld.key}", flat=True):
+        text = str(text or "").strip()
+        tail = text[len(prefix):]
+        if text.lower().startswith(prefix) and tail.isascii() and tail.isdigit():
+            highest = max(highest, int(tail))
+    fresh = Site.objects.select_for_update().get(pk=site.pk)
+    if highest + 1 > fresh.next_ref_number:
+        Site.objects.filter(pk=site.pk).update(next_ref_number=highest + 1)
+        site.next_ref_number = highest + 1
+
+
 @transaction.atomic
 def run_import(run, user=None):
     """Import one staged run in one transaction. Raises ValidationError (nothing written) when the preview
@@ -145,6 +165,7 @@ def run_import(run, user=None):
         user=user,
     )
     asset_ids = [a.pk for a in assets]
+    advance_site_counter(site)
     ref_of = {p.number: a.asset_ref for p, a in zip(plan.kept, assets)}
     barcode_changes = [{"row": n, "asset_ref": ref_of[n], "old": old, "new": new} for n, old, new in plan.barcode_changes]
 

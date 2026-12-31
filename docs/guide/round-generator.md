@@ -31,3 +31,7 @@ The workbook has one sheet per subsystem that the site's work order rules cover 
 ## Typing a room that is not in SARA
 
 The location cells (Building, Floor, Room and so on) warn instead of refusing. If the technician types a room SARA does not have, Excel asks whether to keep it; Yes keeps it, and the coordinator confirms it on import (see Return review, Locations found on site).
+
+## Work order numbers
+
+Each round has its own client and contractor work order numbers for every work order rule that applies to it. Planning a round copies them from the previous round of the same site and contract, or from the rule itself for the first round. The round screen shows them in the Work order numbers panel; Coordinators and Admins can change them with Edit numbers, and each change is recorded in the history. Billing, the review screen and the round handover use the round's numbers. Once a return of the round is approved the numbers are fixed: "Work order numbers are fixed once a return is approved." A round planned before this was added keeps using its rules' own numbers.

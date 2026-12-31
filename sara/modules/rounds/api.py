@@ -25,7 +25,9 @@ from sara.core.models import (
 from . import workbook
 from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
-from sara.modules.work_order_rules.api import covered_pairs, covered_subsystems
+from sara.modules.work_order_rules.api import (
+    covered_pairs, covered_subsystems, create_round_numbers, delete_round_numbers,
+)
 
 ALLOCATE_BY = ("all", "subsystem", "level1", "assets")
 BY_SYNONYMS = {"building": "level1"}
@@ -98,7 +100,13 @@ def plan_round(
             site_id=site_id, contract_id=contract_id, period_label=period_label, planned_start=planned_start, planned_end=planned_end
         )
         rnd.frequencies.set(freqs)
+        create_round_numbers(rnd.pk)
     return rnd.pk
+
+
+def numbers_locked(round_id: int) -> bool:
+    """True once any copy of the round is imported (a return is approved): its work order numbers are fixed."""
+    return WorkbookCopy.objects.filter(round_id=round_id, status=WorkbookCopy.Status.IMPORTED).exists()
 
 
 def _clean_list(values) -> list[str]:
@@ -263,6 +271,7 @@ def delete_site_rounds(site_id: int) -> int:
     """
     CopyAsset.objects.filter(copy__round__site_id=site_id).delete()
     WorkbookCopy.objects.filter(round__site_id=site_id).delete()
+    delete_round_numbers(site_id)
     count, _ = Round.objects.filter(site_id=site_id).delete()
     return count
 
@@ -342,6 +351,22 @@ def open_copies() -> list[dict]:
                                                     "round__period_label", "copy_number")
     return [{"id": c.pk, "label": f"{c.round} copy {c.copy_number}"}
             for c in copies]
+
+
+def round_copies(round_id: int) -> list[dict]:
+    """The round's copies that are not void, as {id, copy_number, status, generated} ordered by copy number
+    (the completed import needs a round with one copy; stage 4a5-1 brief 7.12)."""
+    return [
+        {"id": c.pk, "copy_number": c.copy_number, "status": c.status, "generated": bool(c.file)}
+        for c in WorkbookCopy.objects.filter(round_id=round_id).exclude(status=WorkbookCopy.Status.VOID).order_by(
+            "copy_number")]
+
+
+def round_info(round_id: int) -> dict:
+    """{id, label, site_id, site_code, client_id, contract_id, status} of a round."""
+    rnd = Round.objects.select_related("site").get(pk=round_id)
+    return {"id": rnd.pk, "label": str(rnd), "site_id": rnd.site_id, "site_code": rnd.site.code,
+            "client_id": rnd.site.client_id, "contract_id": rnd.contract_id, "status": rnd.status}
 
 
 def set_copy_status(copy_id: int, status: str) -> None:

@@ -173,6 +173,9 @@ def round_handover(round_id: int) -> Data:
     items = [(a.pk, a.asset_class_id, a.location_id) for a in assets.values()]
     wos = rules_api.asset_work_orders(
         rnd.site_id, items, info["frequency_ids"], info["on"], contract_id=rnd.contract_id)
+    own = rules_api.round_numbers(round_id)  # the round's numbers over the rule's (4a5-1 brief 7.9)
+    wos = {k: [{**w, **{"client_wo": own[w["rule_id"]]["client_wo"]}} if w["rule_id"] in own else w for w in v]
+           for k, v in wos.items()}
     served = returns_api.last_serviced(list(assets))
     av = AssetValues(rnd.site.client_id)
     defect_assets = set(Defect.objects.filter(round_id=round_id, asset__isnull=False).values_list("asset_id", flat=True))
@@ -326,6 +329,41 @@ def billing_summary(round_id: int) -> Data:
     return Data(out, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
 
 
+def service_summary(scope: dict) -> Data:
+    """The Service summary (4a5-1 brief 4.3, 7.14): returns.api.service_counts rows, sorted as the report sorts
+    them. Scope {round_id} counts one round's results; {site_id, contract_id=None} counts all results of the site's
+    rounds (the report's own counts, narrowed to the site and, if given, the contract). Counts are numbers."""
+    if scope.get("round_id"):
+        rnd = Round.objects.select_related("site", "contract__client").filter(pk=scope["round_id"]).first()
+        if rnd is None:
+            raise ScopeError("That round does not exist.")
+        site, contract, period, round_id = rnd.site, rnd.contract, rnd.period_label, rnd.pk
+    else:
+        site = Site.objects.select_related("client").filter(pk=scope.get("site_id")).first()
+        if site is None:
+            raise ScopeError("That site does not exist.")
+        contract = Contract.objects.select_related("client").filter(pk=scope["contract_id"]).first() \
+            if scope.get("contract_id") else None
+        if scope.get("contract_id") and (contract is None or contract.client_id != site.client_id):
+            raise ScopeError("That contract does not exist for the site's client.")
+        period, round_id = "", None
+    rows = []
+    counts = returns_api.service_counts(site.client_id, contract.pk if contract else None, [site.pk],
+                                        round_id=round_id)
+    for c in counts:
+        rows.append({
+            "site_code": c["site_code"], "site_name": site.name, "client_wo": c["client_wo"],
+            "subsystem": c["subsystem"], "class": c["class_name"], "frequency": c["frequency_code"],
+            "serviced": int(c["serviced"]), "passed": int(c["passed"]), "failed": int(c["failed"]),
+            "not_tested": int(c["not_tested"]),
+            "contract_number": contract.number if contract else "", "contract_name": contract.name if contract else "",
+            "round_period": period,
+            "_wos": [c["client_wo"]] if c["frequency_code"] != "-" and c["client_wo"] else [],
+        })
+    header = _header(rows, site, contract, period, site.client)
+    return Data(rows, header, (site.code, period or date.today().isoformat()), site.client_id)
+
+
 # -- header cells ---------------------------------------------------------------------------------
 def _one_or_various(values) -> str:
     distinct = []
@@ -371,4 +409,6 @@ def build(kind: str, scope: dict) -> Data:
         return defects(scope)
     if kind == kinds.BILLING_SUMMARY:
         return billing_summary(scope.get("round_id"))
+    if kind == kinds.SERVICE_SUMMARY:
+        return service_summary(scope)
     return billing(scope.get("round_id"))

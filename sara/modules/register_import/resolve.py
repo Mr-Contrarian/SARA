@@ -123,7 +123,7 @@ class _World:
     def __init__(self, mapping, site):
         self.mapping, self.site = mapping, site
         self.client_id = site.client_id
-        self.cleaner = ValueCleaner(client_id=self.client_id, bulk=True)
+        self.cleaner = ValueCleaner(client_id=self.client_id, bulk=True, site_id=site.pk)
         self.groups = {g.pk: g for g in ClassGroup.objects.all()}
         self.root_of = {}
         for gid in self.groups:
@@ -383,10 +383,11 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
         resolved = _field_value(world, plan, p, fld, heading, value, answers, pending_items, new_items, new_makes)
         if resolved is None:
             continue
-        if fld.unique:
+        if fld.unique or fld.role == Field.Role.SITE_REF:
             ukey = (key, resolved.lower())
             if ukey in unique_seen:
-                label = "Barcode" if fld.role == Field.Role.BARCODE else fld.label
+                label = ("Barcode" if fld.role == Field.Role.BARCODE else
+                         "Site asset ref" if fld.role == Field.Role.SITE_REF else fld.label)
                 err(heading, f"{label} {resolved} is already on row {unique_seen[ukey]}.")
                 continue
             unique_seen[ukey] = p.number

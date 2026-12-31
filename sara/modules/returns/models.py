@@ -10,7 +10,14 @@ class Return(Timestamped):
         APPROVED = "approved", "Approved"
         REJECTED = "rejected", "Rejected"
 
+    class Source(models.TextChoices):
+        GENERATED = "generated", "SARA workbook"
+        COMPLETED = "completed", "Completed workbook"
+
     copy = models.ForeignKey("rounds.WorkbookCopy", on_delete=models.PROTECT, related_name="returns")
+    source = models.CharField(max_length=20, choices=Source.choices, default=Source.GENERATED)
+    sheet_keys = models.JSONField(
+        default=list, blank=True, help_text="The column keys a completed workbook was mapped to (stage 4a5-1).")
     file = models.FileField(upload_to="returns/")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

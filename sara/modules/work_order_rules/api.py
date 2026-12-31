@@ -11,7 +11,7 @@ from django.db.models import Q
 from sara.core.locations import covers
 from sara.core.models import AssetClass, ClassGroup, Location, Site
 
-from .models import WorkOrderRule
+from .models import RoundWorkOrder, WorkOrderRule
 from .overlap import ranges_intersect, scopes_intersect  # noqa: F401  (re-exported)
 
 
@@ -119,6 +119,47 @@ def _matching(site_id, asset_class_id, frequency_id, location, on, contract_id=N
     ]
 
 
+class RuleMatcher:
+    """A contract's rules at one site, loaded once, for matching many assets in memory.
+
+    `matching` has the semantics of `rules_matching_levels` with `contract_id` (same rules, same order,
+    pk ascending) but costs no query per call after the first use of a frequency / class."""
+
+    def __init__(self, site_id: int, contract_id: int):
+        self.site_id = site_id
+        self._rules = list(WorkOrderRule.objects.filter(site_id=site_id, contract_id=contract_id)
+                           .prefetch_related("scope_locations").order_by("pk"))
+        self._nodes = {r.pk: list(r.scope_locations.all()) for r in self._rules}
+        self._groups: dict[int, set[int]] = {}
+        self._found: dict[tuple, list[int]] = {}
+
+    def _group_ids(self, asset_class_id: int) -> set[int]:
+        if asset_class_id not in self._groups:
+            self._groups[asset_class_id] = _group_ids(asset_class_id)
+        return self._groups[asset_class_id]
+
+    def matching(self, asset_class_id: int, frequency_id: int, levels: tuple[str, ...], on: date) -> list[int]:
+        """Ids of the rules valid on `on` for the frequency whose group is the class's group or an ancestor
+        and whose scope covers a location with these level texts (level 1 first; no links = whole site)."""
+        padded = tuple(levels) + ("",) * (4 - len(levels))
+        key = (asset_class_id, frequency_id, padded, on)
+        if key not in self._found:
+            where = Location(site_id=self.site_id, level1=padded[0], level2=padded[1], level3=padded[2],
+                             level4=padded[3])
+            groups = self._group_ids(asset_class_id)
+            self._found[key] = [
+                r.pk for r in self._rules
+                if r.frequency_id == frequency_id and r.class_group_id in groups and r.valid_from <= on
+                and (r.valid_to is None or r.valid_to >= on)
+                and (not self._nodes[r.pk] or any(covers(n, where) for n in self._nodes[r.pk]))]
+        return self._found[key]
+
+
+def rule_matcher(site_id: int, contract_id: int) -> RuleMatcher:
+    """Load the contract's rules at the site once; see RuleMatcher.matching."""
+    return RuleMatcher(site_id, contract_id)
+
+
 def covered_pairs(
     site_id: int, items: list[tuple[int, int]], frequency_ids: list[int], on: date, *, contract_id: int
 ) -> set[tuple[int, int]]:
@@ -169,6 +210,7 @@ def covered_group_frequencies(
 
 def delete_site_rules(site_id: int) -> int:
     """Delete every work order rule of a site; returns the number removed."""
+    RoundWorkOrder.objects.filter(rule__site_id=site_id).delete()
     count, _ = WorkOrderRule.objects.filter(site_id=site_id).delete()
     return count
 
@@ -216,3 +258,106 @@ def asset_work_orders(
             {"frequency_id": fid, "frequency_code": r.frequency.code, "rule_id": r.pk, "client_wo": r.client_wo}
             for fid, (_, r) in sorted(found.items(), key=lambda kv: kv[1][0])]
     return out
+
+
+# -- work order numbers per round (stage 4a5-1 brief 2) -------------------------------------------
+LOCKED_MESSAGE = "Work order numbers are fixed once a return is approved."
+
+_LOCK_CHECKS: list = []
+
+
+def register_numbers_lock(check) -> None:
+    """Rounds' api installs `numbers_locked(round_id) -> bool` at startup (rules may not import rounds)."""
+    if check not in _LOCK_CHECKS:
+        _LOCK_CHECKS.append(check)
+
+
+def create_round_numbers(round_id: int) -> int:
+    """Create one RoundWorkOrder for each rule of the round's contract, site and frequencies valid on any day
+    from planned start to planned end (blank end = start, blank start = today). Numbers come from the rule's row
+    on the latest earlier round of the same site and contract, else from the rule itself. Returns the number
+    created; rules that already have a row are left alone."""
+    from sara.core.models import Round
+
+    rnd = Round.objects.get(pk=round_id)
+    start = rnd.planned_start or date.today()
+    end = rnd.planned_end or start
+    rules = WorkOrderRule.objects.filter(
+        contract_id=rnd.contract_id, site_id=rnd.site_id, frequency__in=rnd.frequencies.all(),
+        valid_from__lte=end).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=start))
+    have = set(RoundWorkOrder.objects.filter(round_id=round_id).values_list("rule_id", flat=True))
+    earlier = RoundWorkOrder.objects.filter(
+        round__site_id=rnd.site_id, round__contract_id=rnd.contract_id, round_id__lt=round_id).order_by("round_id")
+    previous = {row.rule_id: row for row in earlier}  # ascending round id: the latest earlier round wins
+    made = 0
+    for rule in rules.order_by("pk"):
+        if rule.pk in have:
+            continue
+        src = previous.get(rule.pk) or rule
+        RoundWorkOrder.objects.create(
+            round_id=round_id, rule=rule, client_wo=src.client_wo, contractor_wo=src.contractor_wo)
+        made += 1
+    return made
+
+
+def round_numbers(round_id: int) -> dict[int, dict]:
+    """{rule_id: {"client_wo", "contractor_wo"}} of the round. A rule with no row (a round planned before 4a5-1)
+    is absent: callers fall back to the rule's own numbers."""
+    return {
+        r.rule_id: {"client_wo": r.client_wo, "contractor_wo": r.contractor_wo}
+        for r in RoundWorkOrder.objects.filter(round_id=round_id)}
+
+
+def numbers_for(round_id: int, rule_ids) -> dict[int, dict]:
+    """The numbers to use for `rule_ids` on a round: the round's own, else the rule's."""
+    own = round_numbers(round_id)
+    out = {}
+    for rule_id, info in rule_info(rule_ids).items():
+        out[rule_id] = own.get(rule_id) or {"client_wo": info["client_wo"], "contractor_wo": info["contractor_wo"]}
+    return out
+
+
+def round_number_rows(round_id: int) -> list[dict]:
+    """The grid: one row per RoundWorkOrder, ordered subsystem, frequency months, rule id, as
+    {rule_id, subsystem, frequency, scope, client_wo, contractor_wo}."""
+    rows = RoundWorkOrder.objects.filter(round_id=round_id).select_related("rule__class_group", "rule__frequency")
+    out = []
+    for r in sorted(rows, key=lambda r: (r.rule.class_group.name, r.rule.frequency.months, r.rule_id)):
+        scope = ", ".join(" / ".join(n.path()) for n in r.rule.scope_locations.all()) or "Whole site"
+        out.append({"rule_id": r.rule_id, "subsystem": r.rule.class_group.name, "frequency": r.rule.frequency.code,
+                    "scope": scope, "client_wo": r.client_wo, "contractor_wo": r.contractor_wo})
+    return out
+
+
+def set_round_numbers(round_id: int, numbers: dict, user=None) -> int:
+    """Save {rule_id: {"client_wo"?, "contractor_wo"?}} on the round's rows; a missing key keeps the stored value.
+    Each changed row is saved on its own so the audit log records every change. The lock after an approved return
+    is refused here (the check rounds registers: numbers_locked; brief 7.11) with LOCKED_MESSAGE as a
+    ValidationError, whoever the caller is. Returns the rows changed."""
+    from sara.core.audit import acting_user
+
+    if any(check(round_id) for check in _LOCK_CHECKS):
+        raise ValidationError(LOCKED_MESSAGE)
+    rows = {r.rule_id: r for r in RoundWorkOrder.objects.filter(round_id=round_id)}
+    unknown = sorted(set(numbers) - set(rows))
+    if unknown:
+        raise ValidationError(f"The round has no work order numbers for rule {unknown[0]}.")
+    changed = 0
+    with transaction.atomic(), acting_user(user):
+        for rule_id, new in numbers.items():
+            row = rows[rule_id]
+            client = str(new.get("client_wo", row.client_wo) or "").strip()
+            contractor = str(new.get("contractor_wo", row.contractor_wo) or "").strip()
+            if len(client) > 100 or len(contractor) > 100:
+                raise ValidationError("A work order number is at most 100 characters.")
+            if (client, contractor) != (row.client_wo, row.contractor_wo):
+                row.client_wo, row.contractor_wo = client, contractor
+                row.save()
+                changed += 1
+    return changed
+
+
+def delete_round_numbers(site_id: int) -> int:
+    """Delete the round work order numbers of a site's rounds (rounds' own delete uses it)."""
+    count, _ = RoundWorkOrder.objects.filter(round__site_id=site_id).delete()
+    return count

@@ -11,7 +11,7 @@ GUIDE_PAGES = [
     "contract-builder", "class-library", "work-order-rules", "sheet-designer", "round-generator",
     "return-review", "asset-register", "rate-card", "labour-card", "severity-scales",
     "quote-builder", "billing", "reports", "customer-templates", "help-mode", "user-accounts",
-    "class-tree", "fields-and-value-lists", "containers", "getting-around", "import-register",
+    "class-tree", "fields-and-value-lists", "containers", "getting-around", "import-register", "completed-import",
 ]
 H2 = re.compile(r"^##\s+(.+?)\s*$")
 

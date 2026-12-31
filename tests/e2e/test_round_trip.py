@@ -1095,3 +1095,175 @@ def test_11_register_import(world, client, update_golden, tmp_path):
     assert all(p.startswith("Demo Harbour Works-") for p in paths) and not any("-/" in p or "//" in p for p in paths)
     assert any(" " in p.split("/")[-1] for p in paths)  # a room joins its area with a space
     _golden(update_golden, "customer_handover_s3_fill.json", sheet)
+
+
+def test_12_completed_rounds(world, client, tmp_path):
+    """Step 12 runs with its own site_ref field and deletes it at the end, pass or fail: fields are global and a
+    leftover would add a column to every later workbook (stage 4a5-1 brief 7.15)."""
+    from sara.core.models import Field
+
+    created = not Field.objects.filter(role="site_ref").exists()
+    if created:
+        Field.objects.create(key="site_ref", label="Site asset ref", type="text", role="site_ref", audience="customer")
+    try:
+        _step_12(world, client, tmp_path)
+    finally:
+        if created:
+            Field.objects.filter(role="site_ref").delete()
+
+
+def _step_12(world, client, tmp_path):
+    """Stage 4a5-1. A new site DEMO-S6 (ref prefix DS) gets its register with refs DS1..DS30, a round, work order
+    numbers from a sheet, and a contractor's own completed workbook (tests/fixtures/build_completed_workbook.py).
+
+    By hand: 30 assets; the numbers sheet gives Intruder C6-INT/K6-INT, CCTV C6-CCT/K6-CCT and `NA` (no number) for
+    Access Control; its Fire Detection line has no rule: it is listed and the other lines save. The completed sheet has
+    31 rows: DS1..DS28 with a result (5 `N` = Fail: DS4, DS8, DS12, DS16, DS20; 23 Pass), DS29 and DS30 with a blank
+    result (not reported), and the new asset DS31 (Pass). So 29 results, 24 Pass and 5 Fail. A new asset added
+    afterwards takes DS32."""
+    from decimal import Decimal
+
+    from django.contrib.auth.models import Group
+
+    from sara.core.assets import create_asset
+    from sara.core.models import AssetClass, ClassGroup, Field
+    from sara.modules.register_import.models import ImportRun
+    from sara.modules.completed_import.models import CompletedMapping
+    from sara.modules.customer_reports.models import TemplateColumn
+    from sara.modules.register_import import importer
+    from tests.fixtures import build_completed_workbook as fx
+
+    contract = Contract.objects.get(pk=world["contract"])
+    demo_client = contract.client
+    admin = get_user_model().objects.create_user("s6_admin")
+    admin.groups.add(Group.objects.get(name="Admin"))
+    coordinator = get_user_model().objects.get(username="cr_coordinator")
+    f6 = Frequency.objects.get(code="6M")
+    fx.build(tmp_path, contract.severity_scale.levels.first().name)
+
+    # ---- the site, its prefix, its rules and rates ----
+    s6 = Site.objects.create(client=demo_client, code="DEMO-S6", name="Demo Causeway Works", address="6 Example Street",
+                             level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room",
+                             ref_prefix="DS")
+    class_api.copy_presets_to_site(s6.pk)
+    for sub in ("Intruder Detection", "Access Control", "CCTV"):
+        group = ClassGroup.objects.get(name=sub, parent__isnull=True)
+        rules_api.upsert_rule(contract_id=contract.pk, site_id=s6.pk, class_group_id=group.pk, frequency_id=f6.pk,
+                              valid_from=date(2026, 1, 1), client_wo=f"OLD-{sub[:3].upper()}", contractor_wo="")
+    for name, price in (("Demo PIR Detector", "18.50"), ("Demo Card Reader", "22.00"), ("Demo Fixed Camera", "26.00")):
+        cls = AssetClass.objects.get(name=name)
+        pricing_api.set_rate_line(contract_id=contract.pk, kind="service", asset_class_id=cls.pk, frequency_id=f6.pk,
+                                  variant="", unit_price=Decimal(price), sor_code="S6-" + name[5:9].upper(),
+                                  description=f"{name} service")
+
+    # ---- the register (4a4), refs from the Site Ref column ----
+    reg = tmp_path / "site_register_s6.xlsx"
+    client.force_login(admin)
+    run_id = _import_upload(client, s6, reg)
+    from sara.modules.register_import.reader import read
+
+    headings = read(reg.read_bytes(), "Register", 1).headings
+    assign = {"Building": "level1", "Floor": "level2", "Area": "level3", "Room": "level4", "System": "subsystem",
+              "Device Type": "class", "Make": "field:manufacturer", "Model": "field:model",
+              "Barcode": "field:barcode", "Site Ref": "field:site_ref"}
+    post = {"action": "save", "heading_row": 1, "name": "S6 register", "gap_text": "-", "n": len(headings),
+            "repeated_barcodes": "refuse"}
+    for i, h in enumerate(headings):
+        post[f"heading-{i}"], post[f"target-{i}"] = h, assign[h]
+    resp = client.post(f"/register-import/{run_id}/map/", post)
+    assert resp.status_code == 302, resp.context and (resp.context.get("errors"), resp.context.get("error"))
+    run = ImportRun.objects.get(pk=run_id)
+    sheet, plan = importer.plan_for(run)
+    assert plan.rows_read == 30 and not plan.unresolved, (plan.unresolved, plan.pending_classes)
+    assert client.post(f"/register-import/{run_id}/preview/", {"action": "import"}).status_code == 302
+    assets = Asset.objects.filter(site=s6)
+    assert assets.count() == 30
+    assert {a.value("site_ref") for a in assets} == {f"DS{n}" for n in range(1, 31)}
+    s6.refresh_from_db()
+    assert s6.next_ref_number == 31
+
+    # ---- round, numbers (2.5), one copy ----
+    rid = rounds_api.plan_round(s6.pk, contract.pk, "S6 2027", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
+    assert {r["client_wo"] for r in rules_api.round_number_rows(rid)} == {"OLD-INT", "OLD-ACC", "OLD-CCT"}
+    url = f"/completed-import/round/{rid}/numbers/"
+    client.force_login(coordinator)
+    resp = client.post(url, {"action": "upload", "file": _fx_upload(tmp_path / "numbers_s6.xlsx")})
+    assert resp.status_code == 302
+    page = url + "?" + resp["Location"].split("?")[1]
+    cols = {"sheet": "WO numbers", "heading_row": 1, "subsystem": "System", "frequency": "Interval",
+            "client": "Customer WO", "contractor": "Contractor WO"}
+    resp = client.post(page, {"action": "preview", **cols})  # the Fire Detection line has no rule: listed, no block
+    assert resp.status_code == 200 and not resp.context["problems"]
+    assert resp.context["notes"] == ["No rule for Fire Detection 6M."] and b"Save numbers" in resp.content
+    resp = client.post(page, {"action": "save", **cols})  # the matched lines save with the no-rule line still in
+    assert resp.status_code == 302, resp.context and resp.context.get("problems")
+    got = {r["subsystem"]: (r["client_wo"], r["contractor_wo"]) for r in rules_api.round_number_rows(rid)}
+    assert got == {"Intruder Detection": ("C6-INT", "K6-INT"), "Access Control": ("", ""), "CCTV": ("C6-CCT", "K6-CCT")}
+    cid = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])[0]
+
+    # ---- the completed workbook (3) ----
+    url = f"/completed-import/round/{rid}/completed/"
+    done = tmp_path / "completed_s6.xlsx"
+    resp = client.post(url, {"action": "upload", "file": _fx_upload(done)})
+    assert resp.status_code == 302
+    page = url + "?" + resp["Location"].split("?")[1]
+    heads = read(done.read_bytes(), "Done", 2).headings
+    cmap = {"Ref No": "", "Building": "level1", "Floor": "level2", "Area": "level3", "Room": "level4", "System": "subsystem", "Device Type": "asset_class", "Model No": "model",
+            "Outcome": "result", "Done By": "tech_initials", "Comments": "defect_description", "Priority": "defect_severity",
+            "Follow-up": "defect_needs_inspection"}
+    body = {"form": "map", "sheet": "Done", "heading_row": 2, "site_ref_heading": "Ref No",
+            "service_date": date.today().isoformat(), "save_as": "S6 done", "action": "stage"}
+    for i, h in enumerate(heads):
+        body[f"target-{i}"] = cmap[h]
+    body.update({"vsrc-0": "n", "vtarget-0": "Fail - defect raised", "vsrc-1": "y", "vtarget-1": "Pass"})
+    resp = client.post(page, body)
+    assert resp.status_code == 302, resp.context and (resp.context.get("errors"), resp.context.get("summary"))
+    ret = Return.objects.get(copy_id=cid)
+    assert ret.source == "completed" and ret.status == "staged"
+    rv = returns_api.review(ret.pk)
+    assert len(rv["new_assets"]) == 1
+    open_ = [e for e in rv["exceptions"] if not e["resolution"]]
+    kinds = sorted({(e["kind"], tuple(e.get("actions", ()))) for e in open_})
+    for e in open_:
+        returns_api.resolve(e["id"], "accept" if "accept" in e.get("actions", ("accept",)) else e["actions"][0],
+                            coordinator)
+    assert returns_api.review(ret.pk)["summary"]["exceptions_left"] == 0, kinds
+    assert CompletedMapping.objects.filter(client=demo_client, name="S6 done").exists()
+    returns_api.approve(ret.pk, coordinator)
+    assert Round.objects.get(pk=rid).status == "approved"
+
+    # ---- afterwards ----
+    results = RoundResult.objects.filter(round_id=rid)
+    ref_of = {r.asset.value("site_ref"): r for r in results}
+    assert len(ref_of) == 29, (kinds, [e["message"] for e in rv["exceptions"] if e["kind"] == "bad_value"][:2],
+                               sorted(r.result for r in results))
+    assert ref_of["DS4"].result == "Fail - defect raised" and ref_of["DS1"].result == "Pass"
+    assert ref_of["DS31"].result == "Pass" and "DS29" not in ref_of and "DS30" not in ref_of
+    assert Asset.objects.get(site=s6, values__site_ref="DS3").value("model") == "M-200"
+    lines = BillingLine.objects.filter(round_id=rid)
+    assert lines.exists()
+    by_class = {}
+    for x in lines:
+        by_class.setdefault(x.subsystem_name, set()).add((x.client_wo, x.contractor_wo))
+    assert by_class.get("CCTV") <= {("C6-CCT", "K6-CCT")} and by_class.get("Intruder Detection") <= {("C6-INT", "K6-INT")}
+    assert by_class.get("Access Control", {("", "")}) <= {("", "")}
+    from sara.modules.reports import data as report_data
+
+    rep = report_data.service_summary(s6.client_id, contract_id=contract.pk, site_ids=[s6.pk])
+    rows = rep["sections"][0]["rows"]
+    # by hand from the fixture: 28 reported rows + the new DS31 = 29 serviced, 5 of them Fail (DS4, 8, 12, 16, 20)
+    assert rows[-1][0] == "Total" and rows[-1][5:] == [29, 24, 5, 0], rows[-1]
+    assert Defect.objects.filter(round_id=rid).count() == 5
+    htpl = _upload(demo_client, "S6 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=htpl, letter="A", source_key="asset_ref")
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": htpl.pk})
+    assert resp.status_code == 200
+    new = create_asset(s6.pk, Asset.objects.filter(site=s6).first().location_id,
+                       AssetClass.objects.get(name="Demo Fixed Camera").pk, {})
+    assert new.value("site_ref") == "DS32"
+
+
+def _fx_upload(path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return SimpleUploadedFile(path.name, path.read_bytes())

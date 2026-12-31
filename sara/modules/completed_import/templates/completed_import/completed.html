@@ -1,0 +1,35 @@
+{% extends "sara/base.html" %}
+{% block title %}Import a completed workbook - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Import a completed workbook for {{ rnd.label }}</h1>
+{% for e in errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+{% if step == "upload" %}{% include "completed_import/_upload.html" %}
+{% elif step == "map" %}
+{% if saved %}<p>Using saved mapping {{ saved.name }}.</p>{% endif %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="form" value="map">
+  <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <label>Site asset ref column <select name="site_ref_heading"><option value=""></option>{% for h in headings %}<option{% if h == site_ref_heading %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+  <label>Date serviced <input type="date" name="service_date" value="{{ service_date }}"></label>
+  <label>Initials for rows with none <input type="text" name="default_initials" value="{{ default_initials }}"></label>
+  <table class="grid"><thead><tr><th>Heading</th><th>Sample values</th><th>This column is</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.heading }}</td><td>{{ r.samples }}</td>
+    <td><select name="target-{{ r.i }}" aria-label="Target of {{ r.heading }}">{% for value, label in targets %}<option value="{{ value }}"{% if value == r.target %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table>
+  {% if values %}<h2>Result values</h2>
+  <table class="grid"><thead><tr><th>In the file</th><th>Means</th></tr></thead>
+  <tbody>{% for v in values %}<tr><td>{{ v.source }}<input type="hidden" name="vsrc-{{ v.i }}" value="{{ v.source }}"></td>
+    <td><select name="vtarget-{{ v.i }}" aria-label="Meaning of {{ v.source }}"><option value=""></option>{% for r in results %}<option{% if r == v.target %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table>{% endif %}
+  <label>Save this mapping as <input type="text" name="save_as" value="{{ save_as }}"></label>
+  <button type="submit" name="action" value="preview" class="btn">Preview</button>
+  {% if previewed %}<button type="submit" name="action" value="stage" class="btn">Stage return</button>{% endif %}
+</form>
+{% if previewed %}
+<p>{{ summary.read }} row(s) read: {{ summary.matched }} matched, {{ summary.new }} new, {{ summary.skipped }} skipped{% if summary.other_site_asset %}, {{ summary.other_site_asset }} on another copy{% endif %}.</p>
+{% if summary.unmatched %}<p>Not in the register: {{ summary.unmatched|join:", " }}</p>{% endif %}
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

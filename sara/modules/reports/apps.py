@@ -22,6 +22,9 @@ class ReportsConfig(AppConfig):
             {"key": "billing", "title": "Billing Report", "url": "reports:billing",
              "perm": "billing.view_billingline", "available": "sara.modules.reports.api.provider_available",
              "needs": {"core": ["asset_class", "rate_variant"], "roles": []}},
+            {"key": "service_summary", "title": "Service summary", "url": "reports:service_summary",
+             "perm": "core.view_asset", "available": "sara.modules.reports.api.provider_available",
+             "needs": {"core": ["result", "date_serviced"], "roles": []}},
         ],
         "exception_providers": [],
     }

@@ -179,7 +179,10 @@ def _preview_options(tpl):
     if tpl.kind in kinds.ROUND_KINDS:
         rounds = Round.objects.select_related("site", "contract").filter(
             site__client=tpl.client, status__in=[Round.Status.APPROVED, Round.Status.CLOSED]).order_by("site__code", "period_label")
-        return {"rounds": [(r.pk, str(r)) for r in rounds]}
+        out = {"rounds": [(r.pk, str(r)) for r in rounds]}
+        if tpl.kind == kinds.SERVICE_SUMMARY:
+            out["sites"] = [(s.pk, f"{s.code} {s.name}") for s in Site.objects.filter(client=tpl.client).order_by("code")]
+        return out
     return {"sites": [(s.pk, f"{s.code} {s.name}") for s in Site.objects.filter(client=tpl.client).order_by("code")],
             "contracts": [(c.pk, str(c)) for c in Contract.objects.filter(client=tpl.client).order_by("number")]}
 

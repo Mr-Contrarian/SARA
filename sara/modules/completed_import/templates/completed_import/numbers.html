@@ -1,0 +1,29 @@
+{% extends "sara/base.html" %}
+{% block title %}Import numbers - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Import work order numbers for {{ rnd.label }}</h1>
+{% for e in errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+{% if step == "upload" %}{% include "completed_import/_upload.html" %}
+{% elif step == "map" %}
+<form method="post">{% csrf_token %}
+  <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <label>Subsystem column <select name="subsystem"><option value=""></option>{% for h in headings %}<option{% if h == cols.subsystem %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+  <label>Frequency column <select name="frequency"><option value=""></option>{% for h in headings %}<option{% if h == cols.frequency %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+  <label>Client WO column <select name="client"><option value=""></option>{% for h in headings %}<option{% if h == cols.client %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+  <label>Contractor WO column <select name="contractor"><option value=""></option>{% for h in headings %}<option{% if h == cols.contractor %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
+  <button type="submit" name="action" value="preview" class="btn">Preview</button>
+  {% if previewed and not problems %}<button type="submit" name="action" value="save" class="btn">Save numbers</button>{% endif %}
+</form>
+{% if previewed %}
+{% for p in problems %}<p class="errorlist" role="alert">{{ p }}</p>{% endfor %}
+{% for n in notes %}<p class="note">{{ n }}</p>{% endfor %}
+<p>{{ changes }} rule(s) will change.</p>
+<table class="grid"><thead><tr><th>Row</th><th>Line</th><th>Client WO</th><th>Contractor WO</th><th>Matched</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td>{{ l.number }}</td><td>{{ l.text }}</td><td>{{ l.client_wo }}</td><td>{{ l.contractor_wo|default_if_none:"" }}</td><td>{{ l.matched|yesno:"Yes,No" }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

@@ -308,7 +308,61 @@ def _billing_exceptions(rnd, lines, results) -> list[list]:
     return rows
 
 
+# -- Service summary (4a5-1 brief 4) --------------------------------------------------------------
+SUMMARY_COLUMNS = ["Site", "Client WO", "Subsystem", "Class", "Frequency", "Serviced", "Passed", "Failed", "Not tested"]
+
+
+def service_summary(client_id: int, *, contract_id=None, site_ids=None, date_from: date | None = None,
+                    date_to: date | None = None) -> dict:
+    """Serviced, passed, failed and not tested per site, client WO, subsystem, class and frequency, with a total row
+    per site and a grand total. The counts are returns.api.service_counts."""
+    from sara.core.models import Client
+
+    client = Client.objects.get(pk=client_id)
+    counts = returns_api.service_counts(client_id, contract_id, site_ids, date_from, date_to)
+    rows, bold = [], set()
+    grand = [0, 0, 0, 0]
+
+    def total_row(label, tot):
+        bold.add(len(rows))
+        rows.append([label, "", "", "", "", *tot])
+
+    site_total = [0, 0, 0, 0]
+    current = None
+    for c in counts:
+        if current is not None and c["site_id"] != current:
+            total_row(f"{site_code} total", site_total)
+            site_total = [0, 0, 0, 0]
+        current, site_code = c["site_id"], c["site_code"]
+        nums = [c["serviced"], c["passed"], c["failed"], c["not_tested"]]
+        rows.append([c["site_code"], c["client_wo"], c["subsystem"], c["class_name"], c["frequency_code"], *nums])
+        for i, n in enumerate(nums):
+            site_total[i] += n
+            grand[i] += n
+    if current is not None:
+        total_row(f"{site_code} total", site_total)
+        total_row("Total", grand)
+    parts = [f"Contract: {Contract.objects.get(pk=contract_id).name if contract_id else 'All'}",
+             f"Sites: {', '.join(Site.objects.filter(pk__in=site_ids).order_by('code').values_list('code', flat=True)) if site_ids else 'All'}",
+             f"From: {date_from.isoformat() if date_from else '-'}", f"To: {date_to.isoformat() if date_to else '-'}"]
+    return _report("Service summary", client.name, sections=[_section(" | ".join(parts), SUMMARY_COLUMNS, rows, bold)])
+
+
 # -- filters --------------------------------------------------------------------------------------
+def clients() -> list[tuple[str, str]]:
+    from sara.core.models import Client
+
+    return [(str(c.pk), f"{c.code} {c.name}") for c in Client.objects.order_by("code")]
+
+
+def contracts_of_client(client_id: int) -> list[tuple[str, str]]:
+    return [(str(c.pk), c.name) for c in Contract.objects.filter(client_id=client_id).order_by("name")]
+
+
+def sites_of_client(client_id: int) -> list[tuple[str, str]]:
+    return [(str(s.pk), f"{s.code} {s.name}") for s in Site.objects.filter(client_id=client_id).order_by("code")]
+
+
 def sites() -> list[tuple[str, str]]:
     return [(str(s.pk), f"{s.client.code} / {s.code} {s.name}")
             for s in Site.objects.select_related("client").order_by("client__code", "code")]

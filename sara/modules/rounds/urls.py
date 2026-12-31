@@ -8,5 +8,6 @@ urlpatterns = [
     path("copy/<int:copy_id>/download/", views.download, name="download"),
     path("<int:round_id>/", views.round_detail, name="round_detail"),
     path("<int:round_id>/allocate/", views.allocate, name="allocate"),
+    path("<int:round_id>/numbers/", views.numbers, name="numbers"),
     path("<int:round_id>/generate/", views.generate, name="generate"),
 ]

@@ -107,9 +107,55 @@ class RowEval:
     barcode: str = ""
 
 
+class AssetTexts:
+    """An asset's current value for a column key as the text a workbook cell would hold (stage 4a5-1 7.2, 7.3).
+
+    Used both to compare a completed workbook with the register and to decide `checksum_ok` when staging."""
+
+    def __init__(self):
+        self.groups = {g.pk: g for g in ClassGroup.objects.all()}
+        barcode = core_fields.field_for_role("barcode")
+        self.barcode_key = getattr(barcode, "key", None)
+        self.field_keys = set(Field.objects.filter(active=True).values_list("key", flat=True))
+
+    def class_path(self, ac):
+        names, gid = [], ac.group_id
+        while self.groups[gid].parent_id:
+            names.append(self.groups[gid].name)
+            gid = self.groups[gid].parent_id
+        return " / ".join(names[::-1] + [ac.name])
+
+    def root_title(self, ac):
+        gid = ac.group_id
+        while self.groups[gid].parent_id:
+            gid = self.groups[gid].parent_id
+        return reader.sheet_title(self.groups[gid].name)
+
+    def of(self, asset, keys):
+        out = {}
+        for key in keys:
+            if key in LEVEL_KEYS:
+                out[key] = (getattr(asset.location, key) if asset.location_id else "") or ""
+            elif key == "asset_class":
+                out[key] = self.class_path(asset.asset_class)
+            elif key == "parent_barcode":
+                parent = asset.parent if asset.parent_id else None
+                out[key] = str((parent.values or {}).get(self.barcode_key, "")) if parent and self.barcode_key else ""
+            elif key == "rate_variant":
+                out[key] = asset.rate_variant or ""
+            elif key in self.field_keys:
+                value = (asset.values or {}).get(key)
+                out[key] = "" if value is None else rounds_api.cell_text(value)
+        return out
+
+
 class Ctx:
     def __init__(self, ret):
         self.ret = ret
+        self.completed = ret.source == ret.Source.COMPLETED
+        self.texts = AssetTexts() if self.completed else None
+        site_ref = core_fields.field_for_role("site_ref")
+        self.site_ref_key = getattr(site_ref, "key", None)
         info = self.info = rounds_api.copy_info(ret.copy_id)
         self.round = Round.objects.select_related("site", "contract").get(pk=info["round_id"])
         self.site = self.round.site
@@ -118,6 +164,9 @@ class Ctx:
         self.at = info["generated_at"]
         self.copy_assets = rounds_api.copy_asset_ids(ret.copy_id)
         self.fields = {f.key: f for f in Field.objects.filter(active=True)}
+        # one cleaner for the whole return: fields, lists, manufacturers and unique values are read once, not per row
+        self.cleaner = core_fields.ValueCleaner(
+            client_id=self.contract.client_id, at=self.at, bulk=True, site_id=self.site.pk)
         self.barcode_key = getattr(core_fields.field_for_role("barcode"), "key", None)
         self.mfr_key = getattr(core_fields.field_for_role("manufacturer"), "key", None)
         self.freqs = list(self.round.frequencies.order_by("months"))
@@ -144,7 +193,7 @@ class Ctx:
             aliases.setdefault(a.alias.strip().lower(), []).append(a.asset_class_id)
         self.class_aliases = aliases
         self.issued = {}
-        if info["file"]:
+        if info["file"] and not self.completed:
             for s in reader.read_sheets(reader.load(info["file"])):
                 self.issued[s.title] = {r.ref: r.cells for r in s.rows if r.ref}
 
@@ -209,7 +258,7 @@ def _bad(ctx, key, value, col=""):
 def evaluate(ret) -> list[RowEval]:
     providers()
     ctx = Ctx(ret)
-    rows = list(ret.rows.select_related("asset__location", "asset__asset_class").order_by("id"))
+    rows = list(ret.rows.select_related("asset__location", "asset__asset_class", "asset__parent").order_by("id"))
     res = {}
     prefixes = {r.id: f"{r.sheet} row {r.row_number}: " for r in rows}
     for e in ret.exceptions.all():
@@ -218,8 +267,12 @@ def evaluate(ret) -> list[RowEval]:
             bare = bare[len(prefixes[e.row_id]):]
         res.setdefault(e.row_id, {})[(e.kind, bare)] = e
     sheet_keys = {}
-    for s in reader.read_sheets(reader.load(_file_bytes(ret))):
-        sheet_keys[s.title] = s.keys
+    if ctx.completed:  # the keys the columns were mapped to, not the contractor's file (7.2)
+        for row in rows:
+            sheet_keys[row.sheet] = list(ret.sheet_keys)
+    else:
+        for s in reader.read_sheets(reader.load(_file_bytes(ret))):
+            sheet_keys[s.title] = s.keys
     # Prepass: barcodes of new rows whose class is a container (a child may name one of them).
     new_containers = {}
     for row in rows:
@@ -287,7 +340,12 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         return ev
     asset = row.asset
     is_new = row.kind == ReturnRow.Kind.NEW
-    issued = {} if is_new else ctx.issued.get(row.sheet, {}).get(asset.asset_ref, {})
+    if is_new:
+        issued = {}
+    elif ctx.completed:  # compared with the register as it is now, not the issued workbook (7.2)
+        issued = ctx.texts.of(asset, keys)
+    else:
+        issued = ctx.issued.get(row.sheet, {}).get(asset.asset_ref, {})
     changed_row = row.checksum_ok is False  # the checksum failed: the technician corrected a pre-filled value
     root = ctx.root_by_title.get(row.sheet)
     ev.result = ""
@@ -300,6 +358,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         if key in rounds_api.ENTRY_KEYS or key == "subsystem":
             continue
         new_v = _text(cells, key)
+        if ctx.completed and not is_new and (not new_v or key == ctx.site_ref_key):
+            continue  # a blank cell in a contractor's sheet is "not given", and the site ref is the match key
         if is_new:
             if new_v:
                 changed[key] = (None, new_v)
@@ -331,6 +391,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             elif is_new:
                 ac = found
     ev.class_id = ac.pk if ac else None
+    if is_new and ctx.completed and row.sheet == "Unknown":  # api.UNKNOWN_SHEET: no subsystem from the file (7.2)
+        add("missing_required", f"{ctx.label('subsystem')} is required.", col("subsystem"))
 
     # -- location --------------------------------------------------------------------------
     level_keys = [k for k in LEVEL_KEYS if k in keys]
@@ -381,18 +443,13 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         ev.parent_barcode = changed["parent_barcode"][1]
 
     def clean(key, text):
-        return core_fields.clean_values(
-            ac, {key: text}, client_id=ctx.contract.client_id, asset_id=asset.pk if asset else None, at=ctx.at)
+        return ctx.cleaner.clean(ac, {key: text}, asset.pk if asset else None)
 
     # the manufacturer field: name or alias, else a pick
     def mfr(text, key):
-        wanted = text.strip().lower()
-        m = Manufacturer.objects.filter(name__iexact=wanted).first()
-        if m is None:
-            a = ManufacturerAlias.objects.filter(alias__iexact=wanted).select_related("manufacturer").first()
-            m = a.manufacturer if a else None
-        if m is not None:
-            return m.name
+        known = ctx.cleaner.manufacturer(text)
+        if known is not None:
+            return known
         msg = f"manufacturer '{text}' is not in the list."
         add("unknown_manufacturer", msg, col(key))
         r = rres.get(("unknown_manufacturer", msg))
@@ -584,17 +641,23 @@ def _labour_or_inspection(ctx, cells, add, col):
 def _parent(ctx, barcode):
     if not ctx.barcode_key:
         return None
-    return Asset.objects.filter(
-        site=ctx.site, status=Asset.Status.ACTIVE, asset_class__container=True,
-        **{f"values__{ctx.barcode_key}__iexact": barcode}).select_related("location").first()
+    if not hasattr(ctx, "containers"):  # one dict per return: lower-case barcode -> first container (lowest pk)
+        ctx.containers = {}
+        for a in Asset.objects.filter(site=ctx.site, status=Asset.Status.ACTIVE, asset_class__container=True
+                                      ).select_related("location").order_by("pk"):
+            code = (a.values or {}).get(ctx.barcode_key)
+            if code is not None:
+                ctx.containers.setdefault(str(code).lower(), a)
+    return ctx.containers.get(barcode.lower())
 
 
 def _work_orders(ctx, ev, rres, add):
     matches = {}
+    if not hasattr(ctx, "matcher"):  # the contract's rules, loaded once per return
+        ctx.matcher = rules_api.rule_matcher(ctx.site.pk, ctx.contract.pk)
     for fq in ctx.freqs:
-        matches[fq.pk] = rules_api.rules_matching_levels(
-            ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced,
-            contract_id=ctx.contract.pk)
+        matches[fq.pk] = ctx.matcher.matching(
+            ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced)
     if not hasattr(ctx, "billable"):
         rules = rules_api.list_rules(ctx.contract.pk)
         ctx.billable = {r["id"]: r.get("billable", True) for r in rules}
@@ -639,8 +702,12 @@ def _provider_findings(ctx, ev, add):
              "billable": ctx.billable.get(rid, True), "billing_mode": ctx.billing_mode.get(rid, "per_asset")}
             for f, rid in ev.work_orders],
     }
+    cache = ctx.__dict__.setdefault("provider_cache", {})  # same row facts, same findings: ask once per return
+    key = (row["class_id"], variant, tuple((w["frequency_id"], w["rule_id"]) for w in row["work_orders"]))
     for check in checks:
-        for found in check(row):
+        if (check, key) not in cache:
+            cache[(check, key)] = list(check(row))
+        for found in cache[(check, key)]:
             add(found["kind"], found["message"], found.get("column", ""))
 
 

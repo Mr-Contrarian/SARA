@@ -1,0 +1,23 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Work order numbers {{ round }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Work order numbers {{ round.site.code }} {{ round.period_label }} {% help_icon "round-generator.work-order-numbers" %}</h1>
+{% if errors %}<ul class="errorlist">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+<form method="post" action="">
+  {% csrf_token %}
+  <table class="grid">
+    <thead><tr><th>Subsystem</th><th>Frequency</th><th>Scope</th><th>Client WO</th><th>Contractor WO</th></tr></thead>
+    <tbody>
+    {% for n in numbers %}
+      <tr><td>{{ n.subsystem }}</td><td>{{ n.frequency }}</td><td>{{ n.scope }}</td>
+        <td><input type="text" maxlength="100" name="client-{{ n.rule_id }}" value="{{ n.client_wo }}"></td>
+        <td><input type="text" maxlength="100" name="contractor-{{ n.rule_id }}" value="{{ n.contractor_wo }}"></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <button type="submit" class="btn btn-primary">Save numbers</button>
+</form>
+</div>
+{% endblock %}

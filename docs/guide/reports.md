@@ -2,7 +2,7 @@
 
 ## Overview
 
-Reports turn the register, the returns and the billing lines into pages you can read, print and export. Open Reports in the menu to see the reports you may use: Asset Register, Assurance Report and Defect Report (Viewer, Coordinator and Admin), and Billing Report (Coordinator and Admin). A report whose data is not set up on this system is not listed, and its address shows a "not found" page. Each report has a filter form: choose the filters, then Show. A report that needs a site or a round shows nothing until you choose one.
+Reports turn the register, the returns and the billing lines into pages you can read, print and export. Open Reports in the menu to see the reports you may use: Asset Register, Assurance Report, Defect Report and Service summary (Viewer, Coordinator and Admin), and Billing Report (Coordinator and Admin). A report whose data is not set up on this system is not listed, and its address shows a "not found" page. Each report has a filter form: choose the filters, then Show. A report that needs a site or a round shows nothing until you choose one.
 
 ## Asset Register
 
@@ -19,6 +19,10 @@ For one site, across every contract of its client: priority (the severity's rank
 ## Billing Report
 
 For one round (Coordinator and Admin): per work order, with its client and contractor numbers and frequency, the asset lines (asset reference, class, variant, unit price, total) and a subtotal; lump sums with the results linked to them listed underneath at 0.00; then the report subtotal, GST and total. While the round is not approved a banner says how many copies are not imported yet. An Exceptions section lists what was not billed and why: services accepted without a rate (unpriced), results linked to a rule that is not billable, results accepted without a work order, and fixed-amount rules with no results. See the billing page for how lines are written.
+
+## Service summary
+
+For one client (required): how many assets were serviced, passed, failed and not tested, per site, client work order, subsystem, class and frequency, with a total row for each site and a grand total at the end. Filters: client, contract, sites (none chosen means all of the client's sites) and date from and to, which are matched on the date serviced of each result (a result with no date is left out once either date is given). Serviced is Pass plus Fail - defect raised; passed and failed are those two; not tested is Not tested - no access plus Not tested - other. Removed assets and new-asset results are not counted. A result serviced under two frequencies is counted once under each frequency, with that frequency's work order, so the grand total can be larger than the number of assets. The work order is the number held on the round (see Round generator, Work order numbers); a result with no work order is listed under `(no work order)` with frequency `-`. Rows are sorted by site, client work order, subsystem, class and frequency length. Export to Excel gives the same rows. A customer template of the kind Service summary is filled for one round, from the Customer template screen, with one row per line of the report; its sources are the site, client work order, subsystem, class, frequency, the four counts, contract and round period.
 
 ## Internal and customer view
 

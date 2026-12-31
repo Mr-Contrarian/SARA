@@ -15,6 +15,10 @@
   {% if round_kind %}
   <label>Approved round <select name="round"><option value="">Choose...</option>
     {% for value, label in preview.rounds %}<option value="{{ value }}"{% if value|stringformat:"s" == values.round %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% if preview.sites %}
+  <label>or Site (all its rounds) <select name="site"><option value="">None</option>
+    {% for value, label in preview.sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% endif %}
   {% else %}
   <label>Site <select name="site"><option value="">Choose...</option>
     {% for value, label in preview.sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>

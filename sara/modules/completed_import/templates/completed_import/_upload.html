@@ -1,0 +1,6 @@
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <input type="hidden" name="action" value="upload">
+  <label>Workbook file (.xlsx or .xlsm) <input type="file" name="file" accept=".xlsx,.xlsm"></label>
+  <button type="submit" class="btn">Upload</button>
+</form>

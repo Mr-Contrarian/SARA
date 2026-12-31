@@ -9,4 +9,5 @@ urlpatterns = [
     path("assurance/", views.assurance, name="assurance"),
     path("defects/", views.defects, name="defects"),
     path("billing/", views.billing, name="billing"),
+    path("service-summary/", views.service_summary, name="service_summary"),
 ]
