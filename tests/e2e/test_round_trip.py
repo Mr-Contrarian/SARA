@@ -971,6 +971,10 @@ def test_11_register_import(world, client, update_golden):
     rid = rounds_api.plan_round(s3.pk, contract.pk, "S3 2027", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
     copies = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
     cid = copies[0]
+    run.refresh_from_db()
+    assert not importer.can_undo(run)  # the DEMO-S3 assets are in a round copy now (brief 4.3, 9.7)
+    with pytest.raises(ValidationError, match="Assets from this import are already in a round; it cannot be undone."):
+        importer.undo_import(run)
     original = rounds_api.generate(cid)
     sheet_rows = _sheet_rows(load_workbook(io.BytesIO(original)))
     assert sheet_rows

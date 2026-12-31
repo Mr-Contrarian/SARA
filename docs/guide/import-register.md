@@ -18,6 +18,10 @@ Every heading in the file is listed with three sample values. Choose what each o
 
 SARA reads every row and lists what it could not match. A class it does not know is answered with Use class (the spelling becomes a class alias) or Create class. A list value it does not know is answered with Use item or Add to the list; the answer is remembered on the mapping. An unknown manufacturer is added on import, or you can pick an existing one (it becomes a manufacturer alias). Create class and Add to the list need the right to change the class tree and the value lists; a Coordinator uses the existing ones.
 
+## Barcodes
+
+A barcode already used by an active asset of the client, or repeated in the file, is a row error. Some files repeat one barcode on many assets. Choose Repeated barcodes: substitute on the mapping and name the column whose value replaces a repeated or missing barcode (for example the client's own asset ID); the result lists each barcode that was changed. A class set to require a barcode refuses a row with none. Condition is a number from 1 to 5, 1 the best; any other value is a row error.
+
 ## Gap text
 
 A blank location level followed by a filled one is filled with the mapping's gap text, `-` by default, so every location has no gaps. Trailing blank levels stay blank. Customer templates leave the gap text out of the location path.
