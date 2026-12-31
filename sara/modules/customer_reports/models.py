@@ -74,7 +74,7 @@ class CustomerTemplate(Timestamped):
 
 def _check_source(template, key, errors, field="source_key"):
     if key and not sources.is_source(template.kind, key):
-        errors[field] = f"'{key}' is not a source of a {kinds.KIND_LABELS[template.kind]} template."
+        errors[field] = f"'{key}' is not a source of the {kinds.KIND_LABELS[template.kind]} template kind."
 
 
 class TemplateHeaderCell(Timestamped):

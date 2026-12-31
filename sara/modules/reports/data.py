@@ -178,11 +178,8 @@ def _path_of(location_id: int) -> str:
 PRIORITY_CHOICES = [("1", "1 only"), ("2", "1 to 2"), ("3", "1 to 3"), ("4", "1 to 4")]
 
 
-def defects(
-    site_id: int, *, contract_id=None, group_id=None, building="", status="open", max_rank=None, customer=False,
-) -> dict:
-    """Open defects at a site over every contract of its client, narrowed by the optional filters (6.1 to 6.4)."""
-    site = Site.objects.get(pk=site_id)
+def _defect_items(site_id, *, contract_id=None, group_id=None, building="", status="open", max_rank=None) -> list:
+    """The Defect Report's defects in its order (priority rank, location path, asset ref, id)."""
     qs = Defect.objects.filter(Q(asset__site_id=site_id) | Q(asset__isnull=True, location__site_id=site_id)).select_related(
         "asset__location", "asset__asset_class", "location", "severity", "round__site", "round__contract")
     if contract_id:
@@ -196,10 +193,26 @@ def defects(
     if max_rank:
         qs = qs.filter(severity__rank__lte=max_rank)
 
-    def where(d):
-        return d.asset.location if d.asset_id else d.location
+    return sorted(qs, key=lambda d: (d.severity.rank, _where(d).path(), d.asset.asset_ref if d.asset_id else "", d.pk))
 
-    items = sorted(qs, key=lambda d: (d.severity.rank, where(d).path(), d.asset.asset_ref if d.asset_id else "", d.pk))
+
+def _where(d):
+    return d.asset.location if d.asset_id else d.location
+
+
+def defect_ids(site_id: int, **filters) -> list[int]:
+    """Ids of the defects the Defect Report would list, in its order (same filters and defaults as `defects`)."""
+    return [d.pk for d in _defect_items(site_id, **filters)]
+
+
+def defects(
+    site_id: int, *, contract_id=None, group_id=None, building="", status="open", max_rank=None, customer=False,
+) -> dict:
+    """Open defects at a site over every contract of its client, narrowed by the optional filters (6.1 to 6.4)."""
+    site = Site.objects.get(pk=site_id)
+    items = _defect_items(site_id, contract_id=contract_id, group_id=group_id, building=building, status=status,
+                          max_rank=max_rank)
+    where = _where
     columns = ["Priority", "Severity", "Contract", "Description", "Asset", "Location", "Status", "Needs inspection",
                "Round", "Raised"]
     if not customer:

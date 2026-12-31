@@ -74,12 +74,12 @@ def test_column_source_must_suit_the_kind():
     tpl = make_template(kind="billing")
     with pytest.raises(ValidationError) as exc:
         TemplateColumn.objects.create(template=tpl, letter="A", source_key="barcode")
-    assert exc.value.message_dict["source_key"] == ["'barcode' is not a source of a Billing template."]
+    assert exc.value.message_dict["source_key"] == ["'barcode' is not a source of the Billing template kind."]
     TemplateColumn.objects.create(template=tpl, letter="A", source_key="line_total")
     reg = make_template(kind="asset_register")
     with pytest.raises(ValidationError) as exc:
         TemplateColumn.objects.create(template=reg, letter="A", source_key="result")
-    assert "not a source of a Asset register template" in exc.value.message_dict["source_key"][0]
+    assert "not a source of the Asset register template kind" in exc.value.message_dict["source_key"][0]
     with pytest.raises(ValidationError):
         TemplateColumn.objects.create(template=reg, letter="B", source_key="field:no_such_field")
     with pytest.raises(ValidationError):

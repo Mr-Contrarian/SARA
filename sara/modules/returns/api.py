@@ -571,6 +571,23 @@ def _result_dicts(results) -> list[dict]:
     return out
 
 
+def round_result_details(round_id: int) -> list[dict]:
+    """One dict per RoundResult of the round, by asset ref, for the customer templates (stage 4a3 brief 10.8):
+    {asset_id, asset_ref, result, date_serviced, technician_names, tech_initials, tech_notes, frequency_codes, values}."""
+    rows = RoundResult.objects.filter(round_id=round_id).select_related("asset").prefetch_related(
+        "technicians", "frequencies")
+    out = []
+    for r in sorted(rows, key=lambda r: (r.asset.asset_ref, r.pk)):
+        out.append({
+            "asset_id": r.asset_id, "asset_ref": r.asset.asset_ref, "result": r.result,
+            "date_serviced": r.date_serviced, "tech_initials": r.tech_initials, "tech_notes": r.tech_notes,
+            "technician_names": [t.name for t in sorted(r.technicians.all(), key=lambda t: t.initials)],
+            "frequency_codes": [f.code for f in sorted(r.frequencies.all(), key=lambda f: f.months)],
+            "values": dict(r.values or {}),
+        })
+    return out
+
+
 def approved_results(return_id: int) -> list[dict]:
     """One dict per RoundResult written by the return. Asset values are as they are now (at approval, when billing reads)."""
     return _result_dicts(RoundResult.objects.filter(source_return_id=return_id))
