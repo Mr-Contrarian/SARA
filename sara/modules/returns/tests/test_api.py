@@ -338,10 +338,10 @@ def test_checksum_holds_register_moved_on(w):
 
 
 def test_retired_list_item_still_accepted(w):
-    item = ValueListItem.objects.filter(list__code__isnull=False, active=True, list__items__value="Good").first() \
+    item = ValueListItem.objects.filter(list__code__isnull=False, active=True, list__items__value="2").first() \
         if False else None
     from sara.core.models import ValueList  # noqa: PLC0415
-    cond = ValueListItem.objects.filter(value="Poor").first() or ValueListItem.objects.first()
+    cond = ValueListItem.objects.filter(value="4").first() or ValueListItem.objects.first()
     assert ValueList.objects.exists() and cond is not None
     wbdata = w.data
     cond.active = False

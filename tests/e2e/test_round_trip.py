@@ -690,7 +690,7 @@ def test_10_customer_templates(world, client, update_golden):
     viewer.groups.add(Group.objects.get(name="Viewer"))
 
     # Conditions on three assets of the round (10.16): the value map and the number type are exercised.
-    for ref, condition in zip(refs[:3], ("Good", "Fair", "Poor")):
+    for ref, condition in zip(refs[:3], ("2", "3", "4")):
         asset = Asset.objects.get(asset_ref=ref)
         asset.values = {**asset.values, "condition": condition}
         asset.save()
@@ -704,7 +704,7 @@ def test_10_customer_templates(world, client, update_golden):
         ("A", "asset_ref", "", {}, "text"), ("C", "barcode", "", {}, "text"), ("D", "class", "", {}, "text"),
         ("E", "field:description", "", {}, "text"), ("G", "location_path", "", {}, "text"),
         ("H", "level1", "", {}, "text"), ("I", "level2", "", {}, "text"), ("J", "level3", "", {}, "text"),
-        ("K", "field:condition", "", {"Good": "2", "Fair": "3", "Poor": "4"}, "number"),
+        ("K", "field:condition", "", {}, "number"),
         ("M", "manufacturer", "", {}, "text"), ("O", "field:model", "", {}, "text"),
         ("P", "field:serial", "", {}, "text"), ("Q", "field:date_installed", "", {}, "date"),
         ("R", "status", "", {"active": "In service"}, "text"), ("S", "serviced_yes_no", "", {}, "text"),

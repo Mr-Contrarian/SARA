@@ -219,6 +219,7 @@ def generate(seed: int) -> dict:
                 asset.values["client_asset_id"] = f"CA-{asset.asset_ref}"
             if not ac.container:
                 asset.values["date_installed"] = f"2024-{i % 12 + 1:02d}-15"
+                asset.values["condition"] = str(i % 5 + 1)  # derived, not drawn: the random stream stays as it was
             if code == "DEMO-S1" or not ac.container:
                 asset.full_clean()
                 asset.save()

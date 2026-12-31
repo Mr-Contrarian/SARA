@@ -28,7 +28,7 @@ def media(settings, tmp_path):
 
 
 def conds():
-    """The condition list's current items (Good/Fair/Poor now, 1 to 5 after section 10)."""
+    """The condition list's current items (1 to 5)."""
     return list(ValueListItem.objects.filter(value_list__fields__key="condition", retired_at__isnull=True)
                 .order_by("order").values_list("value", flat=True))
 

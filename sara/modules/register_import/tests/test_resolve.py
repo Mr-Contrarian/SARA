@@ -176,7 +176,7 @@ def test_two_rows_giving_one_class_two_codes_error_on_the_later_row(world):
 
 
 def test_list_value_not_found_is_listed_once_per_field_and_value(world):
-    plan = run(world, [row(cond="Excellent"), row(b="B2", cond="excellent"), row(b="B3", cond="Fair")])
+    plan = run(world, [row(cond="Excellent"), row(b="B2", cond="excellent"), row(b="B3", cond="3")])
     assert len(plan.pending_items) == 1
     item = plan.pending_items[0]
     assert (item["field_key"], item["value"], item["rows"]) == ("condition", "Excellent", 2)
@@ -184,14 +184,14 @@ def test_list_value_not_found_is_listed_once_per_field_and_value(world):
 
 
 def test_list_value_matches_case_insensitively_to_the_stored_item(world):
-    plan = run(world, [row(cond="fair")])
-    assert plan.rows[0].values == {"condition": "Fair"} and not plan.pending_items
+    plan = run(world, [row(cond="3")])
+    assert plan.rows[0].values == {"condition": "3"} and not plan.pending_items
 
 
 def test_use_item_and_add_to_list_answers(world):
     key = resolve.item_key("condition", "Excellent")
-    plan = run(world, [row(cond="Excellent")], {"list_values": {key: {"action": "use", "value": "Good"}}})
-    assert plan.rows[0].values == {"condition": "Good"} and plan.can_import
+    plan = run(world, [row(cond="Excellent")], {"list_values": {key: {"action": "use", "value": "2"}}})
+    assert plan.rows[0].values == {"condition": "2"} and plan.can_import
     plan = run(world, [row(cond="Excellent")], {"list_values": {key: {"action": "add"}}})
     assert plan.new_items == [{"field_key": "condition", "value": "Excellent", "rows": 1}] and plan.can_import
     assert not ValueListItem.objects.filter(value="Excellent").exists()
@@ -199,17 +199,17 @@ def test_use_item_and_add_to_list_answers(world):
 
 def test_saved_alias_answers_without_asking(world):
     ImportAlias.objects.create(mapping=world["mapping"], field_key="condition", source_text="Excellent",
-                               target="Good")
+                               target="2")
     plan = run(world, [row(cond="EXCELLENT")])
-    assert plan.rows[0].values == {"condition": "Good"} and not plan.pending_items
+    assert plan.rows[0].values == {"condition": "2"} and not plan.pending_items
 
 
 def test_retired_item_cannot_be_added(world):
     fld = Field.objects.get(key="condition")
     from django.utils import timezone
-    ValueListItem.objects.filter(value_list=fld.value_list, value="Poor").update(retired_at=timezone.now())
-    plan = run(world, [row(cond="poor")])
-    assert messages(plan) == [(2, "Cond", "'poor' is a retired item of " + fld.value_list.name +
+    ValueListItem.objects.filter(value_list=fld.value_list, value="4").update(retired_at=timezone.now())
+    plan = run(world, [row(cond="4")])
+    assert messages(plan) == [(2, "Cond", "'4' is a retired item of " + fld.value_list.name +
                                "; restore it in setup.")]
     assert not plan.pending_items
 
@@ -252,9 +252,9 @@ def test_container_without_a_barcode_is_an_error(world):
 def test_field_that_does_not_apply_is_a_warning_and_the_value_is_dropped(world):
     fld = Field.objects.get(key="condition")
     fld.applies_to_groups.add(ClassGroup.objects.get(name="Fire"))
-    plan = run(world, [row(cond="Good")])
+    plan = run(world, [row(cond="2")])
     assert not plan.errors and plan.rows[0].values == {}
-    assert plan.rows[0].warnings == ["Cond: Condition does not apply to Dome camera; value dropped."]
+    assert plan.rows[0].warnings == ["Cond: Condition (1-5) does not apply to Dome camera; value dropped."]
 
 
 def test_numbers_and_text_fields_go_through_clean_values(world):
@@ -321,7 +321,7 @@ def test_value_cleaner_matches_clean_values(world):
     from sara.core.fields import ValueCleaner, clean_values
 
     cleaner = ValueCleaner(client_id=world["client"].pk)
-    good = {"condition": "Good", "model": "M1"}
+    good = {"condition": "2", "model": "M1"}
     assert cleaner.clean(world["cam"], good) == clean_values(world["cam"], good, client_id=world["client"].pk)
     for bad in ({"nope": "x"}, {"condition": "Weird"}, {"manufacturer": "Zed"}):
         with pytest.raises(ValidationError) as a:
