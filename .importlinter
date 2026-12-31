@@ -34,6 +34,7 @@ source_modules =
     sara.modules.reports
     sara.modules.customer_reports
     sara.modules.register_import
+    sara.modules.completed_import
 forbidden_modules =
     sara.modules.class_library.models
     sara.modules.class_library.admin
@@ -54,6 +55,8 @@ forbidden_modules =
     sara.modules.customer_reports.admin
     sara.modules.register_import.models
     sara.modules.register_import.admin
+    sara.modules.completed_import.models
+    sara.modules.completed_import.admin
 allow_indirect_imports = True
 ignored_imports =
     sara.modules.class_library.** -> sara.modules.class_library.**
@@ -65,6 +68,7 @@ ignored_imports =
     sara.modules.billing.** -> sara.modules.billing.**
     sara.modules.customer_reports.** -> sara.modules.customer_reports.**
     sara.modules.register_import.** -> sara.modules.register_import.**
+    sara.modules.completed_import.** -> sara.modules.completed_import.**
 
 [importlinter:contract:rounds-allowed-deps]
 name = Rounds imports nothing from pricing, quotes, reports
@@ -149,6 +153,8 @@ forbidden_modules =
     sara.modules.customer_reports.admin
     sara.modules.register_import.models
     sara.modules.register_import.admin
+    sara.modules.completed_import.models
+    sara.modules.completed_import.admin
 
 [importlinter:contract:billing-deps]
 name = Billing imports only returns, rounds, work_order_rules, pricing
@@ -221,3 +227,4 @@ source_modules =
     sara.modules.customer_reports
 forbidden_modules =
     sara.modules.register_import
+    sara.modules.completed_import

@@ -7,7 +7,7 @@ from django.core.management import call_command
 from django.test import override_settings
 
 from sara.core.models import Asset
-from sara.modules.billing.tests.helpers import W
+from sara.modules.returns.tests.test_api import W
 from sara.modules.returns import api
 from sara.modules.returns.models import Return, ReturnRow
 

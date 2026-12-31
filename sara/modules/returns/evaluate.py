@@ -388,6 +388,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             elif is_new:
                 ac = found
     ev.class_id = ac.pk if ac else None
+    if is_new and ctx.completed and row.sheet == "Unknown":  # api.UNKNOWN_SHEET: no subsystem from the file (7.2)
+        add("missing_required", f"{ctx.label('subsystem')} is required.", col("subsystem"))
 
     # -- location --------------------------------------------------------------------------
     level_keys = [k for k in LEVEL_KEYS if k in keys]

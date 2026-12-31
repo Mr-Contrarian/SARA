@@ -353,6 +353,22 @@ def open_copies() -> list[dict]:
             for c in copies]
 
 
+def round_copies(round_id: int) -> list[dict]:
+    """The round's copies that are not void, as {id, copy_number, status, generated} ordered by copy number
+    (the completed import needs a round with one copy; stage 4a5-1 brief 7.12)."""
+    return [
+        {"id": c.pk, "copy_number": c.copy_number, "status": c.status, "generated": bool(c.file)}
+        for c in WorkbookCopy.objects.filter(round_id=round_id).exclude(status=WorkbookCopy.Status.VOID).order_by(
+            "copy_number")]
+
+
+def round_info(round_id: int) -> dict:
+    """{id, label, site_id, site_code, client_id, contract_id, status} of a round."""
+    rnd = Round.objects.select_related("site").get(pk=round_id)
+    return {"id": rnd.pk, "label": str(rnd), "site_id": rnd.site_id, "site_code": rnd.site.code,
+            "client_id": rnd.site.client_id, "contract_id": rnd.contract_id, "status": rnd.status}
+
+
 def set_copy_status(copy_id: int, status: str) -> None:
     """Set a copy's status and keep the round's status in step (the round rules stay here).
 

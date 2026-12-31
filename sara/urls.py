@@ -9,6 +9,7 @@ urlpatterns = [
     path("reports/", include("sara.modules.reports.urls")),
     path("customer-reports/", include("sara.modules.customer_reports.urls")),
     path("register-import/", include("sara.modules.register_import.urls")),
+    path("completed-import/", include("sara.modules.completed_import.urls")),
     path("", include("sara.core.urls")),
 ]
 
