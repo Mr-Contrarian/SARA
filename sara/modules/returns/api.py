@@ -344,6 +344,9 @@ def review(return_id: int) -> dict:
     order = {s.title: i for i, s in enumerate(reader.read_sheets(reader.load(ev_mod._file_bytes(ret))))}
     freq = {f.pk: f for f in Frequency.objects.all()}
     rules = {r["id"]: r for r in rules_api.list_rules(ctx.contract.pk)}
+    for rule_id, nums in rules_api.round_numbers(ret.copy.round_id).items():  # the round's own numbers (4a5-1)
+        if rule_id in rules:
+            rules[rule_id] = {**rules[rule_id], **nums}
     exceptions = [{
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
         "actions": e.actions, "resolution": e.resolution, "picked_id": e.picked_id,
@@ -548,8 +551,11 @@ def result_work_orders(round_id: int) -> list[dict]:
     rows = ResultWorkOrder.objects.filter(result__round_id=round_id).select_related(
         "result__asset", "frequency", "rule")
     out = sorted(rows, key=lambda r: (r.result.asset.asset_ref, r.frequency.months))
+    own = rules_api.round_numbers(round_id)  # a rule with no row on the round keeps its own numbers
     return [{"asset_ref": r.result.asset.asset_ref, "frequency": r.frequency.code, "rule_id": r.rule_id,
-             "client_wo": r.rule.client_wo, "contractor_wo": r.rule.contractor_wo} for r in out]
+             "client_wo": own.get(r.rule_id, {"client_wo": r.rule.client_wo})["client_wo"],
+             "contractor_wo": own.get(r.rule_id, {"contractor_wo": r.rule.contractor_wo})["contractor_wo"]}
+            for r in out]
 
 
 # -- read functions for Billing and the reports (stage 4 brief 2.4) -------------------------------

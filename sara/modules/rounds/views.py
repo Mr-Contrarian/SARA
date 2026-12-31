@@ -14,6 +14,8 @@ from sara.core.models import Asset, AuditEntry, Round
 from sara.core.roles import require_perm
 from sara.core.templatetags.shell import COPY_TONES, ROUND_TONES, badge
 
+import sara.modules.work_order_rules.api as rules_api
+
 from . import api
 from .models import CopyAsset, WorkbookCopy
 from .screens import ROUND_LIST, ROUND_RECORD, register_all
@@ -156,6 +158,9 @@ def round_detail(request, round_id):
         "copies": copies,
         "split": split_text(live, level1),
         "unallocated": unallocated,
+        "numbers": rules_api.round_number_rows(rnd.pk),
+        "numbers_locked": api.numbers_locked(rnd.pk),
+        "can_edit_numbers": request.user.has_perm(CHANGE),
         "history": _history(rnd, [c.pk for c in all_copies]),
     }
     actions = []
@@ -233,6 +238,33 @@ def allocate(request, round_id):
         "crumbs": [("Home", "/"), ("Rounds", reverse("rounds:round_list")),
                    (title, reverse("rounds:round_detail", args=[rnd.pk]))],
         "crumb_here": "Allocate",
+    })
+
+
+@require_perm(CHANGE)
+def numbers(request, round_id):
+    rnd = get_object_or_404(Round.objects.select_related("site"), pk=round_id)
+    errors = []
+    locked = api.numbers_locked(rnd.pk)
+    if locked:
+        errors = [rules_api.LOCKED_MESSAGE]
+    elif request.method == "POST":
+        rows = rules_api.round_number_rows(rnd.pk)
+        posted = {r["rule_id"]: {"client_wo": request.POST.get(f"client-{r['rule_id']}", r["client_wo"]),
+                                 "contractor_wo": request.POST.get(f"contractor-{r['rule_id']}", r["contractor_wo"])}
+                  for r in rows}
+        try:
+            changed = rules_api.set_round_numbers(rnd.pk, posted, request.user)
+            messages.success(request, f"Saved {changed} change(s).")
+            return redirect("rounds:round_detail", round_id=rnd.pk)
+        except ValidationError as exc:
+            errors = _errors(exc)
+    title = str(rnd)
+    return render(request, "rounds/numbers.html", {
+        "round": rnd, "numbers": rules_api.round_number_rows(rnd.pk), "errors": errors, "locked": locked,
+        "crumbs": [("Home", "/"), ("Rounds", reverse("rounds:round_list")),
+                   (title, reverse("rounds:round_detail", args=[rnd.pk]))],
+        "crumb_here": "Work order numbers",
     })
 
 

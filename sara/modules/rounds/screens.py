@@ -25,6 +25,7 @@ ROUND_RECORD = RecordScreen(
     panels=[
         Panel("summary", "Summary", "rounds/panels/summary.html", required=True, help_key="round-generator.overview"),
         Panel("copies", "Workbook copies", "rounds/panels/copies.html", help_key="round-generator.copies"),
+        Panel("numbers", "Work order numbers", "rounds/panels/numbers.html", help_key="round-generator.work-order-numbers"),
         Panel("allocation", "Allocation", "rounds/panels/allocation.html", help_key="round-generator.allocating-assets"),
         Panel("history", "History", "rounds/panels/history.html", help_key="getting-around.record-screens"),
     ],

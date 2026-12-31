@@ -173,6 +173,9 @@ def round_handover(round_id: int) -> Data:
     items = [(a.pk, a.asset_class_id, a.location_id) for a in assets.values()]
     wos = rules_api.asset_work_orders(
         rnd.site_id, items, info["frequency_ids"], info["on"], contract_id=rnd.contract_id)
+    own = rules_api.round_numbers(round_id)  # the round's numbers over the rule's (4a5-1 brief 7.9)
+    wos = {k: [{**w, **{"client_wo": own[w["rule_id"]]["client_wo"]}} if w["rule_id"] in own else w for w in v]
+           for k, v in wos.items()}
     served = returns_api.last_serviced(list(assets))
     av = AssetValues(rnd.site.client_id)
     defect_assets = set(Defect.objects.filter(round_id=round_id, asset__isnull=False).values_list("asset_id", flat=True))

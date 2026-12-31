@@ -1,0 +1,12 @@
+{% if numbers_locked %}<p class="note">Work order numbers are fixed once a return is approved.</p>{% endif %}
+<table class="grid">
+  <thead><tr><th>Subsystem</th><th>Frequency</th><th>Scope</th><th>Client WO</th><th>Contractor WO</th></tr></thead>
+  <tbody>
+  {% for n in numbers %}
+    <tr><td>{{ n.subsystem }}</td><td>{{ n.frequency }}</td><td>{{ n.scope }}</td><td>{{ n.client_wo }}</td><td>{{ n.contractor_wo }}</td></tr>
+  {% empty %}
+    <tr class="empty-row"><td colspan="5">No work order rules apply to this round.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if can_edit_numbers and numbers and not numbers_locked %}<p><a class="btn" href="{% url 'rounds:numbers' round.pk %}">Edit numbers</a></p>{% endif %}

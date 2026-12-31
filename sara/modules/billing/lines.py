@@ -40,12 +40,21 @@ class _Codes:
         return self.by_group.get(self.top_group(group_id), "")
 
 
+def _rules_with_round_numbers(round_id, rule_ids):
+    """rule_info with the round's own work order numbers over the rule's (brief 2.3)."""
+    rules = rules_api.rule_info(rule_ids)
+    for rule_id, nums in rules_api.round_numbers(round_id).items():
+        if rule_id in rules:
+            rules[rule_id] = {**rules[rule_id], **nums}
+    return rules
+
+
 def write_asset_lines(return_id: int, round_id: int) -> int:
     """One line per billable per-asset work order link of a Pass or Fail result that has a rate (4.2)."""
     rnd = Round.objects.select_related("contract").get(pk=round_id)
     contract = rnd.contract
     results = returns_api.approved_results(return_id)
-    rules = rules_api.rule_info({wo["rule_id"] for r in results for wo in r["work_orders"]})
+    rules = _rules_with_round_numbers(round_id, {wo["rule_id"] for r in results for wo in r["work_orders"]})
     codes = _Codes(contract)
     assets = {a.pk: a for a in Asset.objects.filter(pk__in=[r["asset_id"] for r in results])}
     written = 0
@@ -81,7 +90,7 @@ def write_lump_sums(round_id: int) -> int:
     rnd = Round.objects.select_related("contract").get(pk=round_id)
     contract = rnd.contract
     results = returns_api.round_results(round_id)
-    rules = rules_api.rule_info({wo["rule_id"] for r in results for wo in r["work_orders"]})
+    rules = _rules_with_round_numbers(round_id, {wo["rule_id"] for r in results for wo in r["work_orders"]})
     written = 0
     for rule_id in sorted(rules):
         rule = rules[rule_id]

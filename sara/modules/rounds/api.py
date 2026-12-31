@@ -25,7 +25,9 @@ from sara.core.models import (
 from . import workbook
 from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
-from sara.modules.work_order_rules.api import covered_pairs, covered_subsystems
+from sara.modules.work_order_rules.api import (
+    covered_pairs, covered_subsystems, create_round_numbers, delete_round_numbers,
+)
 
 ALLOCATE_BY = ("all", "subsystem", "level1", "assets")
 BY_SYNONYMS = {"building": "level1"}
@@ -98,7 +100,13 @@ def plan_round(
             site_id=site_id, contract_id=contract_id, period_label=period_label, planned_start=planned_start, planned_end=planned_end
         )
         rnd.frequencies.set(freqs)
+        create_round_numbers(rnd.pk)
     return rnd.pk
+
+
+def numbers_locked(round_id: int) -> bool:
+    """True once any copy of the round is imported (a return is approved): its work order numbers are fixed."""
+    return WorkbookCopy.objects.filter(round_id=round_id, status=WorkbookCopy.Status.IMPORTED).exists()
 
 
 def _clean_list(values) -> list[str]:
@@ -263,6 +271,7 @@ def delete_site_rounds(site_id: int) -> int:
     """
     CopyAsset.objects.filter(copy__round__site_id=site_id).delete()
     WorkbookCopy.objects.filter(round__site_id=site_id).delete()
+    delete_round_numbers(site_id)
     count, _ = Round.objects.filter(site_id=site_id).delete()
     return count
 

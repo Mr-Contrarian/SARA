@@ -116,3 +116,19 @@ def _check_scope_links(sender, instance, action, pk_set, reverse, **kwargs):
     errs = scope_errors(instance.site_id, list(Location.objects.filter(pk__in=pk_set)))
     if errs:
         raise ValidationError(errs)
+
+
+class RoundWorkOrder(Timestamped):
+    """The work order numbers of one rule for one round (stage 4a5-1 brief 2.1). The rule's own numbers seed the
+    first round; later rounds copy the previous round's."""
+
+    round = models.ForeignKey("core.Round", on_delete=models.PROTECT, related_name="work_order_numbers")
+    rule = models.ForeignKey(WorkOrderRule, on_delete=models.PROTECT, related_name="round_numbers")
+    client_wo = models.CharField("client work order", max_length=100, blank=True)
+    contractor_wo = models.CharField("contractor work order", max_length=100, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["round", "rule"], name="unique_round_rule_numbers")]
+
+    def __str__(self):
+        return f"Round {self.round_id} rule {self.rule_id}: {self.client_wo}"

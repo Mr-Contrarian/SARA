@@ -25,7 +25,7 @@ from sara.modules.customer_reports.tests.helpers import tiny_workbook
 from sara.modules.quotes.models import Quote, QuoteLine
 from sara.modules.returns.models import Return, ResultWorkOrder, ReturnRow, RoundResult
 from sara.modules.rounds.models import CopyAsset, WorkbookCopy
-from sara.modules.work_order_rules.models import WorkOrderRule
+from sara.modules.work_order_rules.models import RoundWorkOrder, WorkOrderRule
 
 pytestmark = pytest.mark.django_db
 
@@ -148,6 +148,25 @@ def b_rule_site():
         contract=contract_for(site), site=site, class_group=ClassGroup.objects.get(name="CCTV"),
         frequency=freq("6M"), valid_from=date(2026, 1, 1))
     return site, rule, []
+
+
+def _round_numbers():
+    site = make_site()
+    rule = WorkOrderRule.objects.create(
+        contract=contract_for(site), site=site, class_group=ClassGroup.objects.get(name="CCTV"),
+        frequency=freq("6M"), valid_from=date(2026, 1, 1))
+    rnd = _round(site)
+    return rnd, rule, RoundWorkOrder.objects.create(round=rnd, rule=rule, client_wo="C1")
+
+
+def b_roundwo_round():
+    rnd, _rule, row = _round_numbers()
+    return rnd, row, []
+
+
+def b_roundwo_rule():
+    _rnd, rule, row = _round_numbers()
+    return rule, row, []
 
 
 def b_copy_round():
@@ -289,6 +308,8 @@ BUILDERS = {
     "class_library.TaskList.site": b_tasklist_site,
     "work_order_rules.WorkOrderRule.contract": b_rule_contract,
     "work_order_rules.WorkOrderRule.site": b_rule_site,
+    "work_order_rules.RoundWorkOrder.round": b_roundwo_round,
+    "work_order_rules.RoundWorkOrder.rule": b_roundwo_rule,
     "rounds.WorkbookCopy.round": b_copy_round,
     "rounds.CopyAsset.asset": b_copyasset_asset,
     "returns.Return.copy": b_return_copy,
