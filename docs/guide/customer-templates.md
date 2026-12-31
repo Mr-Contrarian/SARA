@@ -21,3 +21,11 @@ Header cells are single cells above the table, such as the job title or visit da
 ## Replace, copy and preview
 
 Replace file uploads the customer's new version: the version number goes up by one, mappings stay by column letter and the headings are read again. Copy to client copies the template and its mappings. Deactivate hides it from the report screens. Preview fills from a round, site or filter you choose and downloads the file.
+
+## Fill a template from a report
+
+Each report page (Assurance, Defect, Billing and Asset Register) has a Customer template link that carries the report's current round, site or filters to the fill screen. Choose one of the client's active templates of that kind and download the file. SARA writes only the cells you mapped, and copies the formulas, formatting, dropdowns and table of the customer's file down to the new rows; if the template has content below the data area it refuses and tells you which row to move. After the download the screen shows a fill report: rows written, anything left blank, numbers that did not parse and characters that were dropped. Billing templates need billing access.
+
+## Blank a customer's template and use value maps
+
+Before you upload, delete the example rows but keep the headings, formulas, dropdowns, table and formatting; do not save it as .xlsm. A value map is exact: write the SARA value on the left (for example active = In service) and any value not listed is written as SARA holds it. When a report spans several contracts, work orders or sites, a header cell mapped to that value reads Various; blank values do not count as different, and if every value is blank the cell stays empty.
