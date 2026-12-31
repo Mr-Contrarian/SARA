@@ -668,6 +668,18 @@ pass before any commit to a stage branch and before every merge to main.
    maps each column to a source (the billing quantity source is `qty`); a fill resizes the Excel
    table and copies formats, dropdowns and formula rows down to the new rows; where copied rows land
    on template rows that already exist, the style at that position is kept.
+4a4. Register import, SOR codes, billing summary, condition 1 to 5 (Caleb 2026-12-31): upload a
+   site's existing spreadsheet register (.xlsx/.xlsm), map its headings once per client (saved,
+   matched by heading text), resolve unknown classes, list values and codes once (remembered),
+   preview, import with undo until the site's first round. Rate lines gain the customer's SOR
+   code; customer templates gain a grouped billing summary (count x rate per work order, class,
+   frequency); location paths gain per-level separators; the shipped Condition list becomes
+   1 to 5 (1 best). Accept: scenario step 11 (brief stage-4a4).
+4a5. Completed-round and rate-card import (Caleb 2026-12-31): a round planned in SARA takes a
+   completed workbook in the customer's or contractor's own format (result columns mapped once
+   and saved) as a normal return through exceptions and approval; a rate card sheet (SOR code,
+   rate, client class code, frequency, work order number) loads the contract's rate lines.
+   Brief to follow.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a
@@ -843,6 +855,12 @@ sections 7 to 9.
   rather than build columns from scratch: the output then is their document. An asset new in a
   round maps to the customer's plain "operating" word unless their template's instructions say
   otherwise.
+- 2026-12-31 (Caleb): register spreadsheet import is taken after all (stage 4a4), reversing the
+  "not taken" above: contractors winning a site get its register as a spreadsheet and rebuild
+  it by hand today. Condition is the industry 1 to 5 scale (1 best); customers' own words are
+  template value maps. Stage 4a5 imports completed rounds from existing workbooks and rate cards
+  keyed by SOR code; rate variants stay optional (many customers price by class and frequency
+  only).
 
 ## 15. Open questions
 
