@@ -1,0 +1,18 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Upload a register - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Upload register" %}
+<h1>Upload a register {% help_icon "import-register.prepare-the-file" %}</h1>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <p><label>Site
+    <select name="site"><option value="">Choose...</option>
+    {% for s in sites %}<option value="{{ s.pk }}"{% if s.pk|stringformat:"s" == values.site %} selected{% endif %}>{{ s.client.code }} {{ s.code }} {{ s.name }}</option>{% endfor %}</select></label>
+    {% if errors.site %}<span class="errorlist" role="alert">{{ errors.site }}</span>{% endif %}</p>
+  <p><label>The register file (.xlsx or .xlsm) <input type="file" name="file" accept=".xlsx,.xlsm"></label>
+    {% if errors.file %}<span class="errorlist" role="alert">{{ errors.file }}</span>{% endif %}</p>
+  <button type="submit" class="btn btn-primary">Upload</button>
+  <a class="btn" href="{% url 'register_import:list' %}">Cancel</a>
+</form>
+</div>
+{% endblock %}

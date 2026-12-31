@@ -1,0 +1,166 @@
+"""Stage 4a4 section 5: the import screens (rights, the step flow, stale runs, downloads)."""
+import datetime
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+from openpyxl import load_workbook
+
+from sara.core.models import Asset, AssetClass, ClassGroup
+from sara.core.tests.helpers import make_contract, make_site
+from sara.modules.register_import import importer
+from sara.modules.register_import import mapping as mp
+from sara.modules.register_import.models import ImportRun
+
+from .test_resolve import ASSIGN, HEAD, row
+from .xlsx import workbook
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def media(settings, tmp_path):
+    settings.MEDIA_ROOT = str(tmp_path)
+
+
+def user_in(role):
+    u = get_user_model().objects.create_user(role.lower())
+    u.groups.add(Group.objects.get(name=role))
+    return u
+
+
+@pytest.fixture
+def world():
+    client = make_contract().client
+    site = make_site(client=client)
+    root = ClassGroup.objects.get(name="CCTV")
+    cam = AssetClass.objects.get_or_create(group=root, name="Dome camera")[0]
+    return {"client": client, "site": site, "root": root, "cam": cam}
+
+
+def staged(world, rows, mapping=None, **kw):
+    run = ImportRun(site=world["site"], file_name="r.xlsx", sheet_name="Register", heading_row=1,
+                    mapping=mapping, **kw)
+    run.file.save("r.xlsx", ContentFile(workbook([HEAD] + rows)), save=False)
+    run.save()
+    return run
+
+
+def test_every_screen_needs_the_change_right(client, world):
+    run = staged(world, [row()])
+    urls = ("/register-import/", "/register-import/new/", f"/register-import/{run.pk}/map/",
+            f"/register-import/{run.pk}/resolve/", f"/register-import/{run.pk}/preview/", f"/register-import/{run.pk}/")
+    client.force_login(user_in("Viewer"))
+    assert [client.get(u).status_code for u in urls] == [403] * len(urls)
+    client.force_login(user_in("Coordinator"))
+    assert all(client.get(u).status_code in (200, 302) for u in urls)
+
+
+def test_upload_rejects_a_bad_file_and_creates_a_staged_run(client, world):
+    client.force_login(user_in("Coordinator"))
+    bad = client.post("/register-import/new/", {"site": world["site"].pk, "file": SimpleUploadedFile("a.csv", b"x")})
+    assert bad.status_code == 200 and b"errorlist" in bad.content and ImportRun.objects.count() == 0
+    nosite = client.post("/register-import/new/", {"file": SimpleUploadedFile("a.xlsx", workbook([HEAD]))})
+    assert b"Choose the site." in nosite.content
+    ok = client.post("/register-import/new/", {
+        "site": world["site"].pk, "file": SimpleUploadedFile("r.xlsx", workbook([HEAD, row()]))})
+    run = ImportRun.objects.get()
+    assert ok.status_code == 302 and ok["Location"] == f"/register-import/{run.pk}/map/"
+    assert run.status == "staged" and run.sheet_name == "Register" and run.user.username == "coordinator"
+
+
+def test_map_picks_the_clients_saved_mapping_and_saves_a_new_one(client, world):
+    client.force_login(user_in("Coordinator"))
+    saved = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
+    run = staged(world, [row()])
+    page = client.get(f"/register-import/{run.pk}/map/").content.decode()
+    assert "Building" in page and f'<option value="{saved.pk}" selected>' in page
+    other = staged(world, [row()])
+    posted = {"action": "save", "sheet": "Register", "heading_row": 1, "n": len(HEAD), "name": "fresh",
+              "gap_text": "-", "repeated_barcodes": "refuse", "substitute_column": ""}
+    for i, h in enumerate(HEAD):
+        posted[f"heading-{i}"], posted[f"target-{i}"] = h, ASSIGN[h]
+    resp = client.post(f"/register-import/{other.pk}/map/", {**posted, "mapping": "new"})
+    other.refresh_from_db()
+    assert resp.status_code == 302 and other.mapping.name == "fresh"
+    # a mapping without Class is refused with the message and nothing is saved
+    posted["name"] = "bad"
+    posted["target-5"] = "ignore"
+    bad = client.post(f"/register-import/{staged(world, [row()]).pk}/map/", {**posted, "mapping": "new"})
+    assert b"Map a column to Level 1 and one to Class." in bad.content
+
+
+def test_resolve_use_class_and_rights(client, world):
+    mapping = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
+    run = staged(world, [row(cls="Dome cam")], mapping=mapping)
+    url = f"/register-import/{run.pk}/resolve/"
+    client.force_login(user_in("Coordinator"))
+    page = client.get(url).content.decode()
+    assert "Use class" in page and "Create class" not in page
+    key = "cctv|dome cam"
+    refused = client.post(url, {"n_classes": 1, "c0_key": key, "c0_text": "Dome cam", "c0_action": "create",
+                                "c0_name": "Dome cam", "c0_group": world["root"].pk})
+    assert refused.status_code == 200 and b"You do not have the right to create classes" in refused.content
+    done = client.post(url, {"n_classes": 1, "c0_key": key, "c0_text": "Dome cam", "c0_action": "use",
+                             "c0_class": world["cam"].pk})
+    run.refresh_from_db()
+    assert done.status_code == 302 and run.answers["classes"][key]["class_id"] == world["cam"].pk
+    assert "Dome cam" in client.get(url).content.decode()  # shown under Answers given
+    client.force_login(user_in("Admin"))
+    fresh = staged(world, [row(cls="Dome cam")], mapping=mapping)
+    assert "Create class" in client.get(f"/register-import/{fresh.pk}/resolve/").content.decode()
+
+
+def test_preview_import_result_and_undo(client, world):
+    mapping = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
+    run = staged(world, [row(b="B1", bc="BC1"), row(b="", bc="BC2")], mapping=mapping)
+    client.force_login(user_in("Coordinator"))
+    url = f"/register-import/{run.pk}/preview/"
+    page = client.get(url).content.decode()
+    assert "Assets to create: 1" in page and "Rows with errors: 1" in page and "Level 1 is blank." in page
+    blocked = client.post(url, {"action": "import"})
+    assert b"Resolve every open question" in blocked.content and Asset.objects.count() == 0
+    done = client.post(url, {"action": "import", "skip_errors": "on"})
+    assert done.status_code == 302 and done["Location"] == f"/register-import/{run.pk}/"
+    run.refresh_from_db()
+    assert run.status == "imported" and Asset.objects.filter(site=world["site"]).count() == 1
+    result = client.get(f"/register-import/{run.pk}/").content.decode()
+    assert "Assets created: 1" in result and "Download skipped rows" in result and "Undo import" in result
+    skipped = client.get(f"/register-import/{run.pk}/skipped.xlsx")
+    assert skipped["Content-Type"].endswith("sheet")
+    assert load_workbook(__import__("io").BytesIO(skipped.content)).active.cell(1, 13).value == "Why skipped"
+    # a staged page redirects to the result, and only POST undoes
+    assert client.get(f"/register-import/{run.pk}/undo/").status_code == 405
+    client.post(f"/register-import/{run.pk}/undo/")
+    run.refresh_from_db()
+    assert run.status == "undone" and Asset.objects.count() == 0
+    assert client.get(f"/register-import/{run.pk}/map/")["Location"] == f"/register-import/{run.pk}/"
+
+
+def test_stale_runs_are_flagged_and_only_stale_runs_can_be_deleted(client, world):
+    client.force_login(user_in("Coordinator"))
+    run = staged(world, [row()])
+    assert client.post(f"/register-import/{run.pk}/delete/").status_code == 302
+    assert ImportRun.objects.filter(pk=run.pk).exists()  # fresh run: refused
+    ImportRun.objects.filter(pk=run.pk).update(created_at=timezone.now() - datetime.timedelta(days=8))
+    assert b"Stale" in client.get("/register-import/").content
+    assert b"more than 7 days" in client.get(f"/register-import/{run.pk}/").content
+    name = ImportRun.objects.get(pk=run.pk).file.name
+    storage = ImportRun.objects.get(pk=run.pk).file.storage
+    client.post(f"/register-import/{run.pk}/delete/")
+    assert not ImportRun.objects.filter(pk=run.pk).exists() and not storage.exists(name)
+
+
+def test_barcode_changes_download(client, world):
+    mapping = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
+    run = staged(world, [row(bc="BC1")], mapping=mapping)
+    client.force_login(user_in("Coordinator"))
+    assert client.get(f"/register-import/{run.pk}/barcode-changes.xlsx").status_code == 404  # staged
+    importer.run_import(run)
+    resp = client.get(f"/register-import/{run.pk}/barcode-changes.xlsx")
+    assert resp.status_code == 200
+    assert [c.value for c in load_workbook(__import__("io").BytesIO(resp.content)).active[1]] == [
+        "Row", "Asset ref", "Old barcode", "New barcode"]

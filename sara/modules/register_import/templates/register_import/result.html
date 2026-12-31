@@ -1,0 +1,28 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Import result - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Result" %}
+<h1>Import result {% help_icon "import-register.undo-an-import" %}</h1>
+<p>{{ run.file_name }} for {{ run.site }}: {{ run.get_status_display }}</p>
+{% include "register_import/_steps.html" %}
+{% if run.status == "undone" %}<p>This import was undone.</p>{% endif %}
+<ul>
+  <li>Assets created: {{ counts.assets|default:0 }}</li>
+  <li>Rows skipped: {{ counts.skipped|default:0 }}</li>
+  <li>Locations created: {{ counts.locations|default:0 }}</li>
+  <li>Classes created: {{ counts.classes|default:0 }}</li>
+  <li>List items added: {{ counts.list_items|default:0 }}</li>
+  <li>Manufacturers added: {{ counts.manufacturers|default:0 }}</li>
+  <li>New codes: {{ counts.codes|default:0 }}</li>
+  <li>Barcodes changed: {{ run.barcode_changes|length }}</li>
+</ul>
+<div class="page-actions">
+  {% if has_skipped %}<a class="btn" href="{% url 'register_import:skipped' run.pk %}">Download skipped rows</a>{% endif %}
+  {% if has_barcode_changes %}<a class="btn" href="{% url 'register_import:barcodes' run.pk %}">Barcode changes</a>{% endif %}
+  {% if run.status == "imported" %}<a class="btn" href="{{ assets_url }}">The site's assets</a>{% endif %}
+  {% if can_undo %}<form method="post" action="{% url 'register_import:undo' run.pk %}" class="inline-form">{% csrf_token %}<button type="submit" class="btn">Undo import</button></form>{% endif %}
+</div>
+{% if undo_refused %}<p class="notice">{{ refused_message }}</p>{% endif %}
+</div>
+{% endblock %}

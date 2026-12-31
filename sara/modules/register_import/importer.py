@@ -1,4 +1,5 @@
 """Carrying out a staged import, undoing it, and the skipped-rows file (stage 4a4 brief 4, 9.5, 9.8, 9.9)."""
+import datetime
 import io
 
 from django.core.exceptions import ValidationError
@@ -17,6 +18,24 @@ from .models import ImportAlias, ImportRun
 
 REFUSED_UNDO = "Assets from this import are already in a round; it cannot be undone."
 NOTHING_TO_IMPORT = "Nothing to import."
+STALE_AFTER = datetime.timedelta(days=7)
+NOT_STALE = "Only a staged run older than 7 days can be deleted."
+
+
+def is_stale(run) -> bool:
+    """A staged run older than 7 days (brief 5): shown as stale and may be deleted."""
+    return run.status == ImportRun.Status.STAGED and run.created_at < timezone.now() - STALE_AFTER
+
+
+def delete_stale_run(run):
+    """Delete a stale staged run and its file; ValidationError for any other run."""
+    if not is_stale(run):
+        raise ValidationError(NOT_STALE)
+    name = run.file.name
+    storage = run.file.storage
+    run.delete()
+    if name:
+        storage.delete(name)
 
 
 def plan_for(run):

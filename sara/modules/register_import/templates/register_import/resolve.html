@@ -1,0 +1,54 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Resolve - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Resolve" %}
+<h1>Resolve what does not match {% help_icon "import-register.resolve-what-does-not-match" %}</h1>
+<p>{{ run.file_name }} for {{ run.site }}</p>
+{% include "register_import/_steps.html" %}
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+{% for p in problems %}<p class="errorlist" role="alert">{{ p }}</p>{% endfor %}
+{% if plan %}
+{% for e in plan.answer_errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+{% for w in plan.warnings %}<p class="notice">{{ w }}</p>{% endfor %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="n_classes" value="{{ pending_classes|length }}">
+  <input type="hidden" name="n_items" value="{{ pending_items|length }}">
+  <input type="hidden" name="n_makes" value="{{ plan.new_manufacturers|length }}">
+  {% if pending_classes %}<h2>Classes not known</h2>
+  <table class="grid"><thead><tr><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
+  {% for c in pending_classes %}<tr>
+    <td>{% if c.subsystem %}{{ c.subsystem }} / {% endif %}{{ c.name }}
+      <input type="hidden" name="c{{ forloop.counter0 }}_key" value="{{ c.key }}"><input type="hidden" name="c{{ forloop.counter0 }}_text" value="{{ c.name }}"></td>
+    <td class="num">{{ c.rows }}</td>
+    <td><select name="c{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use">Use class</option>{% if can_create_class %}<option value="create">Create class</option>{% endif %}</select>
+      <select name="c{{ forloop.counter0 }}_class" aria-label="Class to use"><option value="">Class...</option>{% for k in c.classes %}<option value="{{ k.pk }}">{{ k.group.name }} / {{ k.name }}</option>{% endfor %}</select>
+      {% if can_create_class %}<input name="c{{ forloop.counter0 }}_name" value="{{ c.name }}" aria-label="New class name">
+      <select name="c{{ forloop.counter0 }}_group" aria-label="Group of the new class">{% for gid, path in c.groups %}<option value="{{ gid }}">{{ path }}</option>{% endfor %}</select>{% endif %}</td></tr>
+  {% endfor %}</tbody></table>{% endif %}
+  {% if pending_items %}<h2>List values not known</h2>
+  <table class="grid"><thead><tr><th>Field</th><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
+  {% for it in pending_items %}<tr>
+    <td>{{ it.field_label }}</td>
+    <td>{{ it.value }}<input type="hidden" name="i{{ forloop.counter0 }}_key" value="{{ it.key }}"><input type="hidden" name="i{{ forloop.counter0 }}_text" value="{{ it.value }}"></td>
+    <td class="num">{{ it.rows }}</td>
+    <td><select name="i{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use">Use item</option>{% if can_add_item %}<option value="add">Add to the list</option>{% endif %}</select>
+      <select name="i{{ forloop.counter0 }}_value" aria-label="Item to use"><option value="">Item...</option>{% for v in it.items %}<option>{{ v }}</option>{% endfor %}</select></td></tr>
+  {% endfor %}</tbody></table>{% endif %}
+  {% if plan.new_manufacturers %}<h2>New manufacturers (added on import)</h2>
+  <table class="grid"><thead><tr><th>In the file</th><th>Rows</th><th>Use existing (optional)</th></tr></thead><tbody>
+  {% for m in plan.new_manufacturers %}<tr><td>{{ m.name }}<input type="hidden" name="m{{ forloop.counter0 }}_key" value="{{ m.key }}"><input type="hidden" name="m{{ forloop.counter0 }}_text" value="{{ m.name }}"></td>
+    <td class="num">{{ m.rows }}</td>
+    <td><select name="m{{ forloop.counter0 }}_make"><option value="">New manufacturer</option>{% for k in manufacturers %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></td></tr>
+  {% endfor %}</tbody></table>{% endif %}
+  {% if not pending_classes and not pending_items and not plan.new_manufacturers %}<p>Nothing to resolve.</p>{% endif %}
+  <button type="submit" class="btn">Save answers</button>
+  <button type="submit" name="next" value="1" class="btn btn-primary"{% if plan.unresolved and not pending_classes and not pending_items %}{% endif %}>Save and preview</button>
+</form>
+{% if answered %}<h2>Answers given</h2>
+<table class="grid"><tbody>{% for a in answered %}<tr><td>{{ a.kind }}</td><td>{{ a.text }}</td><td>{{ a.what }}</td>
+  <td><form method="post">{% csrf_token %}<button class="btn" name="clear" value="{{ a.clear }}">Undo answer</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
+{% endif %}
+<p><a class="btn" href="{% url 'register_import:map' run.pk %}">Back</a></p>
+</div>
+{% endblock %}
