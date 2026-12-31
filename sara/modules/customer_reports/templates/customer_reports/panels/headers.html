@@ -1,0 +1,21 @@
+<form method="post" action="{% url 'customer_reports:action' tpl.pk 'headers' %}">{% csrf_token %}
+<table class="grid" id="header-cells">
+  <thead><tr><th>Cell</th><th>Source</th><th>Fixed text</th><th>Type</th><th>Remove</th></tr></thead>
+  <tbody>
+  {% for h in header_rows %}
+  <tr data-header="{{ h.key }}">
+    <td><input name="hcell_{{ h.key }}" size="6" value="{{ h.values.cell }}"{% if h.new %} placeholder="B4"{% endif %}>
+      {% if h.errors.cell %}<br><span class="errorlist" role="alert">{{ h.errors.cell }}</span>{% endif %}</td>
+    <td><select name="hsrc_{{ h.key }}"><option value="">(fixed text)</option>
+      {% for group, items in header_groups %}<optgroup label="{{ group }}">{% for key, label in items %}<option value="{{ key }}"{% if key == h.values.source %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+      {% if h.errors.source %}<br><span class="errorlist" role="alert">{{ h.errors.source }}</span>{% endif %}</td>
+    <td><input name="hfixed_{{ h.key }}" value="{{ h.values.fixed }}" maxlength="500">
+      {% if h.errors.fixed %}<br><span class="errorlist" role="alert">{{ h.errors.fixed }}</span>{% endif %}</td>
+    <td><select name="htype_{{ h.key }}">{% for value, label in output_types %}<option value="{{ value }}"{% if value == h.values.type %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+    <td>{% if not h.new %}<input type="checkbox" name="hdel_{{ h.key }}"{% if h.values.delete %} checked{% endif %}>{% else %}(new row){% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p><button type="submit" class="btn btn-primary">Save header cells</button></p>
+</form>

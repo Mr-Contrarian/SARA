@@ -1,0 +1,15 @@
+<dl>
+  <dt>Client</dt><dd>{{ tpl.client.code }} {{ tpl.client.name }}</dd>
+  <dt>Kind</dt><dd>{{ kind_label }}</dd>
+  <dt>File</dt><dd>{{ tpl.file.name }} (version {{ tpl.version }})</dd>
+</dl>
+<form method="post" action="{% url 'customer_reports:action' tpl.pk 'template' %}" class="filter-form">{% csrf_token %}
+  <label>Name <input name="name" value="{{ summary_values.name }}" maxlength="150"></label>
+  {% if panel_errors.template.name %}<span class="errorlist" role="alert">{{ panel_errors.template.name }}</span>{% endif %}
+  <label>Sheet to fill
+    <select name="sheet_name">{% for s in sheet_names %}<option value="{{ s }}"{% if s == summary_values.sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  {% if panel_errors.template.sheet_name %}<span class="errorlist" role="alert">{{ panel_errors.template.sheet_name }}</span>{% endif %}
+  <label>First data row <input type="number" name="first_data_row" min="2" value="{{ summary_values.first }}"></label>
+  {% if panel_errors.template.first_data_row %}<span class="errorlist" role="alert">{{ panel_errors.template.first_data_row }}</span>{% endif %}
+  <button type="submit" class="btn btn-primary">Save</button>
+</form>
