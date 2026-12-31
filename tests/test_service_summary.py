@@ -95,3 +95,31 @@ def test_result_without_work_order_counts_under_no_work_order(w):  # noqa: F811
     assert {(c["client_wo"], c["frequency_code"]) for c in counts} == {("(no work order)", "-")}
     rows = data.service_summary(w.site.client_id)["sections"][0]["rows"]
     assert any(r[1] == "(no work order)" or "(no work order)" in map(str, r) for r in rows)
+
+
+@pytest.mark.parametrize("scope_of", [lambda w: {"round_id": w.round_id},
+                                      lambda w: {"site_id": w.site.pk, "contract_id": None}])
+def test_template_writes_counts_as_numeric_cells(w, scope_of):  # noqa: F811
+    """Brief 7.14: serviced, passed, failed and not tested are numeric cells (round and site scope)."""
+    import io
+
+    from openpyxl import load_workbook
+
+    from sara.modules.customer_reports import api as cr_api
+    from sara.modules.customer_reports.models import TemplateColumn
+    from sara.modules.customer_reports.tests.helpers import make_template, tiny_workbook
+
+    approved(w, 3)
+    tpl = make_template(client=w.site.client, kind="service_summary",
+                        data=tiny_workbook(headings=("Class", "Serviced", "Passed", "Failed", "Not tested")))
+    for letter, key in zip("ABCDE", ("class", "serviced", "passed", "failed", "not_tested")):
+        TemplateColumn.objects.create(template=tpl, letter=letter, source_key=key)  # type left at the default, text
+    blob, report = cr_api.fill(tpl.pk, scope_of(w))
+    ws = load_workbook(io.BytesIO(blob))["Data"]
+    cells = [[c for c in row] for row in ws.iter_rows(min_row=tpl.first_data_row, max_col=5) if row[0].value]
+    assert cells and not report["issues"]
+    for row in cells:
+        for cell in row[1:]:
+            assert cell.data_type == "n" and type(cell.value) in (int, float), cell.value
+    total = sum(c["serviced"] for c in returns_api.service_counts(w.site.client_id))
+    assert sum(row[1].value for row in cells) == total

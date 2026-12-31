@@ -164,6 +164,9 @@ class Ctx:
         self.at = info["generated_at"]
         self.copy_assets = rounds_api.copy_asset_ids(ret.copy_id)
         self.fields = {f.key: f for f in Field.objects.filter(active=True)}
+        # one cleaner for the whole return: fields, lists, manufacturers and unique values are read once, not per row
+        self.cleaner = core_fields.ValueCleaner(
+            client_id=self.contract.client_id, at=self.at, bulk=True, site_id=self.site.pk)
         self.barcode_key = getattr(core_fields.field_for_role("barcode"), "key", None)
         self.mfr_key = getattr(core_fields.field_for_role("manufacturer"), "key", None)
         self.freqs = list(self.round.frequencies.order_by("months"))
@@ -440,19 +443,13 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         ev.parent_barcode = changed["parent_barcode"][1]
 
     def clean(key, text):
-        return core_fields.clean_values(
-            ac, {key: text}, client_id=ctx.contract.client_id, asset_id=asset.pk if asset else None, at=ctx.at,
-            site_id=ctx.site.pk)
+        return ctx.cleaner.clean(ac, {key: text}, asset.pk if asset else None)
 
     # the manufacturer field: name or alias, else a pick
     def mfr(text, key):
-        wanted = text.strip().lower()
-        m = Manufacturer.objects.filter(name__iexact=wanted).first()
-        if m is None:
-            a = ManufacturerAlias.objects.filter(alias__iexact=wanted).select_related("manufacturer").first()
-            m = a.manufacturer if a else None
-        if m is not None:
-            return m.name
+        known = ctx.cleaner.manufacturer(text)
+        if known is not None:
+            return known
         msg = f"manufacturer '{text}' is not in the list."
         add("unknown_manufacturer", msg, col(key))
         r = rres.get(("unknown_manufacturer", msg))
@@ -705,8 +702,12 @@ def _provider_findings(ctx, ev, add):
              "billable": ctx.billable.get(rid, True), "billing_mode": ctx.billing_mode.get(rid, "per_asset")}
             for f, rid in ev.work_orders],
     }
+    cache = ctx.__dict__.setdefault("provider_cache", {})  # same row facts, same findings: ask once per return
+    key = (row["class_id"], variant, tuple((w["frequency_id"], w["rule_id"]) for w in row["work_orders"]))
     for check in checks:
-        for found in check(row):
+        if (check, key) not in cache:
+            cache[(check, key)] = list(check(row))
+        for found in cache[(check, key)]:
             add(found["kind"], found["message"], found.get("column", ""))
 
 

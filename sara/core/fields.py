@@ -79,6 +79,21 @@ def _manufacturer(value):
     return m.name if m else None
 
 
+def _hold(taken, text, pk, ref):
+    """Remember the first two holders of a value (the second answers for the first one's own asset)."""
+    held = taken.setdefault(text, [])
+    if len(held) < 2:
+        held.append((pk, ref))
+
+
+def _first_other(held, asset_id):
+    """The asset ref of the first holder that is not the asset itself, or None."""
+    for pk, ref in held or ():
+        if pk != asset_id:
+            return ref
+    return None
+
+
 class ValueCleaner:
     """`clean_values` with its lookups held for many assets (the register import cleans thousands of rows).
 
@@ -89,8 +104,8 @@ class ValueCleaner:
         """`bulk=True` (the register import): the client's existing values of unique fields and the manufacturers
         and their aliases are each read once, in one query, instead of one query per value. Same results."""
         self.client_id, self.at, self.bulk, self.site_id = client_id, at, bulk, site_id
-        self._site_taken = None  # bulk: {lower site ref: asset ref} of the site's active assets
-        self._taken = None  # bulk: {field key: {lower value: first asset ref}}
+        self._site_taken = None  # bulk: {lower site ref: [(asset pk, asset ref)]} of the site's active assets
+        self._taken = None  # bulk: {field key: {lower value: [(asset pk, asset ref)]}}, the first two holders
         self._make_names = None  # bulk: (names, aliases), each lower text -> manufacturer name
         self.by_key = {
             f.key: f
@@ -143,7 +158,7 @@ class ValueCleaner:
     def _clash(self, field, value, asset_id):
         """The asset ref of the first active asset of the client holding `value` in this unique field (case
         ignored), or None."""
-        if not self.bulk or asset_id is not None:
+        if not self.bulk:
             clash = (
                 Asset.objects.filter(
                     site__client_id=self.client_id, status=Asset.Status.ACTIVE,
@@ -159,18 +174,18 @@ class ValueCleaner:
             self._taken = {k: {} for k in keys}
             if keys:
                 rows = Asset.objects.filter(site__client_id=self.client_id, status=Asset.Status.ACTIVE).order_by(
-                    "asset_ref").values_list("asset_ref", *[f"values__{k}" for k in keys])
-                for ref, *held in rows.iterator():
+                    "asset_ref").values_list("pk", "asset_ref", *[f"values__{k}" for k in keys])
+                for pk, ref, *held in rows.iterator():
                     for key, text in zip(keys, held):
                         if text is not None:
-                            self._taken[key].setdefault(str(text).lower(), ref)
-        return self._taken.get(field.key, {}).get(str(value).lower())
+                            _hold(self._taken[key], str(text).lower(), pk, ref)
+        return _first_other(self._taken.get(field.key, {}).get(str(value).lower()), asset_id)
 
     def _site_clash(self, field, value, asset_id):
         """The asset ref of the site's active asset holding this site asset ref (case ignored), or None."""
         if self.site_id is None:
             return None
-        if not self.bulk or asset_id is not None:
+        if not self.bulk:
             clash = (
                 Asset.objects.filter(site_id=self.site_id, status=Asset.Status.ACTIVE,
                                      **{f"values__{field.key}__iexact": value})
@@ -179,11 +194,11 @@ class ValueCleaner:
         if self._site_taken is None:
             self._site_taken = {}
             rows = Asset.objects.filter(site_id=self.site_id, status=Asset.Status.ACTIVE).order_by(
-                "asset_ref").values_list("asset_ref", f"values__{field.key}")
-            for ref, text in rows.iterator():
+                "asset_ref").values_list("pk", "asset_ref", f"values__{field.key}")
+            for pk, ref, text in rows.iterator():
                 if text is not None:
-                    self._site_taken.setdefault(str(text).lower(), ref)
-        return self._site_taken.get(str(value).lower())
+                    _hold(self._site_taken, str(text).lower(), pk, ref)
+        return _first_other(self._site_taken.get(str(value).lower()), asset_id)
 
     def clean(self, asset_class, values, asset_id=None):
         out, problems = {}, []

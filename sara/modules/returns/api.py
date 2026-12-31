@@ -17,7 +17,7 @@ from django.utils import timezone
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import fields as core_fields
-from sara.core.audit import acting_user
+from sara.core.audit import acting, acting_user, write_created
 from sara.core.models import (
     Asset, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
 )
@@ -108,14 +108,18 @@ def _store_completed_rows(ret, copy_id, rows, keys):
                 and k != getattr(site_ref, "key", None)]
     on_copy = {a.asset_ref: a for a in Asset.objects.filter(pk__in=rounds_api.copy_asset_ids(copy_id)).select_related(
         "location", "asset_class", "parent")}
-    seen = set()
+    seen, made = set(), []
+    others = {}  # refs not on the copy, looked up once
+    missing = {item["ref"] for item in rows if item["ref"] and item["ref"] not in on_copy}
+    if missing:
+        others = {a.asset_ref: a for a in Asset.objects.filter(asset_ref__in=missing).select_related("asset_class")}
     for item in rows:
         cells = {k: v.strip() for k, v in item["cells"].items() if v and v.strip()}
         ref = item["ref"]
         asset = on_copy.get(ref) if ref else None
         sheet = ""
         if ref:
-            owner = asset or Asset.objects.filter(asset_ref=ref).select_related("asset_class").first()
+            owner = asset or others.get(ref)
             if owner is not None:
                 sheet = texts.root_title(owner.asset_class)
         if not sheet and cells.get("subsystem"):
@@ -134,13 +138,16 @@ def _store_completed_rows(ret, copy_id, rows, keys):
                 seen.add(ref)
             elif kind == ReturnRow.Kind.BLANK:
                 kind = ReturnRow.Kind.RESULT
-            ReturnRow.objects.create(
+            made.append(ReturnRow(
                 return_ref=ret, sheet=sheet or UNKNOWN_SHEET, row_number=item["number"], asset=asset, cells=cells,
-                checksum_ok=ok, kind=kind)
+                checksum_ok=ok, kind=kind))
         elif any(v for k, v in cells.items() if k != "subsystem"):
-            ReturnRow.objects.create(
+            made.append(ReturnRow(
                 return_ref=ret, sheet=sheet or UNKNOWN_SHEET, row_number=item["number"], cells=cells,
-                checksum_ok=None, kind=ReturnRow.Kind.NEW)
+                checksum_ok=None, kind=ReturnRow.Kind.NEW))
+    if made:  # one insert and one block of audit entries, not a pair of writes per row
+        ReturnRow.objects.bulk_create(made, batch_size=500)
+        write_created(made, user=acting.get())
 
 
 def _store_rows(ret, copy_id, sheets):
@@ -178,7 +185,7 @@ def _refresh(ret):
     """Run the checks, bring the stored exceptions in step with them, return the evaluations."""
     evals = ev_mod.evaluate(ret)
     existing = {(e.row_id, e.kind, e.message): e for e in ret.exceptions.all()}
-    keep = set()
+    keep, new = set(), []
     for ev in evals:
         prefix = f"{ev.row.sheet} row {ev.row.row_number}: "
         for fnd in sorted(ev.findings, key=lambda x: ev_mod.RANK[x.kind]):
@@ -187,12 +194,15 @@ def _refresh(ret):
                 continue
             keep.add(key)
             if key not in existing:
-                existing[key] = ReturnException.objects.create(
+                new.append(ReturnException(
                     return_ref=ret, row=ev.row, kind=fnd.kind, message=key[2], actions=ev_mod.KINDS[fnd.kind],
-                    column_key=fnd.column)
+                    column_key=fnd.column))
             elif existing[key].column_key != fnd.column:
                 existing[key].column_key = fnd.column
                 existing[key].save()
+    if new:  # one insert and one block of audit entries, not a pair of writes per finding
+        ReturnException.objects.bulk_create(new, batch_size=500)
+        write_created(new, user=acting.get())
     for key, exc in existing.items():
         if key not in keep:
             exc.delete()
