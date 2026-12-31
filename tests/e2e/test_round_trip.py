@@ -815,7 +815,29 @@ def _import_upload(client, site, path=REGISTER_FIXTURE):
     return int(resp["Location"].strip("/").split("/")[-2])
 
 
-def test_11_register_import(world, client, update_golden):
+def _register_variant(tmp_path, name, keep_rows, renames=None):
+    """The register fixture with only the sheet rows `keep_rows` (a predicate on the row number) and some cell texts
+    replaced (`renames`: old text -> new text). The sheet XML is edited in place so the saved formula values stay."""
+    import re
+    import zipfile
+
+    out = tmp_path / name
+    with zipfile.ZipFile(REGISTER_FIXTURE) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            blob = src.read(info.filename)
+            if info.filename == "xl/worksheets/sheet1.xml":
+                xml = blob.decode("utf-8")
+                xml = re.sub(r'<row r="(\d+)"[^>]*?(?:/>|>.*?</row>)',
+                             lambda m: m.group(0) if keep_rows(int(m.group(1))) else "", xml, flags=re.S)
+                for old, new in (renames or {}).items():  # the fixture's text cells are inline strings
+                    assert xml.count(f"<t>{old}</t>") == 1, old
+                    xml = xml.replace(f"<t>{old}</t>", f"<t>{new}</t>")
+                blob = xml.encode("utf-8")
+            dst.writestr(info, blob)
+    return out
+
+
+def test_11_register_import(world, client, update_golden, tmp_path):
     """Stage 4a4. A new site gets its register from a customer's spreadsheet, and the imported assets run the same
     round, return and billing as the demo's own.
 
@@ -933,7 +955,9 @@ def test_11_register_import(world, client, update_golden):
     # ---- 3. The same file for a second new site: saved mapping and aliases, nothing left to import ----
     s4 = Site.objects.create(client=demo_client, code="DEMO-S4", name="Demo Quay Works", address="4 Example Street",
                              level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room")
-    run4_id = _import_upload(client, s4)
+    # The file without its six section-12 rows (the last six rows of the sheet: 35 to 40), so no row is importable.
+    no_s12 = _register_variant(tmp_path, "register_s4.xlsx", lambda r: r < 35)
+    run4_id = _import_upload(client, s4, no_s12)
     page = client.get(f"/register-import/{run4_id}/map/")
     assert page.status_code == 200 and b"Harbour register" in page.content and b"Condition Rating" in page.content
     post4 = {**post, "heading_row": 3}
@@ -945,22 +969,46 @@ def test_11_register_import(world, client, update_golden):
     run4 = ImportRun.objects.get(pk=run4_id)
     sheet4, plan4 = importer.plan_for(run4)
     assert not plan4.unresolved and not plan4.pending_classes and not plan4.pending_items  # the aliases answer them
-    assert plan4.rows_read == 35 and not plan4.new_classes and not plan4.new_manufacturers
-    refused = [r for r in plan4.rows if r.errors]
-    assert refused and all("is already used by A" in r.errors[0].message for r in refused)
-    assert not any(r.values.get("barcode") for r in plan4.rows if not r.errors)  # every barcode is refused
-    assert [r.number for r in plan4.rows if not r.errors] == [35, 38]  # only the rows with no barcode remain
+    # 37 table rows less the six section-12 rows and the blank row before them: 30 rows, 1 blank, 29 read
+    assert plan4.rows_read == 29 and not plan4.new_classes and not plan4.new_manufacturers
+    assert plan4.rows and all(r.errors for r in plan4.rows)  # every row is a row error
+    assert all("is already used by A" in r.errors[0].message for r in plan4.rows)  # every barcode is taken at DEMO-S3
+    # without skip, Import is refused; with skip ticked there is nothing left, so the preview says so and Import is off
+    url4 = f"/register-import/{run4_id}/preview/"
+    resp = client.post(url4, {"action": "import"})
+    assert resp.status_code == 200 and ImportRun.objects.get(pk=run4_id).status == "staged"
+    resp = client.post(url4, {"action": "recheck", "skip_errors": "1"})
+    assert resp.status_code == 200 and b"Nothing to import." in resp.content
+    assert not resp.context["plan"].can_import and re.search(rb'<button[^>]*value="import"[^>]*disabled', resp.content)
+    resp = client.post(url4, {"action": "import", "skip_errors": "1"})
+    assert resp.status_code == 200 and b"Nothing to import." in resp.content
+    assert ImportRun.objects.get(pk=run4_id).status == "staged" and not Asset.objects.filter(site=s4).exists()
+    with pytest.raises(ValidationError, match="Nothing to import."):
+        importer.run_import(ImportRun.objects.get(pk=run4_id), admin)
 
-    # ---- undo is allowed while nothing is in a round: the DEMO-S4 run is the throwaway (skip errors imports 2 rows) ----
-    run4.skip_errors = True
-    run4.save()
-    done4 = importer.run_import(run4, admin)
-    assert done4.counts["assets"] == 2 and Asset.objects.filter(site=s4).count() == 2
-    assert importer.can_undo(done4)
-    importer.undo_import(done4)
-    done4.refresh_from_db()
-    assert done4.status == "undone" and not Asset.objects.filter(site=s4).exists()
-    assert not Location.objects.filter(site=s4).exists()
+    # ---- undo is allowed while nothing is in a round: DEMO-S5 gets three Block A rows with new barcodes ----
+    s5 = Site.objects.create(client=demo_client, code="DEMO-S5", name="Demo Pier Works", address="5 Example Street",
+                             level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room")
+    only_three = _register_variant(tmp_path, "register_s5.xlsx", lambda r: r <= 6,
+                                   {"BCA-001": "S5-001", "BCA-002": "S5-002", "BCA-003": "S5-003"})
+    run5_id = _import_upload(client, s5, only_three)
+    resp = client.post(f"/register-import/{run5_id}/map/", {**post, "heading_row": 3})
+    assert resp.status_code == 302 and resp["Location"].endswith(f"/{run5_id}/resolve/")
+    run5 = ImportRun.objects.get(pk=run5_id)
+    sheet5, plan5 = importer.plan_for(run5)
+    assert plan5.rows_read == 3 and not plan5.unresolved and not any(r.errors for r in plan5.rows)
+    resp = client.post(f"/register-import/{run5_id}/preview/", {"action": "import"})
+    assert resp.status_code == 302
+    run5.refresh_from_db()
+    assert run5.status == "imported" and run5.counts["assets"] == 3 and Asset.objects.filter(site=s5).count() == 3
+    assert {a.value("barcode") for a in Asset.objects.filter(site=s5)} == {"S5-001", "S5-002", "S5-003"}
+    assert importer.can_undo(run5)
+    assert b"Undo import" in client.get(f"/register-import/{run5_id}/").content
+    resp = client.post(f"/register-import/{run5_id}/undo/")
+    assert resp.status_code == 302
+    run5.refresh_from_db()
+    assert run5.status == "undone" and not Asset.objects.filter(site=s5).exists()
+    assert not Location.objects.filter(site=s5).exists()
     assert Asset.objects.filter(site=s3).count() == 34  # the DEMO-S3 register is untouched
 
     # ---- 4. A round for DEMO-S3: generate, return all Pass, approve, bill with SOR codes, fill two templates ----

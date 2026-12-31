@@ -72,6 +72,18 @@ def test_upload_rejects_a_bad_file_and_creates_a_staged_run(client, world):
     assert run.status == "staged" and run.sheet_name == "Register" and run.user.username == "coordinator"
 
 
+def test_xlsm_fixture_uploads_to_a_staged_run(client, world):
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[4] / "tests" / "fixtures" / "register_import.xlsm"
+    client.force_login(user_in("Coordinator"))
+    resp = client.post("/register-import/new/", {
+        "site": world["site"].pk, "file": SimpleUploadedFile(path.name, path.read_bytes())})
+    run = ImportRun.objects.get()
+    assert resp.status_code == 302 and resp["Location"] == f"/register-import/{run.pk}/map/"
+    assert run.status == "staged" and run.file_name.endswith(".xlsm") and run.sheet_name == "Site Register"
+
+
 def test_map_picks_the_clients_saved_mapping_and_saves_a_new_one(client, world):
     client.force_login(user_in("Coordinator"))
     saved = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)

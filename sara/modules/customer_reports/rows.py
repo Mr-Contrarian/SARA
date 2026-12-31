@@ -318,8 +318,9 @@ def billing_summary(round_id: int) -> Data:
             }
         g["count"] += x["qty"]
         g["total"] += x["total"]
+    # ties on WO, subsystem, class and frequency: variant (blank first, then by name), then unit price (brief 6.2)
     out = sorted(groups.values(), key=lambda g: (g["client_wo"], g["subsystem"], g["class"], g["_months"],
-                                                 g["variant"], g["unit_price"], g["sor_code"]))
+                                                 bool(g["variant"]), g["variant"] or "", g["unit_price"], g["sor_code"]))
     header = _header(out, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client)
     header["total"] = sum((r["total"] for r in out), Decimal("0"))
     return Data(out, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)

@@ -152,6 +152,20 @@ def test_billing_summary_groups_per_asset_lines_and_skips_lump_sums(monkeypatch)
     assert data.header["total"] == Decimal("40.00")
 
 
+def test_billing_summary_ties_sort_by_variant_then_unit_price(monkeypatch):
+    from decimal import Decimal
+    rnd = _round_with_lines(monkeypatch, [
+        _line(asset_ref="A-1", rate_variant="Small", unit_price=Decimal("48.00"), total=Decimal("48.00")),
+        _line(asset_ref="A-2", rate_variant="Large", unit_price=Decimal("60.00"), total=Decimal("60.00")),
+        _line(asset_ref="A-3", rate_variant="", unit_price=Decimal("70.00"), total=Decimal("70.00")),
+        _line(asset_ref="A-4", rate_variant="Large", unit_price=Decimal("55.00"), total=Decimal("55.00")),
+    ])
+    got = [(r["variant"], r["unit_price"]) for r in rows.billing_summary(rnd.pk).rows]
+    # blank first, then by variant name (Large before Small although Small is cheaper), then by price
+    assert got == [("", Decimal("70.00")), ("Large", Decimal("55.00")), ("Large", Decimal("60.00")),
+                   ("Small", Decimal("48.00"))]
+
+
 def test_location_path_skips_gap_levels_with_their_separator():
     row = {"_loc": ("Site A", ("B1", "Ground", "-", "Cell 4"))}
     assert rows.location_path(row, True, "-", "/", (None, None, " ")) == "Site A-B1/Ground Cell 4"
