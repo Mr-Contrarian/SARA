@@ -158,3 +158,12 @@ def test_replacing_the_file_bumps_the_version():
     tpl.save()
     tpl.refresh_from_db()
     assert tpl.version == 2
+
+
+def test_billing_quantity_source_key_is_qty():
+    """Brief 10.5: the billing quantity key is `qty`; `quantity` is not a source."""
+    tpl = make_template(kind="billing")
+    col = TemplateColumn.objects.create(template=tpl, letter="A", source_key="qty")
+    assert col.pk and sources.label_of("billing", "qty") == "Quantity"
+    with pytest.raises(ValidationError):
+        TemplateColumn.objects.create(template=tpl, letter="B", source_key="quantity")

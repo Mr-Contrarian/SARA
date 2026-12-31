@@ -141,7 +141,8 @@ def location_path(row: dict, include_site=True, site_sep="-", level_sep="/") -> 
 
 
 def _sorted_assets(assets):
-    return sorted(assets, key=lambda a: (a.location.path(), a.asset_ref))
+    """The Asset Register report's order (reports/data.py): location path, class name, asset ref."""
+    return sorted(assets, key=lambda a: (a.location.path(), a.asset_class.name, a.asset_ref))
 
 
 def _wo_items(assets):
@@ -272,7 +273,7 @@ def billing(round_id: int) -> Data:
         rows.append({
             "contract_number": x["contract_number"], "client_wo": x["client_wo"], "contractor_wo": x["contractor_wo"],
             "asset_ref": x["asset_ref"], "class": x["class_name"], "frequency": x["frequency_code"],
-            "description": desc, "quantity": x["qty"], "unit_price": x["unit_price"], "line_total": x["total"],
+            "description": desc, "qty": x["qty"], "unit_price": x["unit_price"], "line_total": x["total"],
             "kind": "lump sum" if x["kind"] == "lump_sum" else "per asset",
             "_wos": [x["client_wo"]] if x["client_wo"] else [],
             "contract_name": rnd.contract.name, "round_period": rnd.period_label,

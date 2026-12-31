@@ -24,7 +24,7 @@ Replace file uploads the customer's new version: the version number goes up by o
 
 ## Fill a template from a report
 
-Each report page (Assurance, Defect, Billing and Asset Register) has a Customer template link that carries the report's current round, site or filters to the fill screen. Choose one of the client's active templates of that kind and download the file. SARA writes only the cells you mapped, and copies the formulas, formatting, dropdowns and table of the customer's file down to the new rows; if the template has content below the data area it refuses and tells you which row to move. After the download the screen shows a fill report: rows written, anything left blank, numbers that did not parse and characters that were dropped. Billing templates need billing access.
+Each report page (Assurance, Defect, Billing and Asset Register) has a Customer template link that carries the report's current round, site or filters to the fill screen. Choose one of the client's active templates of that kind and download the file. SARA writes only the cells you mapped, and copies the formulas, formatting, dropdowns and table of the customer's file down to the new rows; if the template has content below the data area it refuses and tells you which row to move. After the download the screen shows a fill report: rows written, anything left blank, numbers that did not parse and characters that were dropped. Billing templates need billing access. A billing column's quantity source is `qty`; the other billing sources are the contract number, client and contractor work orders, asset ref, class, frequency, description, unit price, line total and kind.
 
 ## Blank a customer's template and use value maps
 

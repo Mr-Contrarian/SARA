@@ -399,6 +399,14 @@ Business Central (resource groups, work types, project-specific prices) handle i
 5. Billing Export: CSV of billing lines for ERP import (contract no., client WO, contractor WO,
    asset ref, class, frequency, qty, unit price, total; lump sums as one line per rule).
 
+Customer report templates (built in stage 4a3, section 13): a client's own Excel template for the
+round handover, asset register, defect report or billing report is uploaded once and filled from
+the same data sources as the reports above, with rows in the matching report's order (the asset
+register fill sorts by location path, class name, asset ref). The file's other sheets, styles,
+lists and formulas are left as issued, columns whose template data row holds a formula are never
+written, each fill is recorded with its fill report, and templates belong to the client's data,
+never to the repo.
+
 Customer-facing reports and the billing export leave out internal fields (5a.3). The billing
 export also carries the client asset ID and the client classification codes where set.
 
@@ -656,7 +664,10 @@ pass before any commit to a stage branch and before every merge to main.
    Templates are data in the customer's database, never in the repo. Editor: one app-shell
    screen (11c rules). Out: per-task readings, photos sheets, formulas written by SARA.
    Accept: scenario step 10 fills a fictional customer template from a demo round and from the
-   demo defects, matching golden files cell by cell, other sheets unchanged.
+   demo defects, matching golden files cell by cell, other sheets unchanged. As built: the editor
+   maps each column to a source (the billing quantity source is `qty`); a fill resizes the Excel
+   table and copies formats, dropdowns and formula rows down to the new rows; where copied rows land
+   on template rows that already exist, the style at that position is kept.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a

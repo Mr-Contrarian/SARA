@@ -37,7 +37,7 @@ DEFECT = [
 BILLING_KEYS = [
     ("contract_number", "Contract number"), ("client_wo", "Client work order"),
     ("contractor_wo", "Contractor work order"), ("asset_ref", "Asset ref"), ("class", "Class"),
-    ("frequency", "Frequency"), ("description", "Description"), ("quantity", "Quantity"),
+    ("frequency", "Frequency"), ("description", "Description"), ("qty", "Quantity"),
     ("unit_price", "Unit price"), ("line_total", "Line total"), ("kind", "Kind (per asset / lump sum)"),
 ]
 HEADER = [
