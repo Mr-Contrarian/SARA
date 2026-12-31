@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "sara.modules.quotes",
     "sara.modules.billing",
     "sara.modules.reports",
+    "sara.modules.customer_reports",
     "sara.demo",
 ]
 
