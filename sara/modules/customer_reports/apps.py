@@ -1,0 +1,17 @@
+from django.apps import AppConfig
+
+
+class CustomerReportsConfig(AppConfig):
+    name = "sara.modules.customer_reports"
+    label = "customer_reports"
+    verbose_name = "Customer templates"
+    sara_module = {
+        "name": "Customer templates",
+        "menu": [
+            {"section": "setup", "label": "Customer templates", "url": "customer_reports:list",
+             "perm": "customer_reports.change_customertemplate"},
+        ],
+        "help_pages": ["customer-templates"],
+        "report_providers": [],
+        "exception_providers": [],
+    }

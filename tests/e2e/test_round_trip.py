@@ -605,3 +605,192 @@ def test_9_second_contract(world):
     assert any("Lens cracked" in str(v) for row in cells for v in row)
     assert "Contract: Demo Electrical Services" in report["sections"][0]["heading"]
     assert "Priority: 1 to 2" in report["sections"][0]["heading"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Step 10 (stage 4a3): the customer's own templates, filled from the approved round and from the Defect Report.
+
+TEMPLATE_FIXTURES = __import__("pathlib").Path(__file__).resolve().parents[1] / "fixtures"
+GOLDEN_FILLS = __import__("pathlib").Path(__file__).resolve().parents[1] / "golden"
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+def _normalised_sheet(blob: bytes, title: str, last_row: int | None = None) -> dict:
+    """Every cell's value or formula, rows 1 to the last written; asset refs, dates and defect ids tokenised (10.15)."""
+    from sara.modules.rounds.normalise import REF_IN_TEXT_RE
+
+    refs: dict[str, str] = {}
+    ws = load_workbook(io.BytesIO(blob))[title]
+    cells = {}
+    for row in ws.iter_rows(min_row=1, max_row=last_row or ws.max_row):
+        for cell in row:
+            v = cell.value
+            if v is None:
+                continue
+            if hasattr(v, "isoformat") or (isinstance(v, str) and ISO_DATE.match(v) and not v.startswith("=")):
+                v = "<date>"
+            elif isinstance(v, str):
+                v = REF_IN_TEXT_RE.sub(lambda m: refs.setdefault(m.group(0), f"@{len(refs) + 1}"), v)
+            cells[cell.coordinate] = v
+    return {"sheet": title, "cells": cells}
+
+
+def _golden(update_golden, name: str, data: dict) -> None:
+    import json
+
+    text = json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    path = GOLDEN_FILLS / name
+    if update_golden:
+        path.write_text(text, encoding="utf-8")
+    assert path.exists(), "golden file missing: run pytest --update-golden and tell Caleb"
+    assert text == path.read_text(encoding="utf-8")
+
+
+def _parts(blob: bytes) -> tuple[dict[str, bytes], list[str]]:
+    """The decompressed bytes of every part, and the zip entry order."""
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        return {n: z.read(n) for n in z.namelist()}, [i.filename for i in z.infolist()]
+
+
+def _upload(client_obj, name, kind, fixture, sheet, first_row):
+    from django.core.files.base import ContentFile
+
+    from sara.modules.customer_reports.models import CustomerTemplate
+
+    tpl = CustomerTemplate(client=client_obj, name=name, kind=kind, sheet_name=sheet, first_data_row=first_row)
+    tpl.file.save(f"{name}.xlsx", ContentFile((TEMPLATE_FIXTURES / fixture).read_bytes()), save=False)
+    tpl.save()
+    return tpl
+
+
+def test_10_customer_templates(world, client, update_golden):
+    """Stage 4a3. The customer's own handover and defects templates are filled with DEMO data and still look like the
+    customer's files (brief 8).
+
+    By hand, handover: the step 4 round has one RoundResult per asset it covers (8 results, the new and the removed asset
+    among them), so the sheet gets 8 rows from row 11, sorted by asset ref, and the Asset Data dropdown covers R11:R18.
+    Defects: DEMO-S1 holds the first contract's Bracket cracked and Label faded, the second contract's Lens cracked, and
+    the two raised here: 5 open defects, so the 3-row table grows by 2 to row 14, rows ordered by severity rank."""
+    import zipfile
+
+    from django.contrib.auth.models import Group
+
+    from sara.core.models import SeverityLevel
+    from sara.modules.customer_reports import api as cr_api
+    from sara.modules.customer_reports.models import TemplateColumn, TemplateFill, TemplateHeaderCell
+
+    site = Site.objects.get(code="DEMO-S1")
+    rid, refs = world["round_id"], world["refs"]
+    demo_client = site.client
+    coordinator = get_user_model().objects.create_user("cr_coordinator")
+    coordinator.groups.add(Group.objects.get(name="Coordinator"))
+    viewer = get_user_model().objects.create_user("cr_viewer")
+    viewer.groups.add(Group.objects.get(name="Viewer"))
+
+    # Conditions on three assets of the round (10.16): the value map and the number type are exercised.
+    for ref, condition in zip(refs[:3], ("Good", "Fair", "Poor")):
+        asset = Asset.objects.get(asset_ref=ref)
+        asset.values = {**asset.values, "condition": condition}
+        asset.save()
+
+    # ---- 1. Handover ----
+    tpl = _upload(demo_client, "Demo handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    for cell, fixed, source, kind in (("B4", "Demo asset capture", "", "text"), ("B5", "Demo Services", "", "text"),
+                                      ("B6", "", "date_serviced", "date")):
+        TemplateHeaderCell.objects.create(template=tpl, cell=cell, fixed_text=fixed, source_key=source, output_type=kind)
+    mapping = [
+        ("A", "asset_ref", "", {}, "text"), ("C", "barcode", "", {}, "text"), ("D", "class", "", {}, "text"),
+        ("E", "field:description", "", {}, "text"), ("G", "location_path", "", {}, "text"),
+        ("H", "level1", "", {}, "text"), ("I", "level2", "", {}, "text"), ("J", "level3", "", {}, "text"),
+        ("K", "field:condition", "", {"Good": "2", "Fair": "3", "Poor": "4"}, "number"),
+        ("M", "manufacturer", "", {}, "text"), ("O", "field:model", "", {}, "text"),
+        ("P", "field:serial", "", {}, "text"), ("Q", "field:date_installed", "", {}, "date"),
+        ("R", "status", "", {"active": "In service"}, "text"), ("S", "serviced_yes_no", "", {}, "text"),
+        ("T", "defect_yes_no", "", {}, "text"), ("U", "technician_names", "", {}, "text"),
+        ("V", "", "Demo Services", {}, "text"),
+    ]
+    for letter, source, fixed, value_map, kind in mapping:
+        TemplateColumn.objects.create(template=tpl, letter=letter, source_key=source, fixed_text=fixed,
+                                      value_map=value_map, output_type=kind)
+    client.force_login(coordinator)
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200 and resp["Content-Type"].endswith("spreadsheetml.sheet")
+    filled = resp.content
+    count = RoundResult.objects.filter(round_id=rid).count()
+    assert count == 8
+    sheet = _normalised_sheet(filled, "Asset Data", last_row=10 + count)
+    column_a = [sheet["cells"][f"A{r}"] for r in range(11, 11 + count)]
+    assert column_a == sorted(column_a) and len(set(column_a)) == count  # one row per result, sorted
+    assert sheet["cells"]["B4"] == "Demo asset capture" and sheet["cells"]["B5"] == "Demo Services"
+    assert not any(f"B{r}" in sheet["cells"] for r in range(11, 11 + count))  # the original column of the pair stays blank
+    assert {sheet["cells"].get(f"K{r}") for r in range(11, 11 + count)} >= {2, 3, 4}
+    _golden(update_golden, "customer_handover_fill.json", sheet)
+
+    original = (TEMPLATE_FIXTURES / "customer_handover_template.xlsx").read_bytes()
+    (new_parts, new_order), (old_parts, old_order) = _parts(filled), _parts(original)
+    assert new_order == old_order
+    sheet_part = "xl/worksheets/sheet3.xml"
+    for name in old_order:
+        if name != sheet_part:
+            assert new_parts[name] == old_parts[name], f"{name} changed"
+    xml = new_parts[sheet_part].decode("utf-8")
+    assert "<xm:sqref>R11:R18</xm:sqref>" in xml and "<xm:f>Lists!$A$1:$A$4</xm:f>" in xml
+    assert xml.rstrip().endswith("</extLst></worksheet>")
+    assert TemplateFill.objects.filter(template=tpl, user=coordinator).count() == 1
+
+    # ---- 2. Defects ----
+    first_round = Round.objects.get(pk=rid)
+    scale = first_round.contract.severity_scale
+    level = scale.levels.order_by("rank").first()
+    for text in ("Door closer loose", "Cover missing"):
+        Defect.objects.create(asset=Asset.objects.get(asset_ref=refs[1]), round=first_round, description=text, severity=level)
+    from sara.modules.reports import api as reports_api
+
+    ids = reports_api.defect_ids(site.pk)
+    assert len(ids) == 5 > 3
+
+    words = {1: "Critical", 2: "Major", 3: "Minor"}
+    severity_map = {lv.name: words.get(lv.rank, "Cosmetic") for lv in SeverityLevel.objects.all()}
+    dtpl = _upload(demo_client, "Demo defects", "defects", "customer_defects_template.xlsx", "Defects", 10)
+    for cell, source in (("B4", "work_orders"), ("B5", "report_date"), ("B6", "contract_number"), ("B7", "site_name")):
+        TemplateHeaderCell.objects.create(template=dtpl, cell=cell, source_key=source)
+    for letter, source, value_map in (("B", "barcode", {}), ("C", "description", {}), ("D", "manufacturer", {}),
+                                      ("E", "field:model", {}), ("F", "location_path", {}),
+                                      ("G", "severity_label", severity_map), ("H", "labour_required", {})):
+        TemplateColumn.objects.create(template=dtpl, letter=letter, source_key=source, value_map=value_map)
+    resp = client.post("/customer-reports/fill/", {"kind": "defects", "site": site.pk, "template": dtpl.pk})
+    assert resp.status_code == 200
+    out = resp.content
+    sheet = _normalised_sheet(out, "Defects", last_row=14)
+    assert sheet["cells"]["B6"] == "Various" and sheet["cells"]["B7"] == site.name  # spans two contracts
+    assert sheet["cells"]["B4"] == "Various"
+    assert all(sheet["cells"].get(f"C{r}") for r in range(10, 15)) and "C15" not in sheet["cells"]
+    assert {sheet["cells"][f"G{r}"] for r in range(10, 15)} <= {"Critical", "Major", "Minor", "Cosmetic"}
+    ranks = [Defect.objects.get(pk=pk).severity.rank for pk in ids]
+    assert ranks == sorted(ranks)  # the Defect Report's order is kept
+    assert all(str(sheet["cells"][f"N{r}"]).startswith("=") for r in range(10, 15))  # formula columns copied to every row
+    _golden(update_golden, "customer_defects_fill.json", sheet)
+
+    old = _parts((TEMPLATE_FIXTURES / "customer_defects_template.xlsx").read_bytes())
+    new = _parts(out)
+    assert new[1] == old[1]
+    changed = {n for n in old[1] if new[0][n] != old[0][n]}
+    assert changed == {"xl/worksheets/sheet2.xml", "xl/tables/table1.xml"}, changed
+    table = new[0]["xl/tables/table1.xml"].decode("utf-8")
+    assert 'ref="A9:P14"' in table and "DefectTable[[#This Row],[Labour Hours]]" in table
+    xml = new[0]["xl/worksheets/sheet2.xml"].decode("utf-8")
+    assert 'sqref="G10:G14"' in xml  # the severity validation covers the new rows
+
+    # ---- 3. Permissions ----
+    billing_tpl = _upload(demo_client, "Demo billing", "billing", "customer_defects_template.xlsx", "Defects", 10)
+    client.force_login(viewer)
+    assert client.post("/customer-reports/fill/", {"kind": "billing", "round": rid, "template": billing_tpl.pk}).status_code == 403
+    assert client.get("/customer-reports/fill/").status_code == 403
+    client.force_login(coordinator)
+    assert client.post("/customer-reports/fill/", {"kind": "billing", "round": rid, "template": billing_tpl.pk}).status_code == 200
+
+    # The demo reset removes the templates and their files.
+    assert zipfile.is_zipfile(io.BytesIO(filled))
+    assert cr_api.delete_client_templates(demo_client.pk) == 3

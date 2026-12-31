@@ -1,0 +1,328 @@
+"""The data side of a fill (stage 4a3 brief 2 and 10): scope -> rows of source values, header values, name parts.
+
+Rows are dicts {source key: value}; values are what SARA holds (str, int, Decimal, date) and "" when it holds
+nothing. `_loc` (site name, level names) feeds the location_path column; `_wos` lists the row's client work orders
+for the header sources. Other modules are read through their api (core models directly, as the reports do).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+import sara.modules.billing.api as billing_api
+import sara.modules.reports.api as reports_api
+import sara.modules.returns.api as returns_api
+import sara.modules.rounds.api as rounds_api
+import sara.modules.work_order_rules.api as rules_api
+from sara.core.models import (
+    Asset, ClassGroup, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, Site,
+)
+
+from . import kinds
+from .errors import FillRefused
+
+SERVICED = ("Pass", "Fail - defect raised")
+VARIOUS = "Various"
+HEADER_NO_VARIOUS = {"client_name", "report_date", "row_count", "date_serviced"}
+
+
+class ScopeError(FillRefused):
+    """The scope does not fit the template's kind (the message is shown to the user)."""
+
+
+@dataclass
+class Data:
+    rows: list[dict]
+    header: dict[str, object]
+    name_parts: tuple[str, str]  # (site code or client code, period or date)
+    client_id: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+def text_of(value) -> str:
+    """The text of a source value, as the value map and the text output type see it."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return format(value.normalize(), "f") if value == value.to_integral() else format(value, "f")
+    return str(value)
+
+
+def yes_no(flag) -> str:
+    return "Yes" if flag else "No"
+
+
+def _roots() -> dict[int, ClassGroup]:
+    groups = {g.pk: g for g in ClassGroup.objects.all()}
+    out = {}
+    for pk, g in groups.items():
+        seen = {pk}
+        while g.parent_id and g.parent_id in groups and g.parent_id not in seen:
+            seen.add(g.parent_id)
+            g = groups[g.parent_id]
+        out[pk] = g
+    return out
+
+
+class AssetValues:
+    """Asset-source values for assets of one client, with the lookups done once."""
+
+    def __init__(self, client_id: int):
+        self.client = Client.objects.get(pk=client_id)
+        self.fields = list(Field.objects.filter(active=True).order_by("order", "key"))
+        self.role_key: dict[str, str] = {}
+        for f in self.fields:
+            if f.role and f.role not in self.role_key:
+                self.role_key[f.role] = f.key
+        self.roots = _roots()
+        codes = list(ClientClassCode.objects.filter(client_id=client_id))
+        self.by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
+        self.by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
+        self.frequency_codes = list(Frequency.objects.order_by("months").values_list("code", flat=True))
+
+    def role(self, asset, role) -> str:
+        key = self.role_key.get(role)
+        return text_of((asset.values or {}).get(key)) if key else ""
+
+    def values(self, asset, wos: list[dict], last_serviced=None) -> dict:
+        loc, site = asset.location, asset.site
+        root = self.roots[asset.asset_class.group_id]
+        row = {
+            "asset_ref": asset.asset_ref, "barcode": self.role(asset, "barcode"),
+            "client_asset_id": self.role(asset, "client_asset_id"), "class": asset.asset_class.name,
+            "class_group": asset.asset_class.group.name, "subsystem": root.name,
+            "client_class_code": self.by_class.get(asset.asset_class_id, ""),
+            "client_group_code": self.by_group.get(root.pk, ""),
+            "manufacturer": self.role(asset, "manufacturer"), "status": asset.status,
+            "site_code": site.code, "site_name": site.name,
+            "level1": loc.level1, "level2": loc.level2, "level3": loc.level3, "level4": loc.level4,
+            "client_name": self.client.name,
+            "work_orders": "; ".join(f"{w['frequency_code']}: {w['client_wo']}" for w in wos),
+            "last_serviced": last_serviced or "",
+            "_loc": (site.name, (loc.level1, loc.level2, loc.level3, loc.level4)),
+            "_wos": [w["client_wo"] for w in wos if w["client_wo"]],
+        }
+        for f in self.fields:
+            row[f"field:{f.key}"] = text_of((asset.values or {}).get(f.key))
+        for code in self.frequency_codes:
+            row[f"work_order:{code}"] = next((w["client_wo"] for w in wos if w["frequency_code"] == code), "")
+        return row
+
+
+def blank_asset_row(av: AssetValues, loc: Location | None = None) -> dict:
+    """A defect with no asset: every asset source blank; location_path falls back to the defect's own location."""
+    row = {k: "" for k, _ in _asset_keys()}
+    for f in av.fields:
+        row[f"field:{f.key}"] = ""
+    for code in av.frequency_codes:
+        row[f"work_order:{code}"] = ""
+    row["_loc"] = (loc.site.name, (loc.level1, loc.level2, loc.level3, loc.level4)) if loc else ("", ("",) * 4)
+    row["_wos"] = []
+    return row
+
+
+def _asset_keys():
+    from . import sources
+
+    return sources.ASSET + sources.REGISTER_ONLY
+
+
+def location_path(row: dict, include_site=True, site_sep="-", level_sep="/") -> str:
+    site_name, levels = row.get("_loc", ("", ()))
+    path = level_sep.join(x for x in levels if x)
+    if include_site and site_name:
+        return f"{site_name}{site_sep}{path}" if path else site_name
+    return path
+
+
+def _sorted_assets(assets):
+    """The Asset Register report's order (reports/data.py): location path, class name, asset ref."""
+    return sorted(assets, key=lambda a: (a.location.path(), a.asset_class.name, a.asset_ref))
+
+
+def _wo_items(assets):
+    return [(a.pk, a.asset_class_id, a.location_id) for a in assets]
+
+
+# -- round handover -------------------------------------------------------------------------------
+def round_handover(round_id: int) -> Data:
+    rnd = Round.objects.select_related("site", "contract__client").filter(pk=round_id).first()
+    if rnd is None:
+        raise ScopeError("That round does not exist.")
+    if rnd.status not in (Round.Status.APPROVED, Round.Status.CLOSED):
+        raise ScopeError(f"Round {rnd.period_label} is not approved yet.")
+    details = returns_api.round_result_details(round_id)
+    assets = {a.pk: a for a in Asset.objects.filter(pk__in=[d["asset_id"] for d in details]).select_related(
+        "location", "site", "asset_class__group")}
+    info = rounds_api.round_assets(round_id)
+    items = [(a.pk, a.asset_class_id, a.location_id) for a in assets.values()]
+    wos = rules_api.asset_work_orders(
+        rnd.site_id, items, info["frequency_ids"], info["on"], contract_id=rnd.contract_id)
+    served = returns_api.last_serviced(list(assets))
+    av = AssetValues(rnd.site.client_id)
+    defect_assets = set(Defect.objects.filter(round_id=round_id, asset__isnull=False).values_list("asset_id", flat=True))
+    rows = []
+    for d in sorted(details, key=lambda d: (assets[d["asset_id"]].location.path(), d["asset_ref"])):
+        a = assets[d["asset_id"]]
+        row = av.values(a, wos.get(a.pk, []), served.get(a.pk))
+        row.update({
+            "result": d["result"],
+            "serviced_yes_no": yes_no(d["result"] in SERVICED),
+            "defect_yes_no": yes_no(a.pk in defect_assets),
+            "date_serviced": d["date_serviced"] or "",
+            "technician_names": " / ".join(d["technician_names"]),
+            "technician_initials": d["tech_initials"],
+            "tech_notes": d["tech_notes"],
+            "round_period": rnd.period_label,
+            "frequencies": ", ".join(d["frequency_codes"]),
+            "contract_number": rnd.contract.number, "contract_name": rnd.contract.name,
+            "is_new": yes_no(d["result"] == "New asset"),
+        })
+        rows.append(row)
+    return Data(rows, _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client),
+                (rnd.site.code, rnd.period_label), rnd.site.client_id)
+
+
+# -- asset register -------------------------------------------------------------------------------
+def asset_register(site_id: int, contract_id=None) -> Data:
+    site = Site.objects.select_related("client").filter(pk=site_id).first()
+    if site is None:
+        raise ScopeError("That site does not exist.")
+    contract = Contract.objects.filter(pk=contract_id).first() if contract_id else None
+    assets = _sorted_assets(Asset.objects.filter(site_id=site_id).select_related(
+        "location", "site", "asset_class__group"))
+    frequencies = list(Frequency.objects.values_list("pk", flat=True))
+    wos = rules_api.asset_work_orders(
+        site_id, _wo_items(assets), frequencies, date.today(), contract_id=contract_id)
+    served = returns_api.last_serviced([a.pk for a in assets])
+    av = AssetValues(site.client_id)
+    rows = [av.values(a, wos.get(a.pk, []), served.get(a.pk)) for a in assets]
+    return Data(rows, _header(rows, site, contract, "", site.client, use_last=True), (site.code, date.today().isoformat()),
+                site.client_id)
+
+
+# -- defects --------------------------------------------------------------------------------------
+def defects(scope: dict) -> Data:
+    filters = {k: scope.get(k) for k in ("contract_id", "group_id", "building", "status", "max_rank") if k in scope}
+    filters.setdefault("status", "open")
+    filters["building"] = filters.get("building") or ""
+    site = Site.objects.select_related("client").filter(pk=scope.get("site_id")).first()
+    if site is None:
+        raise ScopeError("That site does not exist.")
+    ids = reports_api.defect_ids(site.pk, **filters)
+    found = {d.pk: d for d in Defect.objects.filter(pk__in=ids).select_related(
+        "asset__location", "asset__site", "asset__asset_class__group", "location__site", "severity",
+        "round__contract")}
+    av = AssetValues(site.client_id)
+    assets = [d.asset for d in found.values() if d.asset_id]
+    frequencies = list(Frequency.objects.values_list("pk", flat=True))
+    wos = rules_api.asset_work_orders(site.pk, _wo_items(assets), frequencies, date.today())
+    served = returns_api.last_serviced([a.pk for a in assets])
+    round_wos: dict[int, dict[str, list[str]]] = {}
+    rows = []
+    for pk in ids:
+        d = found[pk]
+        if d.asset_id:
+            row = av.values(d.asset, wos.get(d.asset_id, []), served.get(d.asset_id))
+        else:
+            row = blank_asset_row(av, d.location)
+        rnd = d.round
+        wo_text = ""
+        if rnd is not None and d.asset_id:
+            if rnd.pk not in round_wos:
+                by_ref: dict[str, list[str]] = {}
+                for w in returns_api.result_work_orders(rnd.pk):
+                    if w["client_wo"] and w["client_wo"] not in by_ref.setdefault(w["asset_ref"], []):
+                        by_ref[w["asset_ref"]].append(w["client_wo"])
+                round_wos[rnd.pk] = by_ref
+            wo_list = round_wos[rnd.pk].get(d.asset.asset_ref, [])
+            wo_text = ", ".join(wo_list)
+        else:
+            wo_list = []
+        row.update({
+            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name,
+            "severity_rank": d.severity.rank, "defect_status": d.status,
+            "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
+            "material_required": d.material_required, "plant_required": d.plant_required,
+            "raised_date": d.created_at.date(), "round_period": rnd.period_label if rnd else "",
+            "round_work_orders": wo_text,
+            "contract_number": rnd.contract.number if rnd else "", "contract_name": rnd.contract.name if rnd else "",
+        })
+        row["_wos"] = wo_list
+        rows.append(row)
+    contract = Contract.objects.filter(pk=filters.get("contract_id")).first() if filters.get("contract_id") else None
+    header = _header(rows, site, None, "", site.client)
+    if contract is not None and not any(r["contract_number"] for r in rows):
+        header["contract_number"], header["contract_name"] = contract.number, contract.name
+    return Data(rows, header, (site.code, date.today().isoformat()), site.client_id)
+
+
+# -- billing --------------------------------------------------------------------------------------
+def billing(round_id: int) -> Data:
+    rnd = Round.objects.select_related("site", "contract__client").filter(pk=round_id).first()
+    if rnd is None:
+        raise ScopeError("That round does not exist.")
+    rows = []
+    for x in billing_api.lines_for_round(round_id):
+        desc = x["class_name"] + (f" ({x['rate_variant']})" if x["rate_variant"] else "")
+        rows.append({
+            "contract_number": x["contract_number"], "client_wo": x["client_wo"], "contractor_wo": x["contractor_wo"],
+            "asset_ref": x["asset_ref"], "class": x["class_name"], "frequency": x["frequency_code"],
+            "description": desc, "qty": x["qty"], "unit_price": x["unit_price"], "line_total": x["total"],
+            "kind": "lump sum" if x["kind"] == "lump_sum" else "per asset",
+            "_wos": [x["client_wo"]] if x["client_wo"] else [],
+            "contract_name": rnd.contract.name, "round_period": rnd.period_label,
+        })
+    return Data(rows, _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client),
+                (rnd.site.code, rnd.period_label), rnd.site.client_id)
+
+
+# -- header cells ---------------------------------------------------------------------------------
+def _one_or_various(values) -> str:
+    distinct = []
+    for v in values:
+        t = text_of(v)
+        if t and t not in distinct:
+            distinct.append(t)
+    if not distinct:
+        return ""
+    return distinct[0] if len(distinct) == 1 else VARIOUS
+
+
+def _header(rows, site, contract, period, client, use_last=False) -> dict:
+    """Values of the header sources (brief 2.6). A source with more than one distinct value over the rows is
+    `Various`; when every value is blank the header is left blank (10.17)."""
+    def over_rows(key, fallback):
+        values = [r.get(key, "") for r in rows]
+        return _one_or_various(values) if any(text_of(v) for v in values) else fallback
+
+    wos = [w for r in rows for w in r.get("_wos", [])]
+    dates = [r["date_serviced"] for r in rows if isinstance(r.get("date_serviced"), date)]
+    if use_last:
+        dates += [r["last_serviced"] for r in rows if isinstance(r.get("last_serviced"), date)]
+    return {
+        "client_name": client.name,
+        "site_name": site.name, "site_code": site.code,
+        "contract_number": over_rows("contract_number", contract.number if contract else ""),
+        "contract_name": over_rows("contract_name", contract.name if contract else ""),
+        "round_period": over_rows("round_period", period),
+        "work_orders": _one_or_various(wos),
+        "date_serviced": max(dates) if dates else "",
+        "report_date": date.today(),
+        "row_count": len(rows),
+    }
+
+
+def build(kind: str, scope: dict) -> Data:
+    if kind == kinds.ROUND_HANDOVER:
+        return round_handover(scope.get("round_id"))
+    if kind == kinds.ASSET_REGISTER:
+        return asset_register(scope.get("site_id"), scope.get("contract_id"))
+    if kind == kinds.DEFECTS:
+        return defects(scope)
+    return billing(scope.get("round_id"))

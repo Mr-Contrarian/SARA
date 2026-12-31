@@ -1,0 +1,156 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+
+from sara.core.models import Timestamped
+
+from . import kinds, sources, xlsx
+
+NOT_XLSX = "Upload the customer's template as an .xlsx file (macro workbooks are not supported)."
+BOTH = "Choose a source or fixed text, not both."
+
+
+def read_file(file) -> bytes:
+    file.open("rb")
+    try:
+        return file.read()
+    finally:
+        file.close()
+
+
+def check_workbook(data: bytes) -> list[str]:
+    """Sheet names of an .xlsx; ValidationError(NOT_XLSX) for a macro workbook or anything else."""
+    try:
+        zf = xlsx.open_package(data)
+        if xlsx.is_macro(zf):
+            raise xlsx.NotAWorkbook("macro")
+        return [name for name, _ in xlsx.sheet_parts(zf)]
+    except Exception as exc:  # a bad zip, missing parts or broken XML are all "not an xlsx"
+        raise ValidationError({"file": NOT_XLSX}) from exc
+
+
+class CustomerTemplate(Timestamped):
+    """A customer's own Excel file, kept to be filled (stage 4a3 brief 1.1)."""
+
+    client = models.ForeignKey("core.Client", on_delete=models.PROTECT, related_name="customer_templates")
+    name = models.CharField(max_length=150)
+    kind = models.CharField(max_length=20, choices=kinds.KIND_CHOICES)
+    file = models.FileField(upload_to="customer_templates/", max_length=300)
+    sheet_name = models.CharField(max_length=100, blank=True)
+    first_data_row = models.PositiveIntegerField(default=2)
+    active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["client__code", "name"]
+        constraints = [models.UniqueConstraint(fields=["client", "name"], name="uniq_customer_template_name")]
+
+    def __str__(self):
+        return f"{self.name} (v{self.version})"
+
+    def clean(self):
+        errors = {}
+        if self.first_data_row is not None and self.first_data_row < 2:
+            errors["first_data_row"] = "The first data row must be 2 or more."
+        if self.file:
+            try:
+                names = check_workbook(read_file(self.file))
+            except ValidationError as exc:
+                errors.update(exc.message_dict)
+            else:
+                if self.sheet_name and self.sheet_name not in names:
+                    errors["sheet_name"] = f"The file has no sheet '{self.sheet_name}'."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean(validate_unique=False)  # the file is read and checked at every save
+        if self.pk:  # a replaced file is a new version
+            old = CustomerTemplate.objects.filter(pk=self.pk).values_list("file", flat=True).first()
+            if old is not None and old != self.file.name:
+                self.version += 1
+        super().save(*args, **kwargs)
+
+
+def _check_source(template, key, errors, field="source_key"):
+    if key and not sources.is_source(template.kind, key):
+        errors[field] = f"'{key}' is not a source of the {kinds.KIND_LABELS[template.kind]} template kind."
+
+
+class TemplateHeaderCell(Timestamped):
+    template = models.ForeignKey(CustomerTemplate, on_delete=models.CASCADE, related_name="header_cells")
+    cell = models.CharField(max_length=10)
+    source_key = models.CharField(max_length=80, blank=True)
+    fixed_text = models.CharField(max_length=500, blank=True)
+    output_type = models.CharField(max_length=10, choices=kinds.OUTPUT_TYPES, default="text")
+
+    class Meta:
+        ordering = ["template_id", "id"]
+        constraints = [models.UniqueConstraint(fields=["template", "cell"], name="uniq_template_header_cell")]
+
+    def __str__(self):
+        return f"{self.template.name} {self.cell}"
+
+    def clean(self):
+        errors = {}
+        if not xlsx.valid_cell(self.cell):
+            errors["cell"] = f"'{self.cell}' is not a cell reference (A1 to XFD1048576)."
+        if self.source_key and self.fixed_text:
+            errors["source_key"] = BOTH
+        elif self.source_key and self.source_key not in sources.HEADER_KEYS:
+            errors["source_key"] = f"'{self.source_key}' is not a source of the header cells."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean(validate_unique=False)
+        super().save(*args, **kwargs)
+
+
+class TemplateColumn(Timestamped):
+    template = models.ForeignKey(CustomerTemplate, on_delete=models.CASCADE, related_name="columns")
+    letter = models.CharField(max_length=3)
+    source_key = models.CharField(max_length=80, blank=True)
+    fixed_text = models.CharField(max_length=500, blank=True)
+    value_map = models.JSONField(default=dict, blank=True)
+    output_type = models.CharField(max_length=10, choices=kinds.OUTPUT_TYPES, default="text")
+    path_include_site = models.BooleanField(default=True)
+    path_site_separator = models.CharField(max_length=10, default="-", blank=True)
+    path_level_separator = models.CharField(max_length=10, default="/", blank=True)
+
+    class Meta:
+        ordering = ["template_id", "id"]
+        constraints = [models.UniqueConstraint(fields=["template", "letter"], name="uniq_template_column")]
+
+    def __str__(self):
+        return f"{self.template.name} {self.letter}"
+
+    def clean(self):
+        errors = {}
+        if not xlsx.valid_column(self.letter):
+            errors["letter"] = f"'{self.letter}' is not a column (A to XFD)."
+        if self.source_key and self.fixed_text:
+            errors["source_key"] = BOTH
+        else:
+            _check_source(self.template, self.source_key, errors)
+        if not isinstance(self.value_map, dict):
+            errors["value_map"] = "The value map must be a set of SARA value = customer word pairs."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.full_clean(validate_unique=False)
+        super().save(*args, **kwargs)
+
+
+class TemplateFill(Timestamped):
+    """One fill: who, from which template version, what scope, and the fill report (brief 10.6)."""
+
+    template = models.ForeignKey(CustomerTemplate, on_delete=models.CASCADE, related_name="fills")
+    template_version = models.PositiveIntegerField()
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    scope = models.JSONField(default=dict)
+    report = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-id"]

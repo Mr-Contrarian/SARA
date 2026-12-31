@@ -14,7 +14,7 @@ ADMIN_ONLY = {
     "auditentry", "helptopic", "userprofile",
 }
 # Models nobody edits through add/change/delete, not even an Admin.
-READ_ONLY = {"auditentry", "helptopic", "billingline"}
+READ_ONLY = {"auditentry", "helptopic", "billingline", "templatefill"}
 # Models whose view permission the Viewer role does not get (brief 13.3).
 NOT_FOR_VIEWER = {"billingline"}
 AUTH_PERMS = ("view_user", "add_user", "change_user", "view_group")
@@ -62,6 +62,13 @@ def wanted_permissions():
 
 def sync_roles(**kwargs):
     """Set each role group's permissions to exactly the wanted set. Idempotent; safe on every post_migrate."""
+    # Core's receiver is connected before auth's, so on the last app's post_migrate the permissions of
+    # that app would not exist yet: make sure every app's permissions exist before reading them.
+    from django.contrib.auth.management import create_permissions
+
+    for config in apps.get_app_configs():
+        if config.models_module is not None:
+            create_permissions(config, verbosity=0, apps=apps)
     wanted = wanted_permissions()
     for name in ROLE_GROUPS:
         group, _ = Group.objects.get_or_create(name=name)

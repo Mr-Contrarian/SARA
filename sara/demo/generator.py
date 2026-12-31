@@ -18,6 +18,7 @@ from sara.core.models import (
 )
 from sara.modules.billing import api as billing_api
 from sara.modules.class_library import api as class_api
+from sara.modules.customer_reports import api as customer_reports_api
 from sara.modules.pricing import api as pricing_api
 from sara.modules.quotes import api as quotes_api
 from sara.modules.returns import api as returns_api
@@ -107,6 +108,8 @@ def reset() -> None:
         site.delete()
     for contract in contracts:
         contract.delete()
+    for client_id in Client.objects.filter(code=CLIENT_CODE).values_list("pk", flat=True):
+        customer_reports_api.delete_client_templates(client_id)  # templates protect their client
     Client.objects.filter(code=CLIENT_CODE).delete()
     # Fields protect their value list, and the list protects its group.
     Field.objects.filter(key__in=DEMO_FIELD_KEYS).delete()

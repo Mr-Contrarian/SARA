@@ -32,6 +32,7 @@ source_modules =
     sara.modules.quotes
     sara.modules.billing
     sara.modules.reports
+    sara.modules.customer_reports
 forbidden_modules =
     sara.modules.class_library.models
     sara.modules.class_library.admin
@@ -48,6 +49,8 @@ forbidden_modules =
     sara.modules.quotes.admin
     sara.modules.billing.models
     sara.modules.billing.admin
+    sara.modules.customer_reports.models
+    sara.modules.customer_reports.admin
 allow_indirect_imports = True
 ignored_imports =
     sara.modules.class_library.** -> sara.modules.class_library.**
@@ -57,6 +60,7 @@ ignored_imports =
     sara.modules.pricing.** -> sara.modules.pricing.**
     sara.modules.quotes.** -> sara.modules.quotes.**
     sara.modules.billing.** -> sara.modules.billing.**
+    sara.modules.customer_reports.** -> sara.modules.customer_reports.**
 
 [importlinter:contract:rounds-allowed-deps]
 name = Rounds imports nothing from pricing, quotes, reports
@@ -137,6 +141,8 @@ forbidden_modules =
     sara.modules.quotes.admin
     sara.modules.billing.models
     sara.modules.billing.admin
+    sara.modules.customer_reports.models
+    sara.modules.customer_reports.admin
 
 [importlinter:contract:billing-deps]
 name = Billing imports only returns, rounds, work_order_rules, pricing
@@ -148,3 +154,29 @@ forbidden_modules =
     sara.modules.class_library
     sara.modules.quotes
     sara.modules.reports
+
+[importlinter:contract:nobody-imports-customer-reports]
+name = No module imports customer_reports (the demo may, through its api)
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.core
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.billing
+    sara.modules.reports
+forbidden_modules =
+    sara.modules.customer_reports
+
+[importlinter:contract:customer-reports-deps]
+name = Customer reports do not import quotes
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.modules.customer_reports
+forbidden_modules =
+    sara.modules.quotes

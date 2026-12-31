@@ -1,0 +1,33 @@
+{% if not columns %}<p>No headings found on row {{ heading_row }} of this sheet. Check the sheet and the first data row above.</p>
+{% else %}
+<form method="post" action="{% url 'customer_reports:action' tpl.pk 'columns' %}">{% csrf_token %}
+<table class="grid" id="column-map">
+  <thead><tr><th>Column</th><th>Heading in the file</th><th>Source</th><th>Fixed text</th><th>Value map</th><th>Type</th></tr></thead>
+  <tbody>
+  {% for c in columns %}
+  <tr data-column="{{ c.letter }}">
+    <td>{{ c.letter }}</td><td>{{ c.heading }}</td>
+    {% if c.formula %}<td colspan="4">Formula (kept)</td>
+    {% else %}
+    <td><select name="src_{{ c.letter }}"><option value="">(SARA writes nothing)</option>
+      {% for group, items in source_groups %}<optgroup label="{{ group }}">{% for key, label in items %}<option value="{{ key }}"{% if key == c.values.source %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+      {% if c.errors.source %}<br><span class="errorlist" role="alert">{{ c.errors.source }}</span>{% endif %}
+      {% if c.values.source == "location_path" %}
+      <br><label><input type="checkbox" name="ps_{{ c.letter }}"{% if c.values.include_site %} checked{% endif %}> Include site name</label>
+      <label>after site <input name="psep_{{ c.letter }}" size="3" value="{{ c.values.site_sep }}"></label>
+      <label>between levels <input name="lsep_{{ c.letter }}" size="3" value="{{ c.values.level_sep }}"></label>
+      {% endif %}</td>
+    <td><input name="fixed_{{ c.letter }}" value="{{ c.values.fixed }}" maxlength="500">
+      {% if c.errors.fixed %}<br><span class="errorlist" role="alert">{{ c.errors.fixed }}</span>{% endif %}</td>
+    <td><textarea name="map_{{ c.letter }}" rows="2" cols="22" placeholder="SARA value = customer word">{{ c.values.map }}</textarea>
+      {% if c.errors.map %}<br><span class="errorlist" role="alert">{{ c.errors.map }}</span>{% endif %}</td>
+    <td><select name="type_{{ c.letter }}">{% for value, label in output_types %}<option value="{{ value }}"{% if value == c.values.type %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% if c.errors.type %}<br><span class="errorlist" role="alert">{{ c.errors.type }}</span>{% endif %}</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p><button type="submit" class="btn btn-primary">Save columns</button></p>
+</form>
+{% endif %}

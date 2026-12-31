@@ -20,6 +20,8 @@ from sara.core.models import (
 from sara.core.tests.helpers import freq, make_asset, make_contract, make_site, contract_for
 from sara.modules.billing.models import BillingLine
 from sara.modules.class_library.models import TaskList
+from sara.modules.customer_reports.models import CustomerTemplate
+from sara.modules.customer_reports.tests.helpers import tiny_workbook
 from sara.modules.quotes.models import Quote, QuoteLine
 from sara.modules.returns.models import Return, ResultWorkOrder, ReturnRow, RoundResult
 from sara.modules.rounds.models import CopyAsset, WorkbookCopy
@@ -250,6 +252,19 @@ def b_billing_rule():
     return rule, line, [ResultWorkOrder.objects.get(rule=rule)]
 
 
+def b_customer_template_client():
+    import tempfile
+
+    from django.test import override_settings
+
+    contract = make_contract()
+    template = CustomerTemplate(client=contract.client, name="T", kind="asset_register", sheet_name="Data")
+    with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+        template.file.save("t.xlsx", ContentFile(tiny_workbook()), save=False)
+        template.save()
+    return contract.client, template, [contract]
+
+
 BUILDERS = {
     "returns.ReturnRow.asset": b_returnrow_asset,
     "returns.ResultWorkOrder.result": b_workorder_result,
@@ -275,6 +290,7 @@ BUILDERS = {
     "returns.RoundResult.source_return": b_result_return,
     "quotes.Quote.contract": b_quote_contract,
     "quotes.QuoteLine.defect": b_quoteline_defect,
+    "customer_reports.CustomerTemplate.client": b_customer_template_client,
     "billing.BillingLine.round": b_billing_round,
     "billing.BillingLine.result": b_billing_result,
     "billing.BillingLine.work_order_rule": b_billing_rule,

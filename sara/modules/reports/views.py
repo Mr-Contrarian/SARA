@@ -16,6 +16,8 @@ from .excel import billing_csv, cell_text, workbook_bytes
 
 HELP_KEYS = {"asset_register": "reports.asset-register", "assurance": "reports.assurance-report",
              "defects": "reports.defect-report", "billing": "reports.billing-report"}
+TEMPLATE_KINDS = {"asset_register": "asset_register", "assurance": "round_handover", "defects": "defects",
+                  "billing": "billing"}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -59,7 +61,11 @@ def _page(request, key, title, filters, builder, extra=None):
         return resp
     query = request.GET.copy()
     query["export"] = "xlsx"
-    ctx = {"provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
+    fill_query = request.GET.copy()  # link to the customer template fill screen (a URL, no import; 4a3 10.9)
+    for name in ("export", "view", "group_by"):
+        fill_query.pop(name, None)
+    fill_query["kind"] = TEMPLATE_KINDS[key]
+    ctx = {"fill_query": fill_query.urlencode(), "provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
            "viewer": is_viewer(request.user), "export_query": query.urlencode(), "cell": cell_text,
            "key": key, "extra": extra or {}, "help_key": HELP_KEYS[key]}
     return render(request, "reports/report.html", ctx)

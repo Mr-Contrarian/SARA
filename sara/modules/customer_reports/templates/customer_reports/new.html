@@ -1,0 +1,24 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Upload a customer template - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Upload template" %}
+<h1>Upload a customer template {% help_icon "customer-templates.upload-and-choose-the-sheet" %}</h1>
+<form method="post" enctype="multipart/form-data" id="upload-form">{% csrf_token %}
+  <p><label>Client
+    <select name="client"><option value="">Choose...</option>
+    {% for c in clients %}<option value="{{ c.pk }}"{% if c.pk|stringformat:"s" == values.client %} selected{% endif %}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></label>
+    {% if errors.client %}<span class="errorlist" role="alert">{{ errors.client }}</span>{% endif %}</p>
+  <p><label>Template name <input name="name" value="{{ values.name }}" maxlength="150"></label>
+    {% if errors.name %}<span class="errorlist" role="alert">{{ errors.name }}</span>{% endif %}</p>
+  <p><label>Kind of report
+    <select name="kind"><option value="">Choose...</option>
+    {% for value, label in kinds %}<option value="{{ value }}"{% if value == values.kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% if errors.kind %}<span class="errorlist" role="alert">{{ errors.kind }}</span>{% endif %}</p>
+  <p><label>The customer's file (.xlsx) <input type="file" name="file" accept=".xlsx"></label>
+    {% if errors.file %}<span class="errorlist" role="alert">{{ errors.file }}</span>{% endif %}</p>
+  <button type="submit" class="btn btn-primary">Upload</button>
+  <a class="btn" href="{% url 'customer_reports:list' %}">Cancel</a>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+<h3>Replace file</h3>
+<form method="post" enctype="multipart/form-data" action="{% url 'customer_reports:action' tpl.pk 'replace' %}" class="filter-form">{% csrf_token %}
+  <label>New .xlsx <input type="file" name="file" accept=".xlsx"></label>
+  <button type="submit" class="btn">Replace file</button>
+  {% if panel_errors.replace %}<span class="errorlist" role="alert">{{ panel_errors.replace }}</span>{% endif %}
+</form>
+<h3>Copy to client</h3>
+<form method="post" action="{% url 'customer_reports:action' tpl.pk 'copy' %}" class="filter-form">{% csrf_token %}
+  <label>Client <select name="client">{% for c in other_clients %}<option value="{{ c.pk }}">{{ c.code }} {{ c.name }}</option>{% endfor %}</select></label>
+  <button type="submit" class="btn">Copy</button>
+  {% if panel_errors.copy %}<span class="errorlist" role="alert">{{ panel_errors.copy }}</span>{% endif %}
+</form>
+<h3>Preview</h3>
+<form method="post" action="{% url 'customer_reports:action' tpl.pk 'preview' %}" class="filter-form">{% csrf_token %}
+  {% if round_kind %}
+  <label>Approved round <select name="round"><option value="">Choose...</option>
+    {% for value, label in preview.rounds %}<option value="{{ value }}"{% if value|stringformat:"s" == values.round %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% else %}
+  <label>Site <select name="site"><option value="">Choose...</option>
+    {% for value, label in preview.sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Contract <select name="contract"><option value="">All</option>
+    {% for value, label in preview.contracts %}<option value="{{ value }}"{% if value|stringformat:"s" == values.contract %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% if is_defects %}
+  <label>Building <input name="building" value="{{ values.building }}"></label>
+  <label>Status <input name="status" value="{{ values.status|default:'open' }}"></label>
+  <label>Priority (highest rank) <input name="priority" value="{{ values.priority }}"></label>
+  <input type="hidden" name="group" value="{{ values.group }}">
+  {% endif %}
+  {% endif %}
+  <button type="submit" class="btn btn-primary">Preview</button>
+  {% if panel_errors.preview %}<span class="errorlist" role="alert">{{ panel_errors.preview }}</span>{% endif %}
+</form>
+<p><a href="{% url 'customer_reports:fill' %}?report=last">Show the last fill report</a></p>
