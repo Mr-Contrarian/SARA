@@ -794,3 +794,252 @@ def test_10_customer_templates(world, client, update_golden):
     # The demo reset removes the templates and their files.
     assert zipfile.is_zipfile(io.BytesIO(filled))
     assert cr_api.delete_client_templates(demo_client.pk) == 3
+
+
+REGISTER_FIXTURE = TEMPLATE_FIXTURES / "register_import.xlsx"
+REGISTER_ASSIGN = {
+    "Building": "level1", "Floor": "level2", "Area/Wing": "level3", "Room": "level4", "SubSystem": "subsystem",
+    "AssetType": "class", "Description": "field:description", "Manufacturer": "field:manufacturer",
+    "Model": "field:model", "Barcode": "field:barcode", "Serial No.": "field:serial",
+    "Condition Rating": "field:condition", "Sub-System ID": "client_group_code",
+    "Asset Class ID": "client_class_code", "Full Location": "ignore", "Defects": "ignore",
+    "Login Details": "ignore", "Asset Ref": "field:client_asset_id", "Size": "rate_variant",
+}
+
+
+def _import_upload(client, site, path=REGISTER_FIXTURE):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    resp = client.post("/register-import/new/", {"site": site.pk, "file": SimpleUploadedFile(path.name, path.read_bytes())})
+    assert resp.status_code == 302, resp.content[:300]
+    return int(resp["Location"].strip("/").split("/")[-2])
+
+
+def test_11_register_import(world, client, update_golden):
+    """Stage 4a4. A new site gets its register from a customer's spreadsheet, and the imported assets run the same
+    round, return and billing as the demo's own.
+
+    By hand, from the fixture (tests/fixtures/build_register_import.py): 37 rows in the table, 2 of them blank
+    (skipped, not errors), so 35 rows are read. One row (the Asset Ref that equals another row's barcode) is refused,
+    so 34 become assets. Four rows share barcode RACK-01; two of the classes are barcode-required, so the first
+    required row (REF-G2) keeps it, the other required row takes its Asset Ref (REF-G3), the two rows of the
+    other classes go blank, and the required row without a barcode takes REF-N1: 4 barcodes change."""
+    from decimal import Decimal
+
+    from django.contrib.auth.models import Group
+
+    from sara.core.models import AssetClass, AssetClassAlias, ClientClassCode, ClassGroup, Manufacturer
+    from sara.modules.register_import import importer
+    from sara.modules.register_import.models import ImportMapping, ImportRun
+
+    contract = Contract.objects.get(pk=world["contract"])
+    demo_client = contract.client
+    admin = get_user_model().objects.create_user("ri_admin")
+    admin.groups.add(Group.objects.get(name="Admin"))
+    coordinator = get_user_model().objects.get(username="cr_coordinator")
+    f6 = Frequency.objects.get(code="6M")
+
+    # ---- 1. The site, its rule and rates ----
+    s3 = Site.objects.create(client=demo_client, code="DEMO-S3", name="Demo Harbour Works", address="3 Example Street",
+                             level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room")
+    class_api.copy_presets_to_site(s3.pk)
+    for sub in ("Intruder Detection", "Access Control", "CCTV"):
+        group = ClassGroup.objects.get(name=sub, parent__isnull=True)
+        rules_api.upsert_rule(contract_id=contract.pk, site_id=s3.pk, class_group_id=group.pk, frequency_id=f6.pk,
+                              valid_from=date(2026, 1, 1), client_wo=f"C-S3-{sub[:3].upper()}",
+                              contractor_wo=f"K-S3-{sub[:3].upper()}")
+    prices = {}
+    for name, variant, price in (("Demo PIR Detector", "", "18.50"), ("Demo Card Reader", "", "22.00"),
+                                 ("Demo Fixed Camera", "", "26.00"), ("Demo Door Controller", "Small", "48.00"),
+                                 ("Demo Door Controller", "Large", "60.00")):
+        cls = AssetClass.objects.get(name=name)
+        code = "SOR-" + "".join(ch for ch in name.removeprefix("Demo ") if ch.isalpha())[:4].upper() + variant[:1]
+        pricing_api.set_rate_line(contract_id=contract.pk, kind="service", asset_class_id=cls.pk, frequency_id=f6.pk,
+                                  variant=variant, unit_price=Decimal(price), sor_code=code, description=f"{name} service")
+        prices[(cls.pk, variant)] = (Decimal(price), code)
+        assert pricing_api.find_rate_line(contract.pk, "service", cls.pk, f6.pk, variant)["sor_code"] == code
+    for name in ("Demo Card Reader", "Demo Fixed Camera"):  # the two barcode-required classes (brief 12.7)
+        cc = ClientClassCode.objects.get(client=demo_client, asset_class__name=name)
+        cc.barcode_required = True
+        cc.save()
+
+    # ---- 2. Import, one view request per screen ----
+    client.force_login(admin)
+    run_id = _import_upload(client, s3)
+    run = ImportRun.objects.get(pk=run_id)
+    assert (run.status, run.site_id, run.sheet_name) == ("staged", s3.pk, "Site Register")
+    page = client.get(f"/register-import/{run_id}/map/", {"heading_row": 3})
+    assert page.status_code == 200 and b"Condition Rating" in page.content
+    from sara.modules.register_import.reader import read
+
+    headings = read(REGISTER_FIXTURE.read_bytes(), "Site Register", 3).headings
+    post = {"action": "save", "heading_row": 3, "name": "Harbour register", "gap_text": "-", "n": len(headings),
+            "repeated_barcodes": "substitute", "substitute_column": "Asset Ref"}
+    for i, h in enumerate(headings):
+        post[f"heading-{i}"], post[f"target-{i}"] = h, REGISTER_ASSIGN[h]
+    resp = client.post(f"/register-import/{run_id}/map/", post)
+    assert resp.status_code == 302 and resp["Location"].endswith(f"/{run_id}/resolve/")
+    run.refresh_from_db()
+    assert run.mapping.name == "Harbour register" and run.mapping.repeated_barcodes == "substitute"
+    sheet, plan = importer.plan_for(run)
+    assert plan.rows_read == 35 and plan.blank_skipped == 2
+    assert {e["name"] for e in plan.new_manufacturers} == {"Zentrix Security"}
+    pending = {p["key"]: p for p in plan.pending_classes}
+    assert set(pending) == {"cctv|fixed cammera", "cctv|demo thermal camera"}, set(pending)
+    assert [(p["field_key"], p["value"]) for p in plan.pending_items] == [("condition", "6")]
+    camera = AssetClass.objects.get(name="Demo Fixed Camera")
+    cctv = ClassGroup.objects.get(name="CCTV", parent__isnull=True)
+    resp = client.post(f"/register-import/{run_id}/resolve/", {
+        "n_classes": 2, "n_items": 1, "n_makes": 0,
+        "c0_key": "cctv|fixed cammera", "c0_action": "use", "c0_class": camera.pk, "c0_text": "Fixed Cammera",
+        "c1_key": "cctv|demo thermal camera", "c1_action": "create", "c1_name": "Demo Thermal Camera",
+        "c1_group": cctv.pk, "c1_text": "Demo Thermal Camera",
+        "i0_key": "condition|6", "i0_action": "use", "i0_value": "5", "i0_text": "6", "next": "1"})
+    assert resp.status_code == 302 and resp["Location"].endswith(f"/{run_id}/preview/")
+    run.refresh_from_db()
+    sheet, plan = importer.plan_for(run)
+    assert not plan.unresolved
+    assert [(e["kind"], e["code"]) for e in plan.new_codes] == [("class", "AC-THER")]  # exactly one new code (9.1)
+    refused = [r for r in plan.rows if r.errors]
+    assert len(refused) == 1 and "BCA-017" in refused[0].errors[0].message  # the Asset Ref that equals a barcode
+    assert plan.barcode_changes and len(plan.barcode_changes) == 4, plan.barcode_changes
+    page = client.get(f"/register-import/{run_id}/preview/")
+    assert page.status_code == 200 and b"Barcodes changed: 4" in page.content
+    assert b"New manufacturer (added on import)" in page.content and b"Zentrix Security" in page.content
+    # the error is refused to import until skip is ticked
+    resp = client.post(f"/register-import/{run_id}/preview/", {"action": "import"})
+    assert resp.status_code == 200 and ImportRun.objects.get(pk=run_id).status == "staged"
+    resp = client.post(f"/register-import/{run_id}/preview/", {"action": "import", "skip_errors": "1"})
+    assert resp.status_code == 302
+    run.refresh_from_db()
+    assert run.status == "imported" and run.counts["assets"] == 34 and run.counts["skipped"] == 1
+    world["s3_run"] = run.pk
+    assert (run.counts["classes"], run.counts["manufacturers"], run.counts["codes"], run.counts["locations"]) == (1, 1, 1, 24)
+    assert Asset.objects.filter(site=s3).count() == 34
+    assert Manufacturer.objects.filter(name="Zentrix Security").exists()
+    assert AssetClass.objects.filter(name="Demo Thermal Camera", group=cctv).exists()
+    assert AssetClassAlias.objects.filter(asset_class=camera, alias__iexact="Fixed Cammera").exists()  # alias saved
+    assert ClientClassCode.objects.filter(client=demo_client, code="AC-THER").exists()
+    mapping = run.mapping
+    assert mapping.aliases.filter(target="5").exists()  # the condition answer is kept per mapping
+    skipped = load_workbook(io.BytesIO(importer.skipped_rows_xlsx(run)))
+    ws = skipped.worksheets[0]
+    last = [c.value for c in ws[1]][-1]
+    assert last == "Why skipped" and ws.max_row == 2 and "BCA-017" in str(ws.cell(row=2, column=ws.max_column).value)
+    assert len(run.barcode_changes) == 4 and {c["new"] for c in run.barcode_changes} >= {"REF-G3", "REF-N1"}
+    page = client.get(f"/register-import/{run_id}/")
+    assert page.status_code == 200 and b"Undo import" in page.content
+
+    # ---- 3. The same file for a second new site: saved mapping and aliases, nothing left to import ----
+    s4 = Site.objects.create(client=demo_client, code="DEMO-S4", name="Demo Quay Works", address="4 Example Street",
+                             level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room")
+    run4_id = _import_upload(client, s4)
+    page = client.get(f"/register-import/{run4_id}/map/")
+    assert page.status_code == 200 and b"Harbour register" in page.content and b"Condition Rating" in page.content
+    post4 = {**post, "heading_row": 3}
+    post4["name"] = "Harbour register"  # Save with the page as it stands: the saved mapping's own assignments
+    assert {r["heading"]: r["target"] for r in page.context["rows"]} == {h: REGISTER_ASSIGN[h] for h in headings}
+    resp = client.post(f"/register-import/{run4_id}/map/", post4)
+    assert resp.status_code == 302 and resp["Location"].endswith(f"/{run4_id}/resolve/")
+    assert ImportMapping.objects.filter(client=demo_client).count() == 1  # the same mapping, not a copy
+    run4 = ImportRun.objects.get(pk=run4_id)
+    sheet4, plan4 = importer.plan_for(run4)
+    assert not plan4.unresolved and not plan4.pending_classes and not plan4.pending_items  # the aliases answer them
+    assert plan4.rows_read == 35 and not plan4.new_classes and not plan4.new_manufacturers
+    refused = [r for r in plan4.rows if r.errors]
+    assert refused and all("is already used by A" in r.errors[0].message for r in refused)
+    assert not any(r.values.get("barcode") for r in plan4.rows if not r.errors)  # every barcode is refused
+    assert [r.number for r in plan4.rows if not r.errors] == [35, 38]  # only the rows with no barcode remain
+
+    # ---- undo is allowed while nothing is in a round: the DEMO-S4 run is the throwaway (skip errors imports 2 rows) ----
+    run4.skip_errors = True
+    run4.save()
+    done4 = importer.run_import(run4, admin)
+    assert done4.counts["assets"] == 2 and Asset.objects.filter(site=s4).count() == 2
+    assert importer.can_undo(done4)
+    importer.undo_import(done4)
+    done4.refresh_from_db()
+    assert done4.status == "undone" and not Asset.objects.filter(site=s4).exists()
+    assert not Location.objects.filter(site=s4).exists()
+    assert Asset.objects.filter(site=s3).count() == 34  # the DEMO-S3 register is untouched
+
+    # ---- 4. A round for DEMO-S3: generate, return all Pass, approve, bill with SOR codes, fill two templates ----
+    from collections import Counter
+
+    from sara.modules.customer_reports.models import TemplateColumn, TemplateHeaderCell
+
+    rid = rounds_api.plan_round(s3.pk, contract.pk, "S3 2027", ["6M"], date(2027, 3, 1), date(2027, 3, 31))
+    copies = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
+    cid = copies[0]
+    original = rounds_api.generate(cid)
+    sheet_rows = _sheet_rows(load_workbook(io.BytesIO(original)))
+    assert sheet_rows
+    service = {"tech_initials": "DT1", "date_serviced": date.today()}
+    saved = fill(original, [{"sheet": sh, "ref": ref, "set": {"result": "Pass", **service}} for sh, ref in sheet_rows])
+    ret = returns_api.stage_return(cid, saved, world["user"])
+    open_kinds = {e["kind"] for e in returns_api.review(ret)["exceptions"] if not e["resolution"]}
+    assert open_kinds <= {"unpriced", "new_location"}, open_kinds  # classes without a rate line, typed rooms
+    for e in returns_api.review(ret)["exceptions"]:
+        if not e["resolution"]:
+            returns_api.resolve(e["id"], "accept", world["user"])
+    returns_api.approve(ret, world["user"])
+    assert Round.objects.get(pk=rid).status == "approved"
+
+    # Independent sum: the round's assets by class and variant, priced from the rates this test set.
+    covered = Asset.objects.filter(asset_ref__in=[ref for _, ref in sheet_rows])
+    expected = Counter()
+    for a in covered:
+        priced = prices.get((a.asset_class_id, a.rate_variant))
+        if priced:
+            expected[(a.asset_class.name, a.rate_variant, priced[0], priced[1])] += 1
+    assert expected
+    lines = BillingLine.objects.filter(round_id=rid)
+    assert lines.count() == sum(expected.values())
+    assert all(x.sor_code for x in lines)  # billing lines carry the SOR code
+    assert {x.sor_code for x in lines} == {code for *_, code in expected}
+    assert any(x.subsystem_name for x in lines)
+
+    tpl = _upload(demo_client, "Demo billing summary", "billing_summary", "customer_defects_template.xlsx", "Defects", 10)
+    for cell, source, kind in (("B4", "contract_number", "text"), ("B5", "total", "number")):
+        TemplateHeaderCell.objects.create(template=tpl, cell=cell, source_key=source, output_type=kind)
+    for letter, source, kind in (("B", "client_wo", "text"), ("C", "subsystem", "text"), ("D", "class", "text"),
+                                 ("E", "variant", "text"), ("F", "sor_code", "text"), ("G", "count", "number"),
+                                 ("H", "unit_price", "number"), ("I", "total", "number")):
+        TemplateColumn.objects.create(template=tpl, letter=letter, source_key=source, output_type=kind)
+    client.force_login(coordinator)
+    resp = client.post("/customer-reports/fill/", {"kind": "billing_summary", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200 and resp["Content-Type"].endswith("spreadsheetml.sheet")
+    ws = load_workbook(io.BytesIO(resp.content))["Defects"]
+    out = []
+    for r in range(10, ws.max_row + 1):
+        if ws.cell(row=r, column=4).value:
+            out.append(tuple(ws.cell(row=r, column=c).value for c in range(2, 10)))
+    got = Counter()
+    for wo, sub, cls_name, variant, sor, count, unit, total in out:
+        assert Decimal(str(count)) * Decimal(str(unit)) == Decimal(str(total))  # counts x rates
+        got[(cls_name, variant or "", Decimal(str(unit)), sor)] += count
+    assert got == expected
+    grand = sum(Decimal(str(r[7])) for r in out)
+    assert grand == sum(Decimal(str(k[2])) * n for k, n in expected.items())
+    assert grand == billing_api.round_totals(rid)["subtotal"]
+    from openpyxl.utils.datetime import to_excel
+
+    header_total = ws["B5"].value  # the fictional template's B5 carries a date format; the stored number is the total
+    header_total = to_excel(header_total) if hasattr(header_total, "isoformat") else header_total
+    assert Decimal(str(header_total)) == grand and ws["B4"].value == contract.number
+
+    # Handover with a per-level path: DEMO-S3 levels equal to the gap text `-` drop out with their separator.
+    htpl = _upload(demo_client, "S3 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=htpl, letter="A", source_key="asset_ref")
+    TemplateColumn.objects.create(template=htpl, letter="C", source_key="barcode")
+    TemplateColumn.objects.create(template=htpl, letter="G", source_key="location_path", path_site_separator="-",
+                                  path_level_separator="/", path_separator_2="/", path_separator_3="/",
+                                  path_separator_4=" ")
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": htpl.pk})
+    assert resp.status_code == 200
+    count = RoundResult.objects.filter(round_id=rid).count()
+    sheet = _normalised_sheet(resp.content, "Asset Data", last_row=10 + count)
+    paths = [sheet["cells"][f"G{r}"] for r in range(11, 11 + count)]
+    assert all(p.startswith("Demo Harbour Works-") for p in paths) and not any("-/" in p or "//" in p for p in paths)
+    assert any(" " in p.split("/")[-1] for p in paths)  # a room joins its area with a space
+    _golden(update_golden, "customer_handover_s3_fill.json", sheet)
