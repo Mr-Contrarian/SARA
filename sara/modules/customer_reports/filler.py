@@ -1,0 +1,104 @@
+"""Template + data -> typed cell values -> package fill (stage 4a3 brief 2.7, 3.8, 10.17, 10.18)."""
+from __future__ import annotations
+
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from . import package, rows, sources
+from .models import CustomerTemplate, read_file
+
+EPOCH = date(1899, 12, 30)
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f]")
+MAX_CHARS = 32767
+
+
+def serial(d: date) -> int:
+    return (d - EPOCH).days
+
+
+def _clip(value: str, n: int = 60) -> str:
+    return value if len(value) <= n else value[:n] + "..."
+
+
+def parse_date(text: str):
+    try:
+        return date.fromisoformat(text.strip()[:10])
+    except ValueError:
+        return None
+
+
+def parse_number(text: str):
+    try:
+        d = Decimal(text.strip())
+    except InvalidOperation:
+        return None
+    return d if d.is_finite() else None
+
+
+def normalised_map(value_map) -> dict[str, str]:
+    return {str(k).strip(): str(v) for k, v in (value_map or {}).items()}
+
+
+def typed(value, output_type: str, value_map: dict | None = None):
+    """(cell value, issue text or ''): None as the value leaves the cell empty."""
+    text = rows.text_of(value)
+    mapped = normalised_map(value_map).get(text.strip(), text) if value_map else text
+    if mapped.strip() == "":
+        return None, ""
+    if output_type == "number":
+        d = parse_number(mapped)
+        if d is None:
+            return None, "not a number"
+        return ("num", format(d, "f")), ""
+    if output_type == "date":
+        d = value if isinstance(value, date) and mapped == text else parse_date(mapped)
+        if d is None:
+            return None, "not a date"
+        return ("num", str(serial(d))), ""
+    issue = ""
+    if CONTROL_RE.search(mapped):
+        mapped = CONTROL_RE.sub("", mapped)
+        issue = "control characters removed"
+    if len(mapped) > MAX_CHARS:
+        return None, f"longer than {MAX_CHARS} characters"
+    return (("text", mapped) if mapped else None), issue
+
+
+def column_value(col, row: dict):
+    if col.source_key == "location_path":
+        return rows.location_path(row, col.path_include_site, col.path_site_separator, col.path_level_separator)
+    return row.get(col.source_key, "")
+
+
+def fill_template(template: CustomerTemplate, data: rows.Data) -> tuple[bytes, dict]:
+    columns: dict[str, list] = {}
+    issues: list[dict] = []
+    first = template.first_data_row
+    for col in template.columns.all():
+        if not col.source_key and not col.fixed_text:
+            continue  # SARA writes nothing
+        out = []
+        for i, row in enumerate(data.rows):
+            if col.fixed_text:
+                value, issue = typed(col.fixed_text, col.output_type)
+            else:
+                value, issue = typed(column_value(col, row), col.output_type, col.value_map)
+            if issue:
+                shown = rows.text_of(column_value(col, row)) if col.source_key else col.fixed_text
+                issues.append({"row": first + i, "column": col.letter, "value": _clip(shown), "reason": issue})
+            out.append(value)
+        columns[col.letter] = out
+    header = {}
+    for cell in template.header_cells.all():
+        if not cell.source_key and not cell.fixed_text:
+            continue
+        raw = cell.fixed_text if cell.fixed_text else data.header.get(cell.source_key, "")
+        value, issue = typed(raw, cell.output_type)
+        if issue:
+            issues.append({"cell": cell.cell, "value": _clip(rows.text_of(raw)), "reason": issue})
+        header[cell.cell] = value
+    blob, report = package.fill_package(read_file(template.file), template.sheet_name, first, header, columns)
+    report["issues"] = issues
+    report["notes"] = list(data.notes)
+    return blob, report

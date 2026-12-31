@@ -20,13 +20,14 @@ from sara.core.models import (
 )
 
 from . import kinds
+from .errors import FillRefused
 
 SERVICED = ("Pass", "Fail - defect raised")
 VARIOUS = "Various"
 HEADER_NO_VARIOUS = {"client_name", "report_date", "row_count", "date_serviced"}
 
 
-class ScopeError(ValueError):
+class ScopeError(FillRefused):
     """The scope does not fit the template's kind (the message is shown to the user)."""
 
 
