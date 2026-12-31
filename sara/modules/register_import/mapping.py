@@ -1,0 +1,78 @@
+"""Choosing and saving a client's column mapping (stage 4a4 brief 2.3)."""
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from sara.core.models import Field
+
+from .models import NEEDS_LEVEL1_AND_CLASS, SINGLE_TARGETS, ImportColumn, ImportMapping, valid_target
+
+DEFAULT_TARGET = "ignore"
+TARGET_LABELS = {
+    "level1": "Level 1", "level2": "Level 2", "level3": "Level 3", "level4": "Level 4",
+    "subsystem": "Subsystem", "class": "Class", "client_group_code": "Client group code",
+    "client_class_code": "Client class code", "rate_variant": "Rate variant", "ignore": "Ignore",
+}
+
+
+def target_choices():
+    """[(target, label)] for the picker: the fixed targets, then one `field:<key>` per active field."""
+    out = [(t, TARGET_LABELS[t]) for t in (*SINGLE_TARGETS, "ignore")]
+    out += [(f"field:{f.key}", f"Field: {f.label}") for f in Field.objects.filter(active=True).order_by("label")]
+    return out
+
+
+def find_mapping(client, headings):
+    """The first saved mapping of the client (by name) that is usable and whose every mapped heading is in
+    `headings`; None when there is none. Matching is by heading text only."""
+    present = set(headings)
+    for mapping in client.import_mappings.prefetch_related("columns"):
+        used = {c.heading for c in mapping.mapped_columns()}
+        if used and used <= present and mapping.is_usable():
+            return mapping
+    return None
+
+
+def default_assignments(headings, mapping=None):
+    """{heading: target} for the map screen: the mapping's own targets, `ignore` for everything else."""
+    known = {c.heading: c.target for c in mapping.columns.all()} if mapping else {}
+    return {h: known.get(h, DEFAULT_TARGET) for h in headings}
+
+
+@transaction.atomic
+def save_mapping(client, name, heading_row, gap_text, assignments, mapping=None):
+    """Create the client's mapping `name`, or update `mapping` (same client). `assignments` is
+    {heading: target}. Raises ValidationError with one message per problem; nothing is saved then."""
+    name = (name or "").strip()
+    errors = []
+    if not name:
+        errors.append("Name the mapping.")
+    elif client.import_mappings.filter(name__iexact=name).exclude(pk=getattr(mapping, "pk", None)).exists():
+        errors.append(f"This client already has a mapping named '{name}'.")
+    if not isinstance(heading_row, int) or heading_row < 1:
+        errors.append("The heading row must be 1 or more.")
+    active = set(Field.objects.filter(active=True).values_list("key", flat=True))
+    seen = {}
+    for heading, target in assignments.items():
+        if not valid_target(target):
+            errors.append(f"'{target}' is not a target (heading '{heading}').")
+        elif target.startswith("field:") and target[6:] not in active:
+            errors.append(f"Field '{target[6:]}' is not an active field (heading '{heading}').")
+        elif target != "ignore" and not target.startswith("field:"):
+            if target in seen:
+                errors.append(
+                    f"{TARGET_LABELS[target]} is mapped to both '{seen[target]}' and '{heading}'; map it once."
+                )
+            seen[target] = heading
+    if "level1" not in seen or "class" not in seen:
+        errors.append(NEEDS_LEVEL1_AND_CLASS)
+    if errors:
+        raise ValidationError(errors)
+    if mapping is None:
+        mapping = ImportMapping(client=client)
+    mapping.name, mapping.heading_row, mapping.gap_text = name, heading_row, gap_text or "-"
+    mapping.full_clean(exclude=["client"])
+    mapping.save()
+    mapping.columns.all().delete()
+    for heading, target in assignments.items():
+        ImportColumn.objects.create(mapping=mapping, heading=heading, target=target)
+    return mapping
