@@ -40,9 +40,9 @@ def labels(user):
 
 
 def test_reports_menu_comes_from_the_providers(w):
-    assert labels(user_in("Coordinator")) == ["Asset Register", "Assurance Report", "Defect Report", "Billing Report"]
-    assert labels(user_in("Viewer")) == ["Asset Register", "Assurance Report", "Defect Report"]
-    assert [r["key"] for r in registry.report_menu(user_in("Admin"))] == ["asset_register", "assurance", "defects", "billing"]
+    assert labels(user_in("Coordinator")) == ["Asset Register", "Assurance Report", "Defect Report", "Billing Report", "Service summary"]
+    assert labels(user_in("Viewer")) == ["Asset Register", "Assurance Report", "Defect Report", "Service summary"]
+    assert [r["key"] for r in registry.report_menu(user_in("Admin"))] == ["asset_register", "assurance", "defects", "billing", "service_summary"]
 
 
 def test_hidden_provider_has_no_menu_entry_and_answers_404(w, client, monkeypatch):

@@ -25,6 +25,7 @@ from sara.core.models import (
 from . import evaluate as ev_mod
 from . import events
 from . import reader
+from .counts import service_counts  # noqa: F401 - public, see counts.py
 from .models import Return, ReturnException, ReturnRow, ResultWorkOrder, RoundResult
 
 

@@ -329,6 +329,26 @@ def billing_summary(round_id: int) -> Data:
     return Data(out, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
 
 
+def service_summary(round_id: int) -> Data:
+    """The Service summary of one round (4a5-1 brief 4.3, 7.14): returns.api.service_counts rows, sorted as the
+    report sorts them."""
+    rnd = Round.objects.select_related("site", "contract__client").filter(pk=round_id).first()
+    if rnd is None:
+        raise ScopeError("That round does not exist.")
+    rows = []
+    for c in returns_api.service_counts(rnd.site.client_id, rnd.contract_id, [rnd.site_id], round_id=round_id):
+        rows.append({
+            "site_code": c["site_code"], "site_name": rnd.site.name, "client_wo": c["client_wo"],
+            "subsystem": c["subsystem"], "class": c["class_name"], "frequency": c["frequency_code"],
+            "serviced": c["serviced"], "passed": c["passed"], "failed": c["failed"], "not_tested": c["not_tested"],
+            "contract_number": rnd.contract.number, "contract_name": rnd.contract.name,
+            "round_period": rnd.period_label,
+            "_wos": [c["client_wo"]] if c["frequency_code"] != "-" and c["client_wo"] else [],
+        })
+    header = _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client)
+    return Data(rows, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
+
+
 # -- header cells ---------------------------------------------------------------------------------
 def _one_or_various(values) -> str:
     distinct = []
@@ -374,4 +394,6 @@ def build(kind: str, scope: dict) -> Data:
         return defects(scope)
     if kind == kinds.BILLING_SUMMARY:
         return billing_summary(scope.get("round_id"))
+    if kind == kinds.SERVICE_SUMMARY:
+        return service_summary(scope.get("round_id"))
     return billing(scope.get("round_id"))

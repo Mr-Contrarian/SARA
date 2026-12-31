@@ -5,9 +5,13 @@
 <h1>{{ title }} {% help_icon help_key %}</h1>
 <form method="get" class="filter-form no-print">
   {% for f in filters %}
-  <label>{{ f.label }}
+  {% if f.type == "date" %}<label>{{ f.label }} <input type="date" name="{{ f.name }}" value="{{ f.value }}"></label>
+  {% elif f.multiple %}<label>{{ f.label }}
+    <select name="{{ f.name }}" multiple>{% for value, label in f.choices %}<option value="{{ value }}"{% if value in f.values %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% else %}<label>{{ f.label }}
     <select name="{{ f.name }}">{% if not f.default %}<option value="">{% if f.required %}Choose...{% else %}All{% endif %}</option>{% else %}<option value="">All</option>{% endif %}
     {% for value, label in f.choices %}<option value="{{ value }}"{% if value == f.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% endif %}
   {% endfor %}
   {% if not viewer %}<label>View {% help_icon "reports.internal-and-customer-view" %}
     <select name="view"><option value="internal"{% if audience == "internal" %} selected{% endif %}>Internal</option><option value="customer"{% if audience == "customer" %} selected{% endif %}>Customer</option></select></label>
@@ -15,7 +19,7 @@
   <button type="submit" class="btn btn-primary">Show</button>
   {% url "customer_reports:fill" as fill_url %}
   {% if report %}<a class="btn" href="?{{ export_query }}">Export to Excel</a> {% help_icon "reports.excel-export" %}
-  {% if fill_url and perms.customer_reports.change_customertemplate %}<a class="btn" href="{{ fill_url }}?{{ fill_query }}">Customer template</a>{% endif %}
+  {% if fill_url and perms.customer_reports.change_customertemplate and key != "service_summary" %}<a class="btn" href="{{ fill_url }}?{{ fill_query }}">Customer template</a>{% endif %}
   {% if key == "billing" %}<a class="btn" href="?{{ extra.csv_query }}">Export billing CSV</a> {% help_icon "billing.billing-csv-export" %}{% endif %}{% endif %}
 </form>
 {% if report %}

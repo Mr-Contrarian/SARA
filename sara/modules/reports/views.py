@@ -15,9 +15,10 @@ from . import api, data
 from .excel import billing_csv, cell_text, workbook_bytes
 
 HELP_KEYS = {"asset_register": "reports.asset-register", "assurance": "reports.assurance-report",
-             "defects": "reports.defect-report", "billing": "reports.billing-report"}
+             "defects": "reports.defect-report", "billing": "reports.billing-report",
+             "service_summary": "reports.service-summary"}
 TEMPLATE_KINDS = {"asset_register": "asset_register", "assurance": "round_handover", "defects": "defects",
-                  "billing": "billing"}
+                  "billing": "billing"}  # the Service summary has no round filter: its template fill is by round
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -64,7 +65,7 @@ def _page(request, key, title, filters, builder, extra=None):
     fill_query = request.GET.copy()  # link to the customer template fill screen (a URL, no import; 4a3 10.9)
     for name in ("export", "view", "group_by"):
         fill_query.pop(name, None)
-    fill_query["kind"] = TEMPLATE_KINDS[key]
+    fill_query["kind"] = TEMPLATE_KINDS.get(key, "")
     ctx = {"fill_query": fill_query.urlencode(), "provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
            "viewer": is_viewer(request.user), "export_query": query.urlencode(), "cell": cell_text,
            "key": key, "extra": extra or {}, "help_key": HELP_KEYS[key]}
@@ -157,3 +158,28 @@ def billing(request):
     query["export"] = "csv"
     return _page(request, "billing", "Billing Report", filters, lambda: data.billing(rid),
                  extra={"csv_query": query.urlencode()})
+
+
+def _date(request, name):
+    try:
+        return date.fromisoformat(request.GET.get(name, ""))
+    except ValueError:
+        return None
+
+
+@require_perm("core.view_asset")
+def service_summary(request):
+    _provider("service_summary")
+    client_id = _int(request, "client")
+    filters = [dict(_choices(request, "client", data.clients()), required=True, label="Client")]
+    site_ids = []
+    if client_id:
+        filters.append(dict(_choices(request, "contract", data.contracts_of_client(client_id)), label="Contract"))
+        site_ids = [int(v) for v in request.GET.getlist("sites") if v.isdigit()]
+        filters.append({"name": "sites", "choices": data.sites_of_client(client_id), "label": "Sites",
+                        "multiple": True, "values": [str(v) for v in site_ids]})
+    filters.append({"name": "date_from", "label": "Date from", "type": "date", "value": request.GET.get("date_from", "")})
+    filters.append({"name": "date_to", "label": "Date to", "type": "date", "value": request.GET.get("date_to", "")})
+    return _page(request, "service_summary", "Service summary", filters, lambda: data.service_summary(
+        client_id, contract_id=_int(request, "contract"), site_ids=site_ids, date_from=_date(request, "date_from"),
+        date_to=_date(request, "date_to")))

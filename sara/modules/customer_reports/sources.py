@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from sara.core.models import Field, Frequency
 
-from .kinds import ASSET_REGISTER, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, ROUND_HANDOVER
+from .kinds import (
+    ASSET_REGISTER, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, NON_ASSET_KINDS, ROUND_HANDOVER, SERVICE_SUMMARY,
+)
 
 ASSET = [
     ("asset_ref", "Asset ref"), ("barcode", "Barcode"), ("client_asset_id", "Client asset ID"),
@@ -48,6 +50,12 @@ BILLING_SUMMARY_KEYS = [
     ("rate_description", "Rate description"), ("count", "Count (sum of quantity)"),
     ("unit_price", "Unit price"), ("total", "Total (sum of line totals)"),
 ]
+SERVICE_SUMMARY_KEYS = [
+    ("site_code", "Site code"), ("site_name", "Site name"), ("client_wo", "Client work order"),
+    ("subsystem", "Subsystem"), ("class", "Class"), ("frequency", "Frequency"), ("serviced", "Serviced"),
+    ("passed", "Passed"), ("failed", "Failed"), ("not_tested", "Not tested"),
+    ("contract_number", "Contract number"), ("contract_name", "Contract name"), ("round_period", "Round period"),
+]
 HEADER = [
     ("client_name", "Client name"), ("site_name", "Site name"), ("site_code", "Site code"),
     ("contract_number", "Contract number"), ("contract_name", "Contract name"), ("round_period", "Round period"),
@@ -70,11 +78,13 @@ def _fixed(kind: str) -> list[tuple[str, str, str]]:
         return [(k, label, "Billing line") for k, label in BILLING_KEYS]
     if kind == BILLING_SUMMARY:
         return [(k, label, "Billing summary") for k, label in BILLING_SUMMARY_KEYS]
+    if kind == SERVICE_SUMMARY:
+        return [(k, label, "Service summary") for k, label in SERVICE_SUMMARY_KEYS]
     return []
 
 
 def asset_kind(kind: str) -> bool:
-    return kind not in BILLING_KINDS
+    return kind not in NON_ASSET_KINDS
 
 
 def sources_for(kind: str) -> list[tuple[str, str, str]]:
