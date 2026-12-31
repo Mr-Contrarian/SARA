@@ -679,18 +679,21 @@ pass before any commit to a stage branch and before every merge to main.
    code; customer templates gain a grouped billing summary (count x rate per work order, class,
    frequency); location paths gain per-level separators; the shipped Condition list becomes
    1 to 5 (1 best). Accept: scenario step 11 (brief stage-4a4).
-4a5. Completed-round and rate-card import (Caleb 2026-12-31): a round planned in SARA takes a
-   completed workbook in the customer's or contractor's own format (result columns mapped once
-   and saved) as a normal return through exceptions and approval; rows match the register on
-   the site's own asset ref (unique per site; new assets continue the site's prefix and counter);
-   the import takes one service date per round. Work order rules hold scope only; client work
-   order numbers are set per round (imported from a sheet or typed in a grid) and reports take
-   them from the round. A rate card sheet (SOR code, rate, client class code, frequency) loads
-   the contract's rate lines keyed by class and frequency (a work order number column is accepted
-   and ignored for pricing). A client classification sheet (client class code, subsystem, asset
-   type, barcode Y/N, group Y/N, make/model/serial required Y/N) loads the client's class codes
-   and their flags; missing required details are flagged on the customer handover.
-   Brief to follow.
+4a5. Completed-round import (Caleb 2026-12-31), split in two (Caleb 2026-12-31):
+   4a5-1. Completed rounds in: a round planned in SARA takes a completed workbook in the
+   customer's or contractor's own format (result columns mapped once and saved) as a normal
+   return through exceptions and approval; rows match the register on the site's own asset ref
+   (unique per site; new assets continue the site's prefix and counter); the import takes one
+   service date per round. Client work order numbers are set per round (imported from a sheet or
+   typed in a grid; a rule's own numbers seed the first round) and round reports take them from
+   the round. A Service summary report counts serviced assets per site, client work order,
+   subsystem, class and frequency (the report Caleb needs most). Brief: docs/briefs/stage-4a5-1.md.
+   4a5-2. Reference sheets in: a simple rate card import (class, frequency, unit price; SOR code
+   optional, Caleb: SOR codes are not important); a task list import from a job plan sheet
+   (subsystem, class, frequency, task number, task text, active flag) into site task lists; a
+   client classification sheet (client class code, subsystem, asset type, barcode Y/N, group
+   Y/N, make/model/serial required Y/N) loads the client's class codes and their flags; missing
+   required details are flagged on the customer handover. Brief to follow.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a
