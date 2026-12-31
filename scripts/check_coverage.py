@@ -19,6 +19,7 @@ GROUPS = {
     "reports": "sara/modules/reports/",
     "customer_reports": "sara/modules/customer_reports/",
     "register_import": "sara/modules/register_import/",
+    "completed_import": "sara/modules/completed_import/",
     "demo": "sara/demo/",
 }
 
