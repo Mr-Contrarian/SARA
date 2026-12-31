@@ -5,7 +5,7 @@ from .models import ContractLabourRate, LabourClass, LabourRole, RateLine, WorkT
 
 @admin.register(RateLine)
 class RateLineAdmin(admin.ModelAdmin):
-    list_display = ("contract", "kind", "asset_class", "frequency", "variant", "unit_price")
+    list_display = ("contract", "kind", "asset_class", "frequency", "variant", "unit_price", "sor_code")
     list_filter = ("kind", "contract", "frequency")
 
 

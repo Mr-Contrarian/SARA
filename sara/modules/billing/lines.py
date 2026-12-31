@@ -30,6 +30,12 @@ class _Codes:
             self._top[group_id] = ancestors[0].pk if ancestors else group.pk
         return self._top[group_id]
 
+    def subsystem_name(self, group_id):
+        key = ("name", group_id)
+        if key not in self._top:
+            self._top[key] = ClassGroup.objects.get(pk=self.top_group(group_id)).name
+        return self._top[key]
+
     def group_code(self, group_id):
         return self.by_group.get(self.top_group(group_id), "")
 
@@ -59,6 +65,8 @@ def write_asset_lines(return_id: int, round_id: int) -> int:
                 frequency_id=wo["frequency_id"], work_order_rule_id=wo["rule_id"], rate_line_id=rate["id"],
                 contract_number=contract.number, client_wo=rule["client_wo"], contractor_wo=rule["contractor_wo"],
                 asset_ref=r["asset_ref"], class_name=r["class_name"],
+                subsystem_name=codes.subsystem_name(r["group_id"]),
+                sor_code=rate["sor_code"], rate_description=rate["description"],
                 client_group_code=codes.group_code(r["group_id"]),
                 client_class_code=codes.by_class.get(r["class_id"], ""),
                 client_asset_id=str(assets[r["asset_id"]].value("client_asset_id") or ""),

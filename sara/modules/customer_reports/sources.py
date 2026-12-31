@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sara.core.models import Field, Frequency
 
-from .kinds import ASSET_REGISTER, BILLING, DEFECTS, ROUND_HANDOVER
+from .kinds import ASSET_REGISTER, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, ROUND_HANDOVER
 
 ASSET = [
     ("asset_ref", "Asset ref"), ("barcode", "Barcode"), ("client_asset_id", "Client asset ID"),
@@ -37,8 +37,16 @@ DEFECT = [
 BILLING_KEYS = [
     ("contract_number", "Contract number"), ("client_wo", "Client work order"),
     ("contractor_wo", "Contractor work order"), ("asset_ref", "Asset ref"), ("class", "Class"),
+    ("sor_code", "SOR code"),
     ("frequency", "Frequency"), ("description", "Description"), ("qty", "Quantity"),
     ("unit_price", "Unit price"), ("line_total", "Line total"), ("kind", "Kind (per asset / lump sum)"),
+]
+BILLING_SUMMARY_KEYS = [
+    ("client_wo", "Client work order"), ("contractor_wo", "Contractor work order"),
+    ("contract_number", "Contract number"), ("subsystem", "Subsystem"), ("class", "Class"),
+    ("frequency", "Frequency"), ("variant", "Variant"), ("sor_code", "SOR code"),
+    ("rate_description", "Rate description"), ("count", "Count (sum of quantity)"),
+    ("unit_price", "Unit price"), ("total", "Total (sum of line totals)"),
 ]
 HEADER = [
     ("client_name", "Client name"), ("site_name", "Site name"), ("site_code", "Site code"),
@@ -46,6 +54,7 @@ HEADER = [
     ("work_orders", "Work orders"), ("date_serviced", "Date serviced (latest)"), ("report_date", "Report date (today)"),
     ("row_count", "Row count"),
 ]
+HEADER_TOTAL = ("total", "Total (sum of the rows)")
 HEADER_KEYS = {k for k, _ in HEADER}
 
 
@@ -59,11 +68,13 @@ def _fixed(kind: str) -> list[tuple[str, str, str]]:
         return [(k, label, "Defect") for k, label in DEFECT] + asset
     if kind == BILLING:
         return [(k, label, "Billing line") for k, label in BILLING_KEYS]
+    if kind == BILLING_SUMMARY:
+        return [(k, label, "Billing summary") for k, label in BILLING_SUMMARY_KEYS]
     return []
 
 
 def asset_kind(kind: str) -> bool:
-    return kind != BILLING
+    return kind not in BILLING_KINDS
 
 
 def sources_for(kind: str) -> list[tuple[str, str, str]]:
@@ -76,8 +87,14 @@ def sources_for(kind: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def header_sources() -> list[tuple[str, str, str]]:
-    return [(k, label, "Header") for k, label in HEADER]
+def header_keys(kind: str) -> set[str]:
+    """Header sources of a template kind: the common ones, plus `total` on the billing kinds (11.7)."""
+    return HEADER_KEYS | ({HEADER_TOTAL[0]} if kind in BILLING_KINDS else set())
+
+
+def header_sources(kind: str = "") -> list[tuple[str, str, str]]:
+    items = HEADER + ([HEADER_TOTAL] if kind in BILLING_KINDS else [])
+    return [(k, label, "Header") for k, label in items]
 
 
 def is_source(kind: str, key: str) -> bool:
@@ -93,7 +110,7 @@ def is_source(kind: str, key: str) -> bool:
 
 
 def label_of(kind: str, key: str) -> str:
-    for k, label, _ in sources_for(kind) + header_sources():
+    for k, label, _ in sources_for(kind) + header_sources(kind):
         if k == key:
             return label
     return key

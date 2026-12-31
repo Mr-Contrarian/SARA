@@ -169,3 +169,30 @@ def test_round_totals_gst(w, setting, sub, gst, total):
     t = billing_api.round_totals(w.round_id)
     assert (t["subtotal"], t["gst"], t["total"], t["gst_setting"], t["line_count"]) == (
         Decimal(sub), Decimal(gst), Decimal(total), setting, 1)
+
+
+def test_lines_snapshot_sor_code_subsystem_and_rate_description(w):
+    from sara.modules.pricing import api as pricing_api
+    for rl in pricing_api.list_rate_lines(contract_for(w.site).pk):
+        pricing_api.set_rate_line(
+            contract_id=contract_for(w.site).pk, kind=rl["kind"], asset_class_id=rl["asset_class_id"],
+            frequency_id=rl["frequency_id"], variant=rl["variant"], unit_price=rl["unit_price"],
+            description="Service visit", sor_code="SOR-77")
+    approve(w, [(w.refs[0], dict(GOOD))])
+    line = BillingLine.objects.filter(round_id=w.round_id).first()
+    assert line.sor_code == "SOR-77" and line.rate_description == "Service visit"
+    group = Asset.objects.get(asset_ref=w.refs[0]).asset_class.group
+    while group.parent_id:
+        group = group.parent
+    assert line.subsystem_name == group.name  # the subsystem is the top-level group
+    row = [x for x in billing_api.lines_for_round(w.round_id) if x["asset_ref"] == w.refs[0]][0]
+    assert row["sor_code"] == "SOR-77" and row["frequency_months"] == line.frequency.months
+    # later edits to the rate line never touch the stored line, and the guard still holds
+    pricing_api.set_rate_line(
+        contract_id=contract_for(w.site).pk, kind=line.rate_line.kind, asset_class_id=line.rate_line.asset_class_id,
+        frequency_id=line.rate_line.frequency_id, variant=line.rate_line.variant,
+        unit_price=line.unit_price, sor_code="CHANGED")
+    assert BillingLine.objects.get(pk=line.pk).sor_code == "SOR-77"
+    for column in ("sor_code", "subsystem_name", "rate_description"):
+        with pytest.raises(Exception, match="cannot be changed"), transaction.atomic():
+            BillingLine.objects.filter(pk=line.pk).update(**{column: "x"})

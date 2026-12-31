@@ -102,3 +102,15 @@ def test_rate_events(base):
     finally:
         events.rate_line_changed.disconnect(dispatch_uid="p")
     assert seen == [False, True]
+
+
+def test_sor_code_set_kept_and_returned(base):
+    contract, cls = base
+    key = dict(contract_id=contract.pk, kind="service", asset_class_id=cls.pk, frequency_id=freq("6M").pk)
+    api.set_rate_line(**key, unit_price=Decimal("10"), sor_code="S-9")
+    api.set_rate_line(**key, unit_price=Decimal("11"))  # None leaves the code alone
+    found = api.find_rate_line(contract.pk, "service", cls.pk, freq("6M").pk)
+    assert found["sor_code"] == "S-9" and found["unit_price"] == Decimal("11.00")
+    assert api.list_rate_lines(contract.pk)[0]["sor_code"] == "S-9"
+    api.set_rate_line(**key, unit_price=Decimal("11"), sor_code="")
+    assert api.find_rate_line(contract.pk, "service", cls.pk, freq("6M").pk)["sor_code"] == ""

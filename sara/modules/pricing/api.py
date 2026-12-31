@@ -8,13 +8,17 @@ from .models import ContractLabourRate, LabourClass, LabourRole, RateLine, WorkT
 
 def set_rate_line(
     *, contract_id: int, kind: str, asset_class_id: int, unit_price: Decimal, frequency_id: int | None = None,
-    variant: str = "", description: str = "",
+    variant: str = "", description: str = "", sor_code: str | None = None,
 ) -> int:
-    """Create or update the rate line keyed by contract, kind, class, frequency and variant."""
+    """Create or update the rate line keyed by contract, kind, class, frequency and variant.
+
+    `sor_code` None leaves the stored SOR code unchanged; a string sets it (brief 11.9)."""
     key = dict(contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
                frequency_id=frequency_id, variant=variant)
     obj = RateLine.objects.filter(**key).first() or RateLine(**key)
     obj.unit_price, obj.description = unit_price, description
+    if sor_code is not None:
+        obj.sor_code = sor_code
     obj.full_clean()
     obj.save()
     return obj.pk
@@ -34,7 +38,8 @@ def find_rate(
 def list_rate_lines(contract_id: int) -> list[dict]:
     return [
         {"kind": r.kind, "asset_class_id": r.asset_class_id, "frequency_id": r.frequency_id,
-         "variant": r.variant, "unit_price": r.unit_price, "description": r.description}
+         "variant": r.variant, "unit_price": r.unit_price, "description": r.description,
+         "sor_code": r.sor_code}
         for r in RateLine.objects.filter(contract_id=contract_id)
     ]
 
@@ -100,12 +105,13 @@ def delete_labour_class(class_name: str) -> int:
 def find_rate_line(
     contract_id: int, kind: str, asset_class_id: int, frequency_id: int | None, variant: str = ""
 ) -> dict | None:
-    """As find_rate, but with the rate line's id: {"id", "unit_price"}, or None."""
+    """As find_rate, but with the rate line's id: {"id", "unit_price", "sor_code", "description"}, or None."""
     line = RateLine.objects.filter(
         contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
         frequency_id=frequency_id, variant=variant,
     ).first()
-    return {"id": line.pk, "unit_price": line.unit_price} if line else None
+    return ({"id": line.pk, "unit_price": line.unit_price, "sor_code": line.sor_code,
+             "description": line.description} if line else None)
 
 
 def delete_rate_line(

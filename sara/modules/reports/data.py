@@ -263,18 +263,19 @@ def billing(round_id: int) -> dict:
     for line in lines:
         groups.setdefault((line["client_wo"], line["contractor_wo"], line["frequency_code"], line["kind"],
                            line["rule_id"] if line["kind"] == "lump_sum" else None), []).append(line)
-    columns = ["Asset ref", "Class", "Variant", "Unit price", "Total"]
+    columns = ["Asset ref", "Class", "SOR code", "Variant", "Unit price", "Total"]
     for (client, contractor, freq, kind, rule_id), members in groups.items():
         heading = f"Client WO {client or '-'} | Contractor WO {contractor or '-'} | {freq}"
         if kind == "lump_sum":
             heading += " | lump sum"
-            rows = [["Lump sum", "", "", x["unit_price"], x["total"]] for x in members]
+            rows = [["Lump sum", "", "", "", x["unit_price"], x["total"]] for x in members]
             for r in results:
                 if any(w["rule_id"] == rule_id for w in r["work_orders"]):
-                    rows.append([r["asset_ref"], r["class_name"], r["rate_variant"], ZERO, ZERO])
+                    rows.append([r["asset_ref"], r["class_name"], "", r["rate_variant"], ZERO, ZERO])
         else:
-            rows = [[x["asset_ref"], x["class_name"], x["rate_variant"], x["unit_price"], x["total"]] for x in members]
-        rows.append(["Work order subtotal", "", "", "", sum((x["total"] for x in members), ZERO)])
+            rows = [[x["asset_ref"], x["class_name"], x["sor_code"], x["rate_variant"], x["unit_price"], x["total"]]
+                    for x in members]
+        rows.append(["Work order subtotal", "", "", "", "", sum((x["total"] for x in members), ZERO)])
         sections.append(_section(heading, columns, rows, bold={len(rows) - 1}))
     label = {"exclusive": "GST (added)", "inclusive": "GST (included)"}.get(totals["gst_setting"], "GST (none)")
     sections.append(_section("Totals", ["", "Amount"], [

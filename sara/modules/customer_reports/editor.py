@@ -114,7 +114,17 @@ def template_new(request):
 def _path_defaults(col=None) -> dict:
     return {"include_site": col.path_include_site if col else True,
             "site_sep": col.path_site_separator if col else "-",
-            "level_sep": col.path_level_separator if col else "/"}
+            "level_sep": col.path_level_separator if col else "/",
+            "seps": [_sep_values(getattr(col, f"path_separator_{n}", None)) for n in (2, 3, 4)]}
+
+
+def _sep_values(stored) -> dict:
+    """Form values of one per-level separator: NULL = ticked 'Same as level separator'."""
+    return {"same": stored is None, "text": stored or ""}
+
+
+def _posted_seps(post, letter) -> list[dict]:
+    return [{"same": f"psame{n}_{letter}" in post, "text": post.get(f"psep{n}_{letter}", "")} for n in (2, 3, 4)]
 
 
 def _column_rows(tpl, cols, posted=None, errors=None):
@@ -129,7 +139,7 @@ def _column_rows(tpl, cols, posted=None, errors=None):
             vals = {"source": posted.get(f"src_{letter}", ""), "fixed": posted.get(f"fixed_{letter}", ""),
                     "map": posted.get(f"map_{letter}", ""), "type": posted.get(f"type_{letter}", "text"),
                     "include_site": f"ps_{letter}" in posted, "site_sep": posted.get(f"psep_{letter}", ""),
-                    "level_sep": posted.get(f"lsep_{letter}", "")}
+                    "level_sep": posted.get(f"lsep_{letter}", ""), "seps": _posted_seps(posted, letter)}
         else:
             vals = {"source": col.source_key if col else "", "fixed": col.fixed_text if col else "",
                     "map": value_map_text(col.value_map) if col else "", "type": col.output_type if col else "text",
@@ -166,7 +176,7 @@ def _grouped(items):
 
 
 def _preview_options(tpl):
-    if tpl.kind in (kinds.ROUND_HANDOVER, kinds.BILLING):
+    if tpl.kind in kinds.ROUND_KINDS:
         rounds = Round.objects.select_related("site", "contract").filter(
             site__client=tpl.client, status__in=[Round.Status.APPROVED, Round.Status.CLOSED]).order_by("site__code", "period_label")
         return {"rounds": [(r.pk, str(r)) for r in rounds]}
@@ -189,13 +199,13 @@ def _context(request, tpl, errors=None, posted=None, panel="", panel_errors=None
                            {"name": tpl.name, "sheet": tpl.sheet_name, "first": tpl.first_data_row}),
         "columns": _column_rows(tpl, cols, posted if panel == "columns" else None, errors.get("columns")),
         "heading_row": tpl.first_data_row - 1, "source_groups": _grouped(sources.sources_for(tpl.kind)),
-        "header_groups": _grouped(sources.header_sources()), "output_types": kinds.OUTPUT_TYPES,
+        "header_groups": _grouped(sources.header_sources(tpl.kind)), "output_types": kinds.OUTPUT_TYPES,
         "header_rows": _header_rows(tpl, posted if panel == "headers" else None, errors.get("headers")),
         "errors": errors, "panel_errors": panel_errors or {},
         "other_clients": Client.objects.exclude(pk=tpl.client_id).order_by("code"),
         "preview": _preview_options(tpl), "values": {k: (posted if panel == "preview" and posted else {}).get(k, "") for k in (
             "round", "site", "contract", "group", "building", "status", "priority")},
-        "is_defects": tpl.kind == kinds.DEFECTS, "round_kind": tpl.kind in (kinds.ROUND_HANDOVER, kinds.BILLING),
+        "is_defects": tpl.kind == kinds.DEFECTS, "round_kind": tpl.kind in kinds.ROUND_KINDS,
         "kind_label": tpl.get_kind_display(),
     }
 
@@ -264,6 +274,8 @@ def _save_columns(request, tpl):
         col.path_include_site = f"ps_{letter}" in post
         col.path_site_separator = post.get(f"psep_{letter}", "")
         col.path_level_separator = post.get(f"lsep_{letter}", "")
+        for n, sep in zip((2, 3, 4), _posted_seps(post, letter)):
+            setattr(col, f"path_separator_{n}", None if sep["same"] else sep["text"])
         col.value_map, map_error = parse_value_map(post.get(f"map_{letter}", ""))
         row_errors: dict[str, str] = {}
         if map_error:
@@ -381,7 +393,9 @@ def _copy_to_client(request, tpl):
             TemplateColumn.objects.create(
                 template=new, letter=col.letter, source_key=col.source_key, fixed_text=col.fixed_text,
                 value_map=col.value_map, output_type=col.output_type, path_include_site=col.path_include_site,
-                path_site_separator=col.path_site_separator, path_level_separator=col.path_level_separator)
+                path_site_separator=col.path_site_separator, path_level_separator=col.path_level_separator,
+                path_separator_2=col.path_separator_2, path_separator_3=col.path_separator_3,
+                path_separator_4=col.path_separator_4)
         for cell in tpl.header_cells.all():
             TemplateHeaderCell.objects.create(template=new, cell=cell.cell, source_key=cell.source_key,
                                               fixed_text=cell.fixed_text, output_type=cell.output_type)
@@ -390,7 +404,7 @@ def _copy_to_client(request, tpl):
 
 def _preview(request, tpl):
     """(HttpResponse or None, error text)."""
-    if tpl.kind == kinds.BILLING and not request.user.has_perm(BILLING_VIEW):
+    if tpl.kind in kinds.BILLING_KINDS and not request.user.has_perm(BILLING_VIEW):
         raise PermissionDenied
     scope = scope_from(tpl.kind, request.POST)
     try:

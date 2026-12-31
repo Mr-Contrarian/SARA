@@ -122,7 +122,9 @@ def test_csv_bom_header_order_and_exported_at_set_once(w, client):
     body = b"".join(first.streaming_content) if first.streaming else first.content
     assert body.startswith(b"\xef\xbb\xbfcontract_number,client_wo,contractor_wo,asset_ref,")
     rows = body.decode("utf-8-sig").splitlines()[1:]
-    keys = [(r.split(",")[1], r.split(",")[3], r.split(",")[8]) for r in rows]
+    header = body.decode("utf-8-sig").splitlines()[0].split(",")
+    assert header[header.index("class") + 1] == "sor_code"  # brief 11.20: right after the class column
+    keys = [(r.split(",")[1], r.split(",")[3], r.split(",")[header.index("frequency")]) for r in rows]
     assert keys == sorted(keys, key=lambda k: (k[0], k[1], int(k[2].rstrip("M"))))
     stamped = set(BillingLine.objects.filter(round_id=w.round_id).values_list("exported_at", flat=True))
     assert len(stamped) == 1 and None not in stamped

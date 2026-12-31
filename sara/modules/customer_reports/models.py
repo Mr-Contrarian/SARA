@@ -97,7 +97,7 @@ class TemplateHeaderCell(Timestamped):
             errors["cell"] = f"'{self.cell}' is not a cell reference (A1 to XFD1048576)."
         if self.source_key and self.fixed_text:
             errors["source_key"] = BOTH
-        elif self.source_key and self.source_key not in sources.HEADER_KEYS:
+        elif self.source_key and self.source_key not in sources.header_keys(self.template.kind):
             errors["source_key"] = f"'{self.source_key}' is not a source of the header cells."
         if errors:
             raise ValidationError(errors)
@@ -117,6 +117,10 @@ class TemplateColumn(Timestamped):
     path_include_site = models.BooleanField(default=True)
     path_site_separator = models.CharField(max_length=10, default="-", blank=True)
     path_level_separator = models.CharField(max_length=10, default="/", blank=True)
+    # The text put before level 2, 3 and 4; NULL = the level separator, empty = no separator (4a4 brief 6.3, 11.2).
+    path_separator_2 = models.CharField(max_length=10, null=True, blank=True, default=None)
+    path_separator_3 = models.CharField(max_length=10, null=True, blank=True, default=None)
+    path_separator_4 = models.CharField(max_length=10, null=True, blank=True, default=None)
 
     class Meta:
         ordering = ["template_id", "id"]

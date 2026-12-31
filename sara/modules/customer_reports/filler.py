@@ -67,7 +67,8 @@ def typed(value, output_type: str, value_map: dict | None = None):
 
 def column_value(col, row: dict):
     if col.source_key == "location_path":
-        return rows.location_path(row, col.path_include_site, col.path_site_separator, col.path_level_separator)
+        return rows.location_path(row, col.path_include_site, col.path_site_separator, col.path_level_separator,
+                                  (col.path_separator_2, col.path_separator_3, col.path_separator_4))
     return row.get(col.source_key, "")
 
 
