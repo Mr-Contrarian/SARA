@@ -85,10 +85,11 @@ class ValueCleaner:
     Same rules and messages as `clean_values`; fields, field applicability, list items and manufacturers are
     read once instead of once per value."""
 
-    def __init__(self, *, client_id, at=None, bulk=False):
+    def __init__(self, *, client_id, at=None, bulk=False, site_id=None):
         """`bulk=True` (the register import): the client's existing values of unique fields and the manufacturers
         and their aliases are each read once, in one query, instead of one query per value. Same results."""
-        self.client_id, self.at, self.bulk = client_id, at, bulk
+        self.client_id, self.at, self.bulk, self.site_id = client_id, at, bulk, site_id
+        self._site_taken = None  # bulk: {lower site ref: asset ref} of the site's active assets
         self._taken = None  # bulk: {field key: {lower value: first asset ref}}
         self._make_names = None  # bulk: (names, aliases), each lower text -> manufacturer name
         self.by_key = {
@@ -165,6 +166,25 @@ class ValueCleaner:
                             self._taken[key].setdefault(str(text).lower(), ref)
         return self._taken.get(field.key, {}).get(str(value).lower())
 
+    def _site_clash(self, field, value, asset_id):
+        """The asset ref of the site's active asset holding this site asset ref (case ignored), or None."""
+        if self.site_id is None:
+            return None
+        if not self.bulk or asset_id is not None:
+            clash = (
+                Asset.objects.filter(site_id=self.site_id, status=Asset.Status.ACTIVE,
+                                     **{f"values__{field.key}__iexact": value})
+                .exclude(pk=asset_id).order_by("asset_ref").first())
+            return clash.asset_ref if clash is not None else None
+        if self._site_taken is None:
+            self._site_taken = {}
+            rows = Asset.objects.filter(site_id=self.site_id, status=Asset.Status.ACTIVE).order_by(
+                "asset_ref").values_list("asset_ref", f"values__{field.key}")
+            for ref, text in rows.iterator():
+                if text is not None:
+                    self._site_taken.setdefault(str(text).lower(), ref)
+        return self._site_taken.get(str(value).lower())
+
     def clean(self, asset_class, values, asset_id=None):
         out, problems = {}, []
         for key, raw in (values or {}).items():
@@ -208,7 +228,12 @@ class ValueCleaner:
             except ValueError as e:
                 problems.append(str(e))
                 continue
-            if field.unique:
+            if field.role == Field.Role.SITE_REF:
+                clash = self._site_clash(field, value, asset_id)
+                if clash is not None:
+                    problems.append(f"Site asset ref {value} is already on {clash}.")
+                    continue
+            elif field.unique:
                 clash = self._clash(field, value, asset_id)
                 if clash is not None:
                     problems.append(f"{label} {value} is already used by {clash}")
@@ -219,9 +244,9 @@ class ValueCleaner:
         return out
 
 
-def clean_values(asset_class, values, *, client_id, asset_id=None, at=None):
+def clean_values(asset_class, values, *, client_id, asset_id=None, at=None, site_id=None):
     """Validate and normalise `values` (key -> raw value) for an asset of `asset_class`.
 
     Returns the cleaned dict with blank values dropped. Raises one ValidationError listing every problem.
     """
-    return ValueCleaner(client_id=client_id, at=at).clean(asset_class, values, asset_id)
+    return ValueCleaner(client_id=client_id, at=at, site_id=site_id).clean(asset_class, values, asset_id)

@@ -1,7 +1,7 @@
 """Shared records every module needs (spec 11a.2). Core imports no module."""
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import connection, models
 from django.db.models.functions import Lower, Trim
 from django.utils import timezone
@@ -79,6 +79,10 @@ class Site(Timestamped):
     level2_name = models.CharField(max_length=60, blank=True, default="Level")
     level3_name = models.CharField(max_length=60, blank=True, default="Area")
     level4_name = models.CharField(max_length=60, blank=True, default="Room")
+    ref_prefix = models.CharField(
+        max_length=10, blank=True, help_text="New assets on this site get the site asset ref prefix + number.")
+    next_ref_number = models.PositiveIntegerField(
+        default=1, validators=[MinValueValidator(1)], help_text="The number the next site asset ref takes.")
 
     class Meta:
         ordering = ["client_id", "code"]
@@ -424,6 +428,10 @@ class ValueListItem(Timestamped):
         raise ValidationError("Items are never deleted. Set retired_at to retire the item.")
 
 
+SITE_REF_ONE = "Only one field can be the site asset ref."
+SITE_REF_TEXT = "The site asset ref must be a text field for every class."
+
+
 class Field(Timestamped):
     """A recorded attribute of assets, from the global field library (spec 5a.3)."""
 
@@ -444,6 +452,7 @@ class Field(Timestamped):
         CONDITION = "condition", "Condition"
         NOTES = "notes", "Notes"
         CLIENT_ASSET_ID = "client_asset_id", "Client asset ID"
+        SITE_REF = "site_ref", "Site asset ref"
 
     class Audience(models.TextChoices):
         CUSTOMER = "customer", "Customer"
@@ -488,6 +497,12 @@ class Field(Timestamped):
             raise ValidationError({"value_list": "A list field needs a value list."})
         if not is_list and self.value_list_id:
             raise ValidationError({"value_list": "Only list fields have a value list."})
+        if self.role == self.Role.SITE_REF:
+            if self.active and Field.objects.filter(active=True, role=self.Role.SITE_REF).exclude(pk=self.pk).exists():
+                raise ValidationError(SITE_REF_ONE)
+            restricted = self.pk and (self.applies_to_groups.exists() or self.applies_to_classes.exists())
+            if self.type != self.Type.TEXT or restricted:
+                raise ValidationError(SITE_REF_TEXT)
 
     def applies_to(self, asset_class):
         """True when unrestricted, or the class is named, or its group or any ancestor is named."""
@@ -586,7 +601,8 @@ class Asset(Timestamped):
         kept = {k: v for k, v in stored.items() if k not in active}  # retired fields keep their values
         self.values = {
             **kept,
-            **clean_values(self.asset_class, checked, client_id=self.site.client_id, asset_id=self.pk),
+            **clean_values(
+                self.asset_class, checked, client_id=self.site.client_id, asset_id=self.pk, site_id=self.site_id),
         }
         if self.asset_class.container and not str(self.value("barcode")).strip():
             raise ValidationError("A container needs a barcode.")
@@ -606,7 +622,31 @@ class Asset(Timestamped):
     def save(self, *args, **kwargs):
         if not self.asset_ref:
             self.asset_ref = next_asset_ref()
+        if self.pk is None and self.site_id:
+            self._assign_site_ref()
         super().save(*args, **kwargs)
+
+    def _assign_site_ref(self):
+        """A new asset with a blank site ref takes the site's prefix + next number (stage 4a5-1 brief 1.3, 7.7)."""
+        from django.db import transaction
+
+        from .fields import field_for_role
+
+        field = field_for_role(Field.Role.SITE_REF)
+        if field is None or str((self.values or {}).get(field.key) or "").strip():
+            return
+        with transaction.atomic():
+            site = Site.objects.select_for_update().get(pk=self.site_id)
+            if not site.ref_prefix:
+                return
+            taken = {
+                str(v).lower() for v in Asset.objects.filter(site_id=site.pk, status=Asset.Status.ACTIVE)
+                .values_list(f"values__{field.key}", flat=True) if v}
+            number = site.next_ref_number
+            while f"{site.ref_prefix}{number}".lower() in taken:
+                number += 1  # a ref typed in by hand is never issued again
+            self.values = {**(self.values or {}), field.key: f"{site.ref_prefix}{number}"}
+            Site.objects.filter(pk=site.pk).update(next_ref_number=number + 1)
 
 
 class Round(Timestamped):

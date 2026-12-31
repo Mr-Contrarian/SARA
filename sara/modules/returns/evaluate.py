@@ -382,7 +382,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
 
     def clean(key, text):
         return core_fields.clean_values(
-            ac, {key: text}, client_id=ctx.contract.client_id, asset_id=asset.pk if asset else None, at=ctx.at)
+            ac, {key: text}, client_id=ctx.contract.client_id, asset_id=asset.pk if asset else None, at=ctx.at,
+            site_id=ctx.site.pk)
 
     # the manufacturer field: name or alias, else a pick
     def mfr(text, key):

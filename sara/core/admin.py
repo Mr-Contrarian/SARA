@@ -321,6 +321,7 @@ class SiteAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
     list_display = ("code", "name", "client")
     fieldsets = (
         (None, {"fields": ("client", "name", "code", "address", "access_notes")}),
+        ("Site asset refs", {"fields": ("ref_prefix", "next_ref_number")}),
         ("Location level names", {"fields": ("level1_name", "level2_name", "level3_name", "level4_name")}),
     )
 
@@ -395,6 +396,13 @@ class FieldAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # The brief wants no pre-selected choice on a new field.
         self.fields["audience"].error_messages["required"] = "Choose who sees this field: customer or internal."
+
+    def clean(self):
+        data = super().clean()
+        if data.get("role") == models.Field.Role.SITE_REF and (
+                data.get("applies_to_groups") or data.get("applies_to_classes")):
+            raise forms.ValidationError(models.SITE_REF_TEXT)
+        return data
 
 
 @admin.register(models.Field)
