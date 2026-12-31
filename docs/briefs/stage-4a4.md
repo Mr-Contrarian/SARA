@@ -290,3 +290,36 @@ The shipped Condition list becomes the industry 1 to 5 condition scale, 1 the be
    `sor_code`, placed after `class_name`.
 9. `set_rate_line(..., sor_code=None)`: None leaves the stored SOR code unchanged; a string sets
    it. `find_rate_line` returns `sor_code`.
+
+## 12. Repeated barcodes and barcode-required classes (Caleb 2026-12-31; wins over 2.5 where they meet)
+
+Real registers reuse one barcode across many assets (the tag on a rack or controller copied to
+everything in it), and some customers say per class whether an asset must carry a barcode.
+
+1. `ClientClassCode.barcode_required` (boolean, default False), editable in the admin and shown
+   in its list. Migration `core/0024_barcode_required` (after 0023). Import never sets it.
+2. The import mapping gains `repeated_barcodes`: `refuse` (default; 2.5 behaviour unchanged) or
+   `substitute`, and `substitute_column` (one of the file's mapped columns; required for
+   `substitute`, else the mapping refuses with `Choose the column whose value replaces a repeated
+   barcode.`). Both are saved with the mapping.
+3. `substitute`: rows of the file with the same barcode (trimmed, case-insensitive) form a group.
+   The keeper is the first row in file order whose class has `barcode_required` for the client;
+   if none has, the first row. Every other row in the group: if its class has
+   `barcode_required`, its barcode becomes its `substitute_column` value; otherwise its barcode
+   is blank.
+4. `substitute` also applies to rows with no barcode: a class with `barcode_required` gets its
+   `substitute_column` value; otherwise it stays blank.
+5. A required substitute value that is blank -> row error `Row <n> needs a barcode but
+   <column heading> is blank.` A substitute value equal to another barcode in the file or on an
+   asset of the client -> the 2.5 duplicate messages. A barcode already on an asset of the client
+   is still refused in both modes.
+6. Preview: `Barcodes changed: <n>` with the first 20 as `row <n>: <old or blank> -> <new or
+   blank>`. Import stores every change on the ImportRun (`barcode_changes`: row, asset ref, old,
+   new) and the run page offers `Barcode changes` as an .xlsx (columns Row, Asset ref, Old barcode,
+   New barcode). Undo needs nothing extra.
+7. Tests: unit tests for both modes, keeper choice (first row not required, second required ->
+   second keeps), no-barcode rows, blank substitute, substitute clash. Step 11: the fixture gains
+   a group of four rows sharing one barcode (classes: not required, required, required, not
+   required) and one required-class row with no barcode, substitute column `Asset Ref`; set
+   `barcode_required` on the two required classes first; assert the barcodes after import and the
+   change list.
