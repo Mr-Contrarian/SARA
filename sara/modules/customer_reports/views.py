@@ -29,7 +29,11 @@ def _int(source, name):
 def scope_from(kind: str, source) -> dict:
     """The api scope for `kind` from request parameters (the report pages' own names)."""
     if kind in ROUND_KINDS:
-        return {"round_id": _int(source, "round")} if _int(source, "round") else {}
+        if _int(source, "round"):
+            return {"round_id": _int(source, "round")}
+        if kind == kinds.SERVICE_SUMMARY and _int(source, "site"):  # the site's rounds, all results (4a5-1 7.14)
+            return {"site_id": _int(source, "site"), "contract_id": _int(source, "contract")}
+        return {}
     site = _int(source, "site")
     if not site:
         return {}
@@ -41,7 +45,7 @@ def scope_from(kind: str, source) -> dict:
 
 
 def scope_client_id(kind: str, scope: dict):
-    if kind in ROUND_KINDS:
+    if kind in ROUND_KINDS and scope.get("round_id"):
         rnd = Round.objects.select_related("site").filter(pk=scope.get("round_id")).first()
         return rnd.site.client_id if rnd else None
     site = Site.objects.filter(pk=scope.get("site_id")).first()
@@ -62,6 +66,8 @@ def _context(request, source, error="", report=None):
     if kind in ROUND_KINDS:
         ctx["rounds"] = [(r.pk, str(r)) for r in Round.objects.select_related("site", "contract").filter(
             status__in=[Round.Status.APPROVED, Round.Status.CLOSED]).order_by("site__code", "period_label")]
+        if kind == kinds.SERVICE_SUMMARY:  # or one site: all results of its rounds
+            ctx["sites"] = [(s.pk, f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
     elif kind:
         ctx["sites"] = [(s.pk, f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
         ctx["contracts"] = [(c.pk, f"{c.number or c.pk} {c.name}") for c in Contract.objects.order_by("number")]

@@ -1098,11 +1098,26 @@ def test_11_register_import(world, client, update_golden, tmp_path):
 
 
 def test_12_completed_rounds(world, client, tmp_path):
+    """Step 12 runs with its own site_ref field and deletes it at the end, pass or fail: fields are global and a
+    leftover would add a column to every later workbook (stage 4a5-1 brief 7.15)."""
+    from sara.core.models import Field
+
+    created = not Field.objects.filter(role="site_ref").exists()
+    if created:
+        Field.objects.create(key="site_ref", label="Site asset ref", type="text", role="site_ref", audience="customer")
+    try:
+        _step_12(world, client, tmp_path)
+    finally:
+        if created:
+            Field.objects.filter(role="site_ref").delete()
+
+
+def _step_12(world, client, tmp_path):
     """Stage 4a5-1. A new site DEMO-S6 (ref prefix DS) gets its register with refs DS1..DS30, a round, work order
     numbers from a sheet, and a contractor's own completed workbook (tests/fixtures/build_completed_workbook.py).
 
     By hand: 30 assets; the numbers sheet gives Intruder C6-INT/K6-INT, CCTV C6-CCT/K6-CCT and `NA` (no number) for
-    Access Control; its Fire Detection line has no rule and stops the save until it is removed. The completed sheet has
+    Access Control; its Fire Detection line has no rule: it is listed and the other lines save. The completed sheet has
     31 rows: DS1..DS28 with a result (5 `N` = Fail: DS4, DS8, DS12, DS16, DS20; 23 Pass), DS29 and DS30 with a blank
     result (not reported), and the new asset DS31 (Pass). So 29 results, 24 Pass and 5 Fail. A new asset added
     afterwards takes DS32."""
@@ -1127,8 +1142,6 @@ def test_12_completed_rounds(world, client, tmp_path):
     fx.build(tmp_path, contract.severity_scale.levels.first().name)
 
     # ---- the site, its prefix, its rules and rates ----
-    if not Field.objects.filter(role="site_ref").exists():
-        Field.objects.create(key="site_ref", label="Site asset ref", type="text", role="site_ref", audience="customer")
     s6 = Site.objects.create(client=demo_client, code="DEMO-S6", name="Demo Causeway Works", address="6 Example Street",
                              level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room",
                              ref_prefix="DS")
@@ -1179,16 +1192,10 @@ def test_12_completed_rounds(world, client, tmp_path):
     page = url + "?" + resp["Location"].split("?")[1]
     cols = {"sheet": "WO numbers", "heading_row": 1, "subsystem": "System", "frequency": "Interval",
             "client": "Customer WO", "contractor": "Contractor WO"}
-    resp = client.post(page, {"action": "save", **cols})
-    assert resp.status_code == 200 and resp.context["problems"]  # the Fire Detection line has no rule: nothing saved
-    assert {r["client_wo"] for r in rules_api.round_number_rows(rid)} == {"OLD-INT", "OLD-ACC", "OLD-CCT"}
-    nums = tmp_path / "numbers_s6_ok.xlsx"
-    wb = load_workbook(tmp_path / "numbers_s6.xlsx")
-    wb.active.delete_rows(5)
-    wb.save(nums)
-    resp = client.post(url, {"action": "upload", "file": _fx_upload(nums)})
-    page = url + "?" + resp["Location"].split("?")[1]
-    resp = client.post(page, {"action": "save", **cols})
+    resp = client.post(page, {"action": "preview", **cols})  # the Fire Detection line has no rule: listed, no block
+    assert resp.status_code == 200 and not resp.context["problems"]
+    assert resp.context["notes"] == ["No rule for Fire Detection 6M."] and b"Save numbers" in resp.content
+    resp = client.post(page, {"action": "save", **cols})  # the matched lines save with the no-rule line still in
     assert resp.status_code == 302, resp.context and resp.context.get("problems")
     got = {r["subsystem"]: (r["client_wo"], r["contractor_wo"]) for r in rules_api.round_number_rows(rid)}
     assert got == {"Intruder Detection": ("C6-INT", "K6-INT"), "Access Control": ("", ""), "CCTV": ("C6-CCT", "K6-CCT")}

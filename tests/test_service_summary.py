@@ -57,3 +57,41 @@ def test_page_export_and_template_kind(w, client):  # noqa: F811
     assert not sources.asset_kind("service_summary")
     d = cr_rows.build("service_summary", {"round_id": w.round_id})
     assert d.rows and d.rows[0]["serviced"] >= 0
+
+
+def test_template_site_scope_matches_report_and_counts_are_numbers(w):  # noqa: F811
+    """Brief 7.14: a site scope reads all results of the site's rounds, with the report's counts, as numbers."""
+    approved(w, 3)
+    cid = w.site.client_id
+    d = cr_rows.build("service_summary", {"site_id": w.site.pk, "contract_id": None})
+    counts = returns_api.service_counts(cid, None, [w.site.pk])
+    assert len(d.rows) == len(counts) > 0
+    for key in ("serviced", "passed", "failed", "not_tested"):
+        assert all(type(r[key]) is int for r in d.rows)
+        assert sum(r[key] for r in d.rows) == sum(c[key] for c in counts)
+    rep_rows = data.service_summary(cid, site_ids=[w.site.pk])["sections"][0]["rows"]
+    assert rep_rows[-1][5] == sum(r["serviced"] for r in d.rows)
+    by_round = cr_rows.build("service_summary", {"round_id": w.round_id})
+    assert sum(r["serviced"] for r in by_round.rows) == sum(r["serviced"] for r in d.rows)  # one approved round
+    assert d.client_id == cid
+    with pytest.raises(cr_rows.ScopeError):
+        cr_rows.build("service_summary", {"site_id": 0})
+
+
+def test_template_site_scope_from_request_and_screen(w, client):  # noqa: F811
+    from sara.modules.customer_reports.views import scope_from
+
+    assert scope_from("service_summary", {"site": str(w.site.pk)}) == {"site_id": w.site.pk, "contract_id": None}
+    assert scope_from("service_summary", {"round": "5", "site": "9"}) == {"round_id": 5}
+    assert scope_from("billing", {"site": "9"}) == {}
+
+
+def test_result_without_work_order_counts_under_no_work_order(w):  # noqa: F811
+    from sara.modules.returns.models import ResultWorkOrder
+
+    approved(w, 2)
+    ResultWorkOrder.objects.filter(result__round_id=w.round_id).delete()
+    counts = returns_api.service_counts(w.site.client_id)
+    assert {(c["client_wo"], c["frequency_code"]) for c in counts} == {("(no work order)", "-")}
+    rows = data.service_summary(w.site.client_id)["sections"][0]["rows"]
+    assert any(r[1] == "(no work order)" or "(no work order)" in map(str, r) for r in rows)

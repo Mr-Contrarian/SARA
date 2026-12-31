@@ -19,6 +19,7 @@
 </form>
 {% if previewed %}
 {% for p in problems %}<p class="errorlist" role="alert">{{ p }}</p>{% endfor %}
+{% for n in notes %}<p class="note">{{ n }}</p>{% endfor %}
 <p>{{ changes }} rule(s) will change.</p>
 <table class="grid"><thead><tr><th>Row</th><th>Line</th><th>Client WO</th><th>Contractor WO</th><th>Matched</th></tr></thead>
 <tbody>{% for l in lines %}<tr><td>{{ l.number }}</td><td>{{ l.text }}</td><td>{{ l.client_wo }}</td><td>{{ l.contractor_wo|default_if_none:"" }}</td><td>{{ l.matched|yesno:"Yes,No" }}</td></tr>{% endfor %}</tbody></table>

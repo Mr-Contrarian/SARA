@@ -20,3 +20,10 @@ class RoundsConfig(AppConfig):
         "report_providers": [],
         "exception_providers": [],
     }
+
+    def ready(self):
+        from sara.modules.work_order_rules.api import register_numbers_lock
+
+        from . import api
+
+        register_numbers_lock(api.numbers_locked)  # work order numbers lock once a return is approved

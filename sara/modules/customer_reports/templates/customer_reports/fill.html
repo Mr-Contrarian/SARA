@@ -22,6 +22,11 @@
     <label>Round
       <select name="round"><option value="">Choose...</option>
       {% for value, label in rounds %}<option value="{{ value }}"{% if value|stringformat:"s" == values.round %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% if sites %}
+    <label>or Site (all its rounds)
+      <select name="site"><option value="">None</option>
+      {% for value, label in sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% endif %}
     {% elif sites %}
     <label>Site
       <select name="site"><option value="">Choose...</option>

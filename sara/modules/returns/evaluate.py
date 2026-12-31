@@ -644,17 +644,23 @@ def _labour_or_inspection(ctx, cells, add, col):
 def _parent(ctx, barcode):
     if not ctx.barcode_key:
         return None
-    return Asset.objects.filter(
-        site=ctx.site, status=Asset.Status.ACTIVE, asset_class__container=True,
-        **{f"values__{ctx.barcode_key}__iexact": barcode}).select_related("location").first()
+    if not hasattr(ctx, "containers"):  # one dict per return: lower-case barcode -> first container (lowest pk)
+        ctx.containers = {}
+        for a in Asset.objects.filter(site=ctx.site, status=Asset.Status.ACTIVE, asset_class__container=True
+                                      ).select_related("location").order_by("pk"):
+            code = (a.values or {}).get(ctx.barcode_key)
+            if code is not None:
+                ctx.containers.setdefault(str(code).lower(), a)
+    return ctx.containers.get(barcode.lower())
 
 
 def _work_orders(ctx, ev, rres, add):
     matches = {}
+    if not hasattr(ctx, "matcher"):  # the contract's rules, loaded once per return
+        ctx.matcher = rules_api.rule_matcher(ctx.site.pk, ctx.contract.pk)
     for fq in ctx.freqs:
-        matches[fq.pk] = rules_api.rules_matching_levels(
-            ctx.site.pk, ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced,
-            contract_id=ctx.contract.pk)
+        matches[fq.pk] = ctx.matcher.matching(
+            ev.class_id, fq.pk, tuple(p for p in ev.levels if p) or ev.levels, ev.date_serviced)
     if not hasattr(ctx, "billable"):
         rules = rules_api.list_rules(ctx.contract.pk)
         ctx.billable = {r["id"]: r.get("billable", True) for r in rules}

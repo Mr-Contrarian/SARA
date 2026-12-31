@@ -55,15 +55,16 @@ def read_numbers(sheet, cols: dict, rows: list[dict]):
     """Match the numbers sheet lines to the round's grid rows.
 
     `cols` maps subsystem, frequency, client and (optional) contractor to headings; `rows` is
-    work_order_rules.api.round_number_rows. Returns (changes, lines, problems): changes is
-    {rule_id: {"client_wo", "contractor_wo"?}}, lines the preview rows, problems the messages. With
-    problems nothing is to be saved."""
+    work_order_rules.api.round_number_rows. Returns (changes, lines, problems, notes): changes is
+    {rule_id: {"client_wo", "contractor_wo"?}}, lines the preview rows, problems the blocking messages
+    (`Two numbers for <subsystem> <frequency>.`: the rule's subsystem name and frequency code), notes the
+    `No rule for ...` lines, which are listed but do not block. With problems nothing is to be saved."""
     months = {f.code.lower(): f.months for f in Frequency.objects.all()}
     code_months = {f.code: f.months for f in Frequency.objects.all()}
     by_key: dict[tuple[str, int], list[dict]] = {}
     for r in rows:
         by_key.setdefault((r["subsystem"].strip().lower(), code_months.get(r["frequency"])), []).append(r)
-    changes, lines, problems, seen = {}, [], [], {}
+    changes, lines, problems, notes, seen = {}, [], [], [], {}
     for row in sheet.rows:
         subsystem = (row.cells.get(cols["subsystem"]) or "").strip()
         freq_text = (row.cells.get(cols["frequency"]) or "").strip()
@@ -75,13 +76,15 @@ def read_numbers(sheet, cols: dict, rows: list[dict]):
         client = number_text(row.cells.get(cols["client"]))
         contractor = number_text(row.cells.get(cols["contractor"])) if cols.get("contractor") else None
         if not hits:
-            problems.append(f"No rule for {label}.")
+            notes.append(f"No rule for {label}.")
             lines.append({"number": row.number, "text": label, "client_wo": client, "contractor_wo": contractor,
                           "matched": False})
             continue
         for hit in hits:
             if hit["rule_id"] in seen:
-                problems.append(f"Two numbers for {subsystem} {hit['frequency']}.")
+                message = f"Two numbers for {hit['subsystem']} {hit['frequency']}."
+                if message not in problems:
+                    problems.append(message)
                 continue
             seen[hit["rule_id"]] = row.number
             change = {"client_wo": client}
@@ -90,7 +93,7 @@ def read_numbers(sheet, cols: dict, rows: list[dict]):
             changes[hit["rule_id"]] = change
         lines.append({"number": row.number, "text": label, "client_wo": client, "contractor_wo": contractor,
                       "matched": True})
-    return changes, lines, problems
+    return changes, lines, problems, notes
 
 
 # ---- completed workbook (3) ----------------------------------------------------------------------

@@ -119,6 +119,47 @@ def _matching(site_id, asset_class_id, frequency_id, location, on, contract_id=N
     ]
 
 
+class RuleMatcher:
+    """A contract's rules at one site, loaded once, for matching many assets in memory.
+
+    `matching` has the semantics of `rules_matching_levels` with `contract_id` (same rules, same order,
+    pk ascending) but costs no query per call after the first use of a frequency / class."""
+
+    def __init__(self, site_id: int, contract_id: int):
+        self.site_id = site_id
+        self._rules = list(WorkOrderRule.objects.filter(site_id=site_id, contract_id=contract_id)
+                           .prefetch_related("scope_locations").order_by("pk"))
+        self._nodes = {r.pk: list(r.scope_locations.all()) for r in self._rules}
+        self._groups: dict[int, set[int]] = {}
+        self._found: dict[tuple, list[int]] = {}
+
+    def _group_ids(self, asset_class_id: int) -> set[int]:
+        if asset_class_id not in self._groups:
+            self._groups[asset_class_id] = _group_ids(asset_class_id)
+        return self._groups[asset_class_id]
+
+    def matching(self, asset_class_id: int, frequency_id: int, levels: tuple[str, ...], on: date) -> list[int]:
+        """Ids of the rules valid on `on` for the frequency whose group is the class's group or an ancestor
+        and whose scope covers a location with these level texts (level 1 first; no links = whole site)."""
+        padded = tuple(levels) + ("",) * (4 - len(levels))
+        key = (asset_class_id, frequency_id, padded, on)
+        if key not in self._found:
+            where = Location(site_id=self.site_id, level1=padded[0], level2=padded[1], level3=padded[2],
+                             level4=padded[3])
+            groups = self._group_ids(asset_class_id)
+            self._found[key] = [
+                r.pk for r in self._rules
+                if r.frequency_id == frequency_id and r.class_group_id in groups and r.valid_from <= on
+                and (r.valid_to is None or r.valid_to >= on)
+                and (not self._nodes[r.pk] or any(covers(n, where) for n in self._nodes[r.pk]))]
+        return self._found[key]
+
+
+def rule_matcher(site_id: int, contract_id: int) -> RuleMatcher:
+    """Load the contract's rules at the site once; see RuleMatcher.matching."""
+    return RuleMatcher(site_id, contract_id)
+
+
 def covered_pairs(
     site_id: int, items: list[tuple[int, int]], frequency_ids: list[int], on: date, *, contract_id: int
 ) -> set[tuple[int, int]]:
@@ -222,6 +263,14 @@ def asset_work_orders(
 # -- work order numbers per round (stage 4a5-1 brief 2) -------------------------------------------
 LOCKED_MESSAGE = "Work order numbers are fixed once a return is approved."
 
+_LOCK_CHECKS: list = []
+
+
+def register_numbers_lock(check) -> None:
+    """Rounds' api installs `numbers_locked(round_id) -> bool` at startup (rules may not import rounds)."""
+    if check not in _LOCK_CHECKS:
+        _LOCK_CHECKS.append(check)
+
 
 def create_round_numbers(round_id: int) -> int:
     """Create one RoundWorkOrder for each rule of the round's contract, site and frequencies valid on any day
@@ -283,9 +332,12 @@ def round_number_rows(round_id: int) -> list[dict]:
 def set_round_numbers(round_id: int, numbers: dict, user=None) -> int:
     """Save {rule_id: {"client_wo"?, "contractor_wo"?}} on the round's rows; a missing key keeps the stored value.
     Each changed row is saved on its own so the audit log records every change. The lock after an approved return
-    is the caller's check (rounds.api.numbers_locked; brief 7.11). Returns the rows changed."""
+    is refused here (the check rounds registers: numbers_locked; brief 7.11) with LOCKED_MESSAGE as a
+    ValidationError, whoever the caller is. Returns the rows changed."""
     from sara.core.audit import acting_user
 
+    if any(check(round_id) for check in _LOCK_CHECKS):
+        raise ValidationError(LOCKED_MESSAGE)
     rows = {r.rule_id: r for r in RoundWorkOrder.objects.filter(round_id=round_id)}
     unknown = sorted(set(numbers) - set(rows))
     if unknown:

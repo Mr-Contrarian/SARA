@@ -124,3 +124,23 @@ def test_round_screen_grid_edit_and_lock(world, coord, viewer):
 def test_deleting_a_site_clears_its_round_numbers(world):
     rules.delete_round_numbers(world["site"].pk)
     assert rules.round_numbers(world["rid"]) == {}
+
+
+def test_round_screen_import_links_for_coordinator_and_admin_only(world, coord, viewer):  # noqa: F811
+    """Brief 2.5, 3.2, 7.5: `Import numbers` and `Import a completed workbook` link to the completed import
+    screens, shown to Coordinators and Admins only."""
+    from django.urls import reverse
+
+    rid = world["rid"]
+    numbers_url, completed_url = reverse("completed_import:numbers", args=[rid]), reverse(
+        "completed_import:completed", args=[rid])
+    page = coord.get(f"/rounds/{rid}/").content.decode()
+    assert "Import numbers" in page and numbers_url in page
+    assert "Import a completed workbook" in page and completed_url in page
+    assert coord.get(numbers_url).status_code == 200 and coord.get(completed_url).status_code == 200
+    admin = login("Admin", "round_admin")[0]
+    assert "Import numbers" in admin.get(f"/rounds/{rid}/").content.decode()
+    other = viewer.get(f"/rounds/{rid}/").content.decode()
+    assert "Import numbers" not in other and "Import a completed workbook" not in other
+    assert numbers_url not in other and completed_url not in other
+    assert viewer.get(numbers_url).status_code in (302, 403)

@@ -169,6 +169,12 @@ def round_detail(request, round_id):
             {"label": "Allocate", "url": reverse("rounds:allocate", args=[rnd.pk]), "method": "get", "primary": False},
             {"label": "Generate workbooks", "url": reverse("rounds:generate", args=[rnd.pk]), "method": "post", "primary": True},
         ]
+    if request.user.has_perm("completed_import.change_completedmapping"):  # by name: rounds never imports completed_import
+        actions += [
+            {"label": "Import numbers", "url": reverse("completed_import:numbers", args=[rnd.pk]), "method": "get", "primary": False},
+            {"label": "Import a completed workbook", "url": reverse("completed_import:completed", args=[rnd.pk]),
+             "method": "get", "primary": False},
+        ]
     title = str(rnd)
     return screens.render_record(
         request, ROUND_RECORD, context, title,

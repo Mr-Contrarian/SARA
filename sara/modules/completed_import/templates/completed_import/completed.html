@@ -14,7 +14,7 @@
   <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
   <label>Site asset ref column <select name="site_ref_heading"><option value=""></option>{% for h in headings %}<option{% if h == site_ref_heading %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
   <label>Date serviced <input type="date" name="service_date" value="{{ service_date }}"></label>
-  <label>Default tech initials <input type="text" name="default_initials" value="{{ default_initials }}"></label>
+  <label>Initials for rows with none <input type="text" name="default_initials" value="{{ default_initials }}"></label>
   <table class="grid"><thead><tr><th>Heading</th><th>Sample values</th><th>This column is</th></tr></thead>
   <tbody>{% for r in rows %}<tr><td>{{ r.heading }}</td><td>{{ r.samples }}</td>
     <td><select name="target-{{ r.i }}" aria-label="Target of {{ r.heading }}">{% for value, label in targets %}<option value="{{ value }}"{% if value == r.target %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td></tr>{% endfor %}</tbody></table>

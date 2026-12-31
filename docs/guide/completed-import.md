@@ -8,7 +8,7 @@ The round must have exactly one copy (planned and allocated first). Rows are mat
 
 ## Map the columns
 
-Choose the heading that holds the site asset ref, the date serviced, default tech initials, and what each other column is. Every distinct result value in the file must be mapped before you can preview. Give the mapping a name to reuse it for that client's next file.
+Choose the heading that holds the site asset ref, the date serviced, initials for rows with none, and what each other column is. Every distinct result value in the file must be mapped before you can preview. Give the mapping a name to reuse it for that client's next file.
 
 ## Import work order numbers
 

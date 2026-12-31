@@ -132,9 +132,9 @@ def import_numbers(request, round_id):
         if not (cols["subsystem"] and cols["frequency"] and cols["client"]):
             ctx["errors"] = ["Choose the subsystem, frequency and client WO columns."]
         else:
-            changes, lines, problems = importer.read_numbers(
+            changes, lines, problems, notes = importer.read_numbers(
                 sheet_data, cols, rules_api.round_number_rows(round_id))
-            ctx.update(lines=lines, problems=problems, changes=len(changes), previewed=True)
+            ctx.update(lines=lines, problems=problems, notes=notes, changes=len(changes), previewed=True)
             if action == "save" and not problems:
                 try:
                     done = rules_api.set_round_numbers(round_id, changes, request.user)

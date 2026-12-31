@@ -575,6 +575,7 @@ def _apply(ret, evals, user):
         if e.parent_barcode is not None:
             set_parent(asset, e.parent_barcode)
         asset.save()
+        ctx.__dict__.pop("containers", None)  # a changed asset (barcode, place, class) invalidates the parent lookup
         e.asset = asset
         counts["changed_assets"] += 1
     for text, mid in picked.values():
