@@ -677,8 +677,15 @@ pass before any commit to a stage branch and before every merge to main.
    1 to 5 (1 best). Accept: scenario step 11 (brief stage-4a4).
 4a5. Completed-round and rate-card import (Caleb 2026-12-31): a round planned in SARA takes a
    completed workbook in the customer's or contractor's own format (result columns mapped once
-   and saved) as a normal return through exceptions and approval; a rate card sheet (SOR code,
-   rate, client class code, frequency, work order number) loads the contract's rate lines.
+   and saved) as a normal return through exceptions and approval; rows match the register on
+   the site's own asset ref (unique per site; new assets continue the site's prefix and counter);
+   the import takes one service date per round. Work order rules hold scope only; client work
+   order numbers are set per round (imported from a sheet or typed in a grid) and reports take
+   them from the round. A rate card sheet (SOR code, rate, client class code, frequency) loads
+   the contract's rate lines keyed by class and frequency (a work order number column is accepted
+   and ignored for pricing). A client classification sheet (client class code, subsystem, asset
+   type, barcode Y/N, group Y/N, make/model/serial required Y/N) loads the client's class codes
+   and their flags; missing required details are flagged on the customer handover.
    Brief to follow.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
