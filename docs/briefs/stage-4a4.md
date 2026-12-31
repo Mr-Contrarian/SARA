@@ -259,3 +259,34 @@ The shipped Condition list becomes the industry 1 to 5 condition scale, 1 the be
    regenerated and the diff is only those cells.
 5. Customer words for the scale (e.g. `2 - Very Good`) are value maps on a customer template;
    SARA stores the number only.
+
+## 11. Clarifications (second dry run against merged 4a3; these win over sections 1 to 10)
+
+1. 10.2: the migration is `core/0023_condition_scale.py` and reads only `core.Asset.values`
+   (values are stored as text, so round results and returned rows keep theirs whatever happens to
+   the items; no dependency on any module). No asset holds `Good`, `Fair` or `Poor` -> delete the
+   three items (a deliberate exception to "items are never deleted", for shipped items nobody
+   used); otherwise retire them. Audit entries are not checked.
+2. Per-level separators: each has a `Same as level separator` tick (stored as NULL). Unticked with
+   an empty box = no separator. Copy to client copies the three fields.
+3. `billing_summary` is treated like `billing` everywhere: needs `billing.view_billingline`,
+   takes a round scope, is not an asset kind, and has no `field:` or `work_order:` sources.
+4. Goldens: regenerate `tests/golden/round_seed1_copy1.json` and `round_seed1_copy2.json`; the
+   diff is only the Condition label, Lists column Q (Q1 to Q5) and its defined name, and the Help
+   lines. The Help sheet gets a line `Condition: ` followed by the field's help text, after the
+   result lines. If step 10's golden does not change, that is correct (say so in the report).
+   Step 11.4's handover fill has its own new golden file.
+5. Update condition values only where they are condition values: `core/tests/test_admin_assets.py`,
+   `core/tests/test_fields.py`, `returns/tests/test_api.py`, `tests/e2e/test_round_trip.py`.
+   Leave value-map strings in customer_reports tests and `core/tests/test_migration_2b1.py`
+   (historical) as they are; `returns/tests/test_values_migration.py` may need its expected
+   items updated for the new migration.
+6. Demo condition values are derived, not drawn from the random generator (asset index % 5 + 1),
+   so the random stream and `demo_seed1.json` stay unchanged.
+7. Header sources become kind-aware: `header_sources(kind)` and `TemplateHeaderCell.clean` check
+   the template's kind; `total` is valid on `billing` and `billing_summary` only.
+8. Billing: snapshot `rate_description` on BillingLine when lines are made (with `sor_code` and
+   `subsystem_name`), not read live; line dicts gain `frequency_months`; the CSV column key is
+   `sor_code`, placed after `class_name`.
+9. `set_rate_line(..., sor_code=None)`: None leaves the stored SOR code unchanged; a string sets
+   it. `find_rate_line` returns `sor_code`.
