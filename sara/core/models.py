@@ -282,6 +282,8 @@ class ClientClassCode(Timestamped):
     class_group = models.ForeignKey(ClassGroup, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     asset_class = models.ForeignKey(AssetClass, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     code = models.CharField(max_length=60)
+    barcode_required = models.BooleanField(
+        default=False, help_text="Assets of this class (or group) must carry a barcode (register import, brief 12).")
 
     class Meta:
         ordering = ["client__code", "code"]

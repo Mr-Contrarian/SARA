@@ -207,3 +207,26 @@ def test_1500_rows_import_in_under_20_seconds(world):
     elapsed = time.monotonic() - start
     assert done.counts["assets"] == 1500
     assert elapsed < 20, f"import took {elapsed:.1f}s"
+
+
+def test_substitute_import_stores_barcode_changes_and_offers_the_xlsx(world):
+    rack = AssetClass.objects.get_or_create(group=world["root"], name="Rack")[0]
+    ClientClassCode.objects.create(client=world["client"], asset_class=rack, code="RK", barcode_required=True)
+    world["mapping"] = mp.save_mapping(world["client"], "sub", 1, "-", ASSIGN, repeated_barcodes="substitute",
+                                       substitute_column="Room")
+    done = importer.run_import(stage(world, [
+        row(bc="T1", r="s1"), row(cls="Rack", bc="T1", r="s2"), row(cls="Rack", bc="T1", r="s3"),
+        row(bc="T1", r="s4"), row(cls="Rack", r="s5")]))
+    by_ref = {a.asset_ref: a for a in Asset.objects.filter(pk__in=done.asset_ids)}
+    got = [(c["row"], by_ref[c["asset_ref"]].values.get("barcode"), c["old"], c["new"]) for c in done.barcode_changes]
+    assert got == [(2, None, "T1", ""), (4, "s3", "T1", "s3"), (5, None, "T1", ""), (6, "s5", "", "s5")]
+    ws = load_workbook(io.BytesIO(importer.barcode_changes_xlsx(done))).active
+    assert [c.value for c in ws[1]] == ["Row", "Asset ref", "Old barcode", "New barcode"]
+    assert ws.max_row == 5 and [c.value for c in ws[3]][0] == 4
+    importer.undo_import(done)
+    assert not Asset.objects.filter(pk__in=done.asset_ids).exists()
+
+
+def test_refuse_mode_stores_no_barcode_changes(world):
+    done = importer.run_import(stage(world, [row(bc="A"), row(b="B2", bc="B")]))
+    assert done.barcode_changes == []

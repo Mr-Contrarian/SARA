@@ -9,6 +9,7 @@ from sara.core.models import Timestamped
 LEVELS = ("level1", "level2", "level3", "level4")
 SINGLE_TARGETS = (*LEVELS, "subsystem", "class", "client_group_code", "client_class_code", "rate_variant")
 NEEDS_LEVEL1_AND_CLASS = "Map a column to Level 1 and one to Class."
+NEEDS_SUBSTITUTE_COLUMN = "Choose the column whose value replaces a repeated barcode."
 
 
 def valid_target(target: str) -> bool:
@@ -22,6 +23,12 @@ class ImportMapping(Timestamped):
     name = models.CharField(max_length=150)
     heading_row = models.PositiveIntegerField(default=1)
     gap_text = models.CharField(max_length=60, default="-")
+    repeated_barcodes = models.CharField(
+        max_length=10, choices=[("refuse", "Refuse"), ("substitute", "Substitute")], default="refuse",
+        help_text="What to do with a barcode that appears on more than one row (brief 12).")
+    substitute_column = models.CharField(
+        max_length=300, blank=True, default="",
+        help_text="The file column whose value replaces a repeated or missing barcode.")
 
     class Meta:
         ordering = ["client__code", "name"]
@@ -33,6 +40,8 @@ class ImportMapping(Timestamped):
     def clean(self):
         if self.heading_row is not None and self.heading_row < 1:
             raise ValidationError({"heading_row": "The heading row must be 1 or more."})
+        if self.repeated_barcodes == "substitute" and not (self.substitute_column or "").strip():
+            raise ValidationError({"substitute_column": NEEDS_SUBSTITUTE_COLUMN})
 
     def mapped_columns(self):
         """The columns that are not ignored, in order."""
@@ -125,6 +134,8 @@ class ImportRun(Timestamped):
     skip_errors = models.BooleanField(default=False)
     counts = models.JSONField(default=dict, blank=True)
     skipped_rows = models.JSONField(default=list, blank=True)
+    barcode_changes = models.JSONField(
+        default=list, blank=True, help_text="Every barcode the import changed: row, asset_ref, old, new.")
     asset_ids = models.JSONField(default=list, blank=True)
     created_location_ids = models.JSONField(default=list, blank=True)
     imported_at = models.DateTimeField(null=True, blank=True)

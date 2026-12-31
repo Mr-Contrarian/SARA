@@ -4,7 +4,7 @@ from django.db import transaction
 
 from sara.core.models import Field
 
-from .models import NEEDS_LEVEL1_AND_CLASS, SINGLE_TARGETS, ImportColumn, ImportMapping, valid_target
+from .models import NEEDS_LEVEL1_AND_CLASS, NEEDS_SUBSTITUTE_COLUMN, SINGLE_TARGETS, ImportColumn, ImportMapping, valid_target
 
 DEFAULT_TARGET = "ignore"
 TARGET_LABELS = {
@@ -39,9 +39,12 @@ def default_assignments(headings, mapping=None):
 
 
 @transaction.atomic
-def save_mapping(client, name, heading_row, gap_text, assignments, mapping=None):
+def save_mapping(client, name, heading_row, gap_text, assignments, mapping=None, *,
+                 repeated_barcodes="refuse", substitute_column=""):
     """Create the client's mapping `name`, or update `mapping` (same client). `assignments` is
-    {heading: target}. Raises ValidationError with one message per problem; nothing is saved then."""
+    {heading: target}. `repeated_barcodes` is `refuse` or `substitute`; `substitute` needs `substitute_column`,
+    one of the mapped (not ignored) headings. Raises ValidationError with one message per problem; nothing is
+    saved then."""
     name = (name or "").strip()
     errors = []
     if not name:
@@ -65,11 +68,19 @@ def save_mapping(client, name, heading_row, gap_text, assignments, mapping=None)
             seen[target] = heading
     if "level1" not in seen or "class" not in seen:
         errors.append(NEEDS_LEVEL1_AND_CLASS)
+    substitute_column = (substitute_column or "").strip()
+    if repeated_barcodes not in ("refuse", "substitute"):
+        errors.append(f"'{repeated_barcodes}' is not a way to treat repeated barcodes.")
+    elif repeated_barcodes == "substitute" and (
+            not substitute_column or assignments.get(substitute_column, "ignore") == "ignore"):
+        errors.append(NEEDS_SUBSTITUTE_COLUMN)
     if errors:
         raise ValidationError(errors)
     if mapping is None:
         mapping = ImportMapping(client=client)
     mapping.name, mapping.heading_row, mapping.gap_text = name, heading_row, gap_text or "-"
+    mapping.repeated_barcodes = repeated_barcodes
+    mapping.substitute_column = substitute_column if repeated_barcodes == "substitute" else ""
     mapping.full_clean(exclude=["client"])
     mapping.save()
     mapping.columns.all().delete()

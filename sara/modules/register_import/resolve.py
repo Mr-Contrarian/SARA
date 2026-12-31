@@ -59,6 +59,9 @@ class PlannedRow:
     warnings: list = field(default_factory=list)
     why: str = ""
     cls: object = field(default=None, repr=False)  # the AssetClass (a temporary one for a class the import creates)
+    barcode_old: str = ""  # substitute mode: the barcode as it was in the file (trimmed)
+    barcode_new: str = ""  # substitute mode: the barcode the asset gets
+    substitute: str = ""  # substitute mode: the value of the substitute column on this row
 
 
 @dataclass
@@ -79,6 +82,12 @@ class Plan:
     errors: list = field(default_factory=list)  # RowError, every row
     kept: list = field(default_factory=list)  # PlannedRow that will be imported
     skip_errors: bool = False
+    barcode_changes: list = field(default_factory=list)  # (row number, old, new) of rows that will be imported
+
+    @property
+    def barcode_change_lines(self) -> list:
+        """Brief 12.6: the first 20 changes as `row <n>: <old or blank> -> <new or blank>`."""
+        return [f"row {n}: {old or 'blank'} -> {new or 'blank'}" for n, old, new in self.barcode_changes[:20]]
 
     @property
     def unresolved(self) -> bool:
@@ -141,6 +150,28 @@ class _World:
                 self.group_codes[c.class_group_id] = c.code
         self.fields = self.cleaner.by_key
         self.retired = {}
+        self.substitute = mapping.repeated_barcodes == "substitute"
+        self.required_groups = {c.class_group_id for c in ClientClassCode.objects.filter(
+            client_id=self.client_id, barcode_required=True, class_group__isnull=False)}
+        self.required_classes = {c.asset_class_id for c in ClientClassCode.objects.filter(
+            client_id=self.client_id, barcode_required=True, asset_class__isnull=False)}
+        self._required = {}
+
+    def barcode_required(self, cls) -> bool:
+        """The client says assets of `cls` must carry a barcode: its own code row, or a row on its group or a
+        group above it (brief 12.1; a class the import creates has no row yet)."""
+        if cls is None or cls.pk is None or cls.pk < 0:
+            return False
+        if cls.pk not in self._required:
+            chain, gid = set(), cls.group_id
+            while gid is not None and gid not in chain:
+                chain.add(gid)
+                gid = self.groups[gid].parent_id
+            self._required[cls.pk] = cls.pk in self.required_classes or bool(chain & self.required_groups)
+        return self._required[cls.pk]
+
+    def barcode_field(self):
+        return next((f for f in self.fields.values() if f.role == Field.Role.BARCODE), None)
 
     def classes_named(self, name, root_id=None):
         wanted = name.strip().lower()
@@ -194,9 +225,14 @@ def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_e
     if unsaved_cells:
         plan.warnings.append(FORMULA_WARNING.format(n=unsaved_cells))
 
+    if world.substitute:
+        _substitute_barcodes(world, plan, field_headings)
     for planned in plan.rows:
         plan.errors.extend(planned.errors)
     plan.kept = [r for r in plan.rows if not r.errors]
+    if world.substitute:
+        plan.barcode_changes = [(r.number, r.barcode_old, r.barcode_new) for r in plan.kept
+                                if r.barcode_old != r.barcode_new]
     _aggregate(world, plan, pending_classes, pending_items, new_classes, new_items, new_makes, new_codes, answers)
     return plan
 
@@ -216,6 +252,9 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
 
     def err(heading, message):
         p.errors.append(RowError(p.number, heading, message))
+
+    if world.substitute:
+        p.substitute = (cells.get(world.mapping.substitute_column) or "").strip()
 
     # --- levels (3.1)
     raw = [get(level) for level in LEVELS]
@@ -328,10 +367,14 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
         if fld is None:
             err(heading, f"Field '{key}' is not active.")
             continue
+        if world.substitute and fld.role == Field.Role.BARCODE:
+            p.barcode_old = str(value).strip()  # settled for the whole file in _substitute_barcodes (brief 12.3)
         if cls is None:
             continue
         if not world.cleaner.applies(fld, cls):
             p.warnings.append(f"{heading}: {fld.label} does not apply to {cls.name}; value dropped.")
+            continue
+        if world.substitute and fld.role == Field.Role.BARCODE:
             continue
         resolved = _field_value(world, plan, p, fld, heading, value, answers, pending_items, new_items, new_makes)
         if resolved is None:
@@ -345,8 +388,60 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
             unique_seen[ukey] = p.number
         values[key] = resolved
     p.values = values
-    if cls is not None and cls.container and not str(_barcode(world, values)).strip():
+    if not world.substitute and cls is not None and cls.container and not str(_barcode(world, values)).strip():
         err(targets_barcode_heading(world, field_headings), "A container needs a barcode.")
+
+
+def _substitute_barcodes(world, plan, field_headings):
+    """Brief 12.3 to 12.5: settle every row's barcode when the mapping substitutes repeated barcodes.
+
+    Rows with an error already do not take part. The keeper of a group sharing one barcode is the first row whose
+    class needs a barcode, else the first row; the others take their substitute value (class needs a barcode)
+    or none. A row with no barcode whose class needs one takes its substitute value."""
+    fld = world.barcode_field()
+    if fld is None:
+        return
+    heading = targets_barcode_heading(world, field_headings)
+    sub_heading = world.mapping.substitute_column
+    rows = [r for r in plan.rows if not r.errors and r.cls is not None and world.cleaner.applies(fld, r.cls)]
+    groups = {}
+    for r in rows:
+        if r.barcode_old:
+            groups.setdefault(r.barcode_old.lower(), []).append(r)
+    keeper = {}
+    for key, members in groups.items():
+        keeper[key] = next((m for m in members if world.barcode_required(m.cls)), members[0])
+    for r in rows:
+        required = world.barcode_required(r.cls)
+        if r.barcode_old and keeper[r.barcode_old.lower()] is r:
+            new = r.barcode_old
+        elif required:
+            new = r.substitute
+            if not new:
+                r.errors.append(RowError(r.number, sub_heading, f"Row {r.number} needs a barcode but "
+                                                               f"{sub_heading} is blank."))
+                continue
+        else:
+            new = ""
+        r.barcode_new = new
+    seen = {}  # lower barcode -> row number, in file order
+    for r in rows:
+        if r.errors:
+            continue
+        new = r.barcode_new
+        if not new:
+            if r.cls.container:
+                r.errors.append(RowError(r.number, heading, "A container needs a barcode."))
+            continue
+        cleaned = _clean_one(world, r, fld, heading, new)
+        if cleaned is None:
+            continue
+        if cleaned.lower() in seen:
+            r.errors.append(RowError(r.number, heading, f"Barcode {cleaned} is already on row {seen[cleaned.lower()]}."))
+            continue
+        seen[cleaned.lower()] = r.number
+        r.values[fld.key] = cleaned
+        r.barcode_new = cleaned
 
 
 def targets_barcode_heading(world, field_headings):

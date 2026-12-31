@@ -329,3 +329,89 @@ def test_value_cleaner_matches_clean_values(world):
         with pytest.raises(ValidationError) as b:
             clean_values(world["cam"], bad, client_id=world["client"].pk)
         assert a.value.messages == b.value.messages
+
+
+# --- brief section 12: repeated barcodes and barcode-required classes
+
+@pytest.fixture
+def sub(world):
+    """A mapping that substitutes repeated barcodes with the Room column, a plain class and a required one."""
+    rack = AssetClass.objects.get_or_create(group=world["root"], name="Rack")[0]
+    ClientClassCode.objects.create(client=world["client"], asset_class=rack, code="RK", barcode_required=True)
+    mapping = mp.save_mapping(world["client"], "sub", 1, "-", ASSIGN, repeated_barcodes="substitute",
+                              substitute_column="Room")
+    return {**world, "rack": rack, "mapping": mapping}
+
+
+def changes(plan):
+    return plan.barcode_changes
+
+
+def test_refuse_is_the_default_and_unchanged(world):
+    assert world["mapping"].repeated_barcodes == "refuse" and world["mapping"].substitute_column == ""
+    plan = run(world, [row(bc="X"), row(b="B2", bc="x")])
+    assert [m for _, _, m in messages(plan)] == ["Barcode x is already on row 2."]
+    assert plan.barcode_changes == []
+
+
+def test_substitute_needs_a_mapped_column(world):
+    with pytest.raises(Exception) as e:
+        mp.save_mapping(world["client"], "x", 1, "-", ASSIGN, repeated_barcodes="substitute")
+    assert "Choose the column whose value replaces a repeated barcode." in str(e.value)
+    with pytest.raises(Exception):
+        mp.save_mapping(world["client"], "x", 1, "-", {**ASSIGN, "Extra": "ignore"}, repeated_barcodes="substitute",
+                        substitute_column="Extra")
+    m = mp.save_mapping(world["client"], "ok", 1, "-", ASSIGN, repeated_barcodes="substitute", substitute_column="Room")
+    m.refresh_from_db()
+    assert (m.repeated_barcodes, m.substitute_column) == ("substitute", "Room")
+
+
+def test_keeper_is_the_first_required_row_and_others_substitute_or_blank(sub):
+    # plain, required, required, plain: the second row (first required) keeps; the other required takes
+    # its substitute; the plain ones go blank
+    plan = run(sub, [row(bc="T1", r="s1"), row(cls="Rack", bc=" t1", r="s2"), row(cls="Rack", bc="T1", r="s3"),
+                     row(bc="T1", r="s4")], mapping=sub["mapping"])
+    assert not plan.errors
+    assert [r.values.get("barcode") for r in plan.kept] == [None, "t1", "s3", None]
+    assert changes(plan) == [(2, "T1", ""), (4, "T1", "s3"), (5, "T1", "")] and plan.barcode_changes[0][0] == 2
+    assert plan.barcode_change_lines[1] == "row 4: T1 -> s3" and plan.barcode_change_lines[0] == "row 2: T1 -> blank"
+
+
+def test_no_required_class_in_the_group_first_row_keeps(sub):
+    plan = run(sub, [row(bc="T1"), row(b="B2", bc="T1")], mapping=sub["mapping"])
+    assert [r.values.get("barcode") for r in plan.kept] == ["T1", None]
+    assert changes(plan) == [(3, "T1", "")]
+
+
+def test_rows_without_a_barcode(sub):
+    plan = run(sub, [row(cls="Rack", r="s1"), row(b="B2")], mapping=sub["mapping"])
+    assert [r.values.get("barcode") for r in plan.kept] == ["s1", None]
+    assert changes(plan) == [(2, "", "s1")]
+
+
+def test_blank_substitute_is_a_row_error(sub):
+    plan = run(sub, [row(cls="Rack")], mapping=sub["mapping"])
+    assert messages(plan) == [(2, "Room", "Row 2 needs a barcode but Room is blank.")]
+
+
+def test_substitute_clash_uses_the_duplicate_messages(sub):
+    loc = Location.objects.create(site=sub["site"], level1="B9")
+    old = create_asset(sub["site"].pk, loc.pk, sub["cam"].pk, {"barcode": "TAKEN"})
+    plan = run(sub, [row(cls="Rack", bc="Z", r="s1"), row(cls="Rack", bc="Z", r="TAKEN")], mapping=sub["mapping"])
+    assert messages(plan) == [(3, "Barcode", f"Barcode TAKEN is already used by {old.asset_ref}")]
+    plan = run(sub, [row(cls="Rack", r="s"), row(b="B3", bc="s")], mapping=sub["mapping"])
+    assert messages(plan) == [(3, "Barcode", "Barcode s is already on row 2.")]
+
+
+def test_a_barcode_on_an_existing_asset_is_refused_in_both_modes(sub):
+    loc = Location.objects.create(site=sub["site"], level1="B9")
+    old = create_asset(sub["site"].pk, loc.pk, sub["cam"].pk, {"barcode": "BC9"})
+    for mapping in (sub["mapping"], sub["mapping"].__class__.objects.get(pk=sub["mapping"].pk)):
+        plan = run(sub, [row(bc="bc9")], mapping=mapping)
+        assert messages(plan) == [(2, "Barcode", f"Barcode bc9 is already used by {old.asset_ref}")]
+
+
+def test_barcode_required_on_a_group_covers_its_classes(sub):
+    ClientClassCode.objects.create(client=sub["client"], class_group=sub["root"], code="G", barcode_required=True)
+    plan = run(sub, [row(r="s1")], mapping=sub["mapping"])
+    assert [r.values.get("barcode") for r in plan.kept] == ["s1"]

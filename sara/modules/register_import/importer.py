@@ -9,7 +9,7 @@ from openpyxl import Workbook
 
 from sara.core.assets import create_asset
 from sara.core.models import (
-    AssetClass, AssetClassAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, ValueListItem,
+    Asset, AssetClass, AssetClassAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, ValueListItem,
 )
 
 from . import reader, resolve
@@ -135,6 +135,10 @@ def run_import(run, user=None):
         except ValidationError as exc:
             raise ValidationError([f"Row {planned.number}: {m}" for m in exc.messages]) from exc
         asset_ids.append(asset.pk)
+    ref_of = {planned.number: asset_id for planned, asset_id in zip(plan.kept, asset_ids)}
+    refs = dict(Asset.objects.filter(pk__in=asset_ids).values_list("pk", "asset_ref"))
+    barcode_changes = [
+        {"row": n, "asset_ref": refs[ref_of[n]], "old": old, "new": new} for n, old, new in plan.barcode_changes]
 
     cells_of = {x.number: x.cells for x in sheet.rows}
     skipped = [
@@ -146,6 +150,7 @@ def run_import(run, user=None):
     run.asset_ids = asset_ids
     run.created_location_ids = created
     run.skipped_rows = skipped
+    run.barcode_changes = barcode_changes
     run.counts = {
         "rows_read": plan.rows_read, "blank_skipped": plan.blank_skipped, "assets": len(asset_ids),
         "skipped": len(skipped), "locations": len(created), "classes": len(made_class),
@@ -195,6 +200,19 @@ def undo_import(run):
     run.status = ImportRun.Status.UNDONE
     run.save()
     return run
+
+
+def barcode_changes_xlsx(run) -> bytes:
+    """Brief 12.6: an .xlsx of every barcode the import changed (Row, Asset ref, Old barcode, New barcode)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Barcode changes"
+    ws.append(["Row", "Asset ref", "Old barcode", "New barcode"])
+    for c in run.barcode_changes or []:
+        ws.append([c["row"], c["asset_ref"], c["old"], c["new"]])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 def skipped_rows_xlsx(run) -> bytes:

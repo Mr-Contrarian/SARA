@@ -283,8 +283,8 @@ class ContractAdmin(MakeInactiveMixin, admin.ModelAdmin):
 
 @admin.register(models.ClientClassCode)
 class ClientClassCodeAdmin(admin.ModelAdmin):
-    list_display = ("client", "class_group", "asset_class", "code")
-    list_filter = ("client",)
+    list_display = ("client", "class_group", "asset_class", "code", "barcode_required")
+    list_filter = ("client", "barcode_required")
 
 
 @admin.register(models.Client)
