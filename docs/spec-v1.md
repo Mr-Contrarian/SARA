@@ -644,6 +644,19 @@ pass before any commit to a stage branch and before every merge to main.
    contract on it; the Defect Report sorts both contracts' defects by priority rank. There is no
    data migration: the schema migration refuses to run over existing sites or rounds (reset the
    database or demo data first).
+4a3. Customer report templates (Caleb 2026-12-31): a client's own blank Excel template is
+   uploaded once and SARA fills it, leaving every other sheet, style, list and formula as the
+   customer issued it. Template kinds: round handover (one row per asset in a round), asset
+   register (per site), defect report, billing report. Per template: the sheet to fill, the first
+   data row, header cells (single cells filled once from the report's scope), and a column map
+   per column letter: a SARA value, fixed text, or nothing; with optional joins (location path
+   with chosen separators), yes/no from the round, value maps (SARA value -> the customer's
+   word), number and date formats. Columns whose template data row holds a formula are never
+   written. An Excel table around the data area is resized and its formula rows extended.
+   Templates are data in the customer's database, never in the repo. Editor: one app-shell
+   screen (11c rules). Out: per-task readings, photos sheets, formulas written by SARA.
+   Accept: scenario step 10 fills a fictional customer template from a demo round and from the
+   demo defects, matching golden files cell by cell, other sheets unchanged.
 4b. Setup screens in the app shell (11c): Accept: every task in the Stage 1 and 2b acceptance is
    done from shell screens without opening the Django admin; the left menu shows only the
    shell; a module added in a test registers a menu entry that appears in its section and a
@@ -814,6 +827,11 @@ sections 7 to 9.
   only consistent spelling. Imports add unknown makes as needs review instead of raising an
   exception; the admin merges (alias or overwrite) and renames in 4b's Manufacturers screen. Not
   taken: manufacturer lists per class group; plain free text.
+- 2026-12-31 (Caleb): stage 4a3 (customer report templates) goes before 4b, so SARA can fill a
+  customer's own handover, register, defect and invoice templates. Fill the customer's file
+  rather than build columns from scratch: the output then is their document. An asset new in a
+  round maps to the customer's plain "operating" word unless their template's instructions say
+  otherwise.
 
 ## 15. Open questions
 
