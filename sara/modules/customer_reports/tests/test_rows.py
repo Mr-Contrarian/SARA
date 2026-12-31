@@ -166,6 +166,14 @@ def test_billing_summary_ties_sort_by_variant_then_unit_price(monkeypatch):
                    ("Small", Decimal("48.00"))]
 
 
+def test_billing_summary_sorts_frequencies_by_months_not_by_code_text(monkeypatch):
+    rnd = _round_with_lines(monkeypatch, [
+        _line(asset_ref="A-1", frequency_code="12M", frequency_months=12),
+        _line(asset_ref="A-2", frequency_code="3M", frequency_months=3),
+    ])
+    assert [r["frequency"] for r in rows.billing_summary(rnd.pk).rows] == ["3M", "12M"]  # text order is 12M, 3M
+
+
 def test_location_path_skips_gap_levels_with_their_separator():
     row = {"_loc": ("Site A", ("B1", "Ground", "-", "Cell 4"))}
     assert rows.location_path(row, True, "-", "/", (None, None, " ")) == "Site A-B1/Ground Cell 4"

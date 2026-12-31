@@ -126,6 +126,26 @@ def test_resolve_use_class_and_rights(client, world):
     assert "Create class" in client.get(f"/register-import/{fresh.pk}/resolve/").content.decode()
 
 
+def test_coordinator_cannot_add_a_list_item_and_gets_the_no_add_item_message(client, world):
+    """Brief 9.10: the `add` answer needs core.add_valuelistitem; a Coordinator has no such right."""
+    mapping = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
+    run = staged(world, [row(cond="Excellent")], mapping=mapping)
+    url = f"/register-import/{run.pk}/resolve/"
+    key = "condition|excellent"
+    post = {"n_items": 1, "i0_key": key, "i0_text": "Excellent", "i0_action": "add"}
+    client.force_login(user_in("Coordinator"))
+    refused = client.post(url, post)
+    assert refused.status_code == 200
+    assert b"You do not have the right to add list items; use an existing item." in refused.content
+    run.refresh_from_db()
+    assert not (run.answers or {}).get("list_values")
+    # an Admin may add: the same post is accepted and stored
+    client.force_login(user_in("Admin"))
+    done = client.post(url, post)
+    run.refresh_from_db()
+    assert done.status_code == 302 and run.answers["list_values"][key]["action"] == "add"
+
+
 def test_preview_import_result_and_undo(client, world):
     mapping = mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
     run = staged(world, [row(b="B1", bc="BC1"), row(b="", bc="BC2")], mapping=mapping)

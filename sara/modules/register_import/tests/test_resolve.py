@@ -188,6 +188,19 @@ def test_list_value_matches_case_insensitively_to_the_stored_item(world):
     assert plan.rows[0].values == {"condition": "3"} and not plan.pending_items
 
 
+def test_list_value_in_other_case_maps_to_the_stored_item_of_a_fictional_list(world):
+    from sara.core.models import ValueList, ValueListGroup
+    group = ValueListGroup.objects.create(name="Fictional lists")
+    vl = ValueList.objects.create(group=group, key="grade", name="Grade")
+    ValueListItem.objects.create(value_list=vl, value="Excellent", order=1)
+    ValueListItem.objects.create(value_list=vl, value="Poor", order=2)
+    Field.objects.create(key="grade", label="Grade", type="list", value_list=vl, audience="customer")
+    mapping = mp.save_mapping(world["client"], "m3", 1, "-", {**ASSIGN, "Cond": "field:grade"})
+    plan = run(world, [row(cond="excellent"), row(b="B2", cond=" POOR ")], mapping=mapping)
+    assert [r.values for r in plan.rows] == [{"grade": "Excellent"}, {"grade": "Poor"}]
+    assert not plan.pending_items and not plan.errors and plan.can_import
+
+
 def test_use_item_and_add_to_list_answers(world):
     key = resolve.item_key("condition", "Excellent")
     plan = run(world, [row(cond="Excellent")], {"list_values": {key: {"action": "use", "value": "2"}}})
@@ -273,6 +286,17 @@ def test_formula_cells_without_a_saved_value_give_one_warning_with_the_count(wor
     assert plan.warnings == ["2 formula cells have no saved value; open the file in Excel, save it, and "
                              "upload it again."]
     assert not plan.errors
+
+
+def test_a_row_of_only_unsaved_formula_cells_is_read_not_blank(world):
+    """Brief 9.3: a row whose only mapped values are formula cells with no cached value is not a blank row."""
+    data = workbook([HEAD, [None, None, None, None, None, None, None, "=1+1", None, None, None, None]])
+    sheet = reader.read(data, "Register", 1)
+    assert sheet.rows[0].unsaved == {"Barcode"}
+    plan = resolve.analyse(sheet, world["mapping"], world["site"])
+    assert (plan.rows_read, plan.blank_skipped) == (1, 0)
+    assert plan.warnings == ["1 formula cells have no saved value; open the file in Excel, save it, and "
+                             "upload it again."]
 
 
 def test_unmapped_formula_cells_are_not_counted(world):

@@ -178,6 +178,16 @@ def test_undo_deletes_assets_and_created_locations_only(world):
     assert not importer.can_undo(ImportRun.objects.get(pk=run.pk))
 
 
+def test_undo_keeps_an_asset_of_the_site_that_existed_before_the_import(world):
+    from sara.core.tests.helpers import make_asset
+    before = make_asset(world["site"], asset_class=world["cam"])
+    run = importer.run_import(stage(world, [row(b="B2"), row(b="B3")]))
+    assert before.pk not in run.asset_ids and Asset.objects.filter(site=world["site"]).count() == 3
+    importer.undo_import(run)
+    assert list(Asset.objects.filter(site=world["site"])) == [before]
+    assert Location.objects.filter(pk=before.location_id).exists()
+
+
 def test_undo_keeps_a_location_something_else_uses(world):
     run = importer.run_import(stage(world, [row(b="B2")]))
     loc = Location.objects.get(site=world["site"], level1="B2")

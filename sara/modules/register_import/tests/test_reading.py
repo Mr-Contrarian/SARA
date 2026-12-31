@@ -144,3 +144,27 @@ def test_default_assignments_and_target_choices(client):
     assert mp.default_assignments(["x"]) == {"x": "ignore"}
     targets = [t for t, _ in mp.target_choices()]
     assert "level1" in targets and "rate_variant" in targets and "field:model" in targets and targets[-1] != ""
+
+
+def test_heading_cell_with_spaces_reads_trimmed_and_the_saved_mapping_is_still_picked(client):
+    sheet = reader.read(workbook([[" Building ", "Type  ", "Misc"], ["B1", "Camera", "x"]]), "Register", 1)
+    assert sheet.headings == ["Building", "Type", "Misc"]
+    m = _save(client)
+    assert mp.find_mapping(client, sheet.headings) == m
+
+
+def test_find_mapping_matches_headings_exactly_so_a_case_difference_finds_none(client):
+    """Headings keep their case (brief 1.2): 'building' is not the saved 'Building'. Pins the current rule."""
+    m = _save(client)
+    assert mp.find_mapping(client, ["Building", "Type"]) == m
+    assert mp.find_mapping(client, ["building", "Type"]) is None
+    assert mp.find_mapping(client, ["BUILDING", "TYPE"]) is None
+
+
+def test_save_mapping_with_an_empty_gap_text_stores_a_dash(client):
+    m = mp.save_mapping(client, "gap", 1, "", {"Building": "level1", "Type": "class"})
+    m.refresh_from_db()
+    assert m.gap_text == "-"
+    m2 = mp.save_mapping(client, "gap2", 1, None, {"Building": "level1", "Type": "class"})
+    m2.refresh_from_db()
+    assert m2.gap_text == "-"
