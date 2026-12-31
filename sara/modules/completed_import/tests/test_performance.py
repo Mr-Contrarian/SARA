@@ -15,8 +15,7 @@ from sara.modules.completed_import import importer
 from sara.modules.register_import import api as register_api
 from sara.modules.rounds import api as rounds_api
 from sara.modules.returns import api as returns_api
-from sara.modules.returns.models import ReturnRow
-from sara.modules.returns.tests.test_api import contract_for
+from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
 ROWS = 1500
@@ -72,5 +71,5 @@ def test_1500_rows_preview_and_stage_under_20_seconds(world):
     staged = time.perf_counter() - started
     print(f"read+preview {previewed:.2f}s stage {staged:.2f}s")
 
-    assert ReturnRow.objects.filter(return_ref_id=return_id).count() == ROWS
+    assert len(returns_api.review(return_id)["results"]) == ROWS
     assert previewed + staged < LIMIT
