@@ -8,7 +8,7 @@ The round must have exactly one copy (planned and allocated first). Rows are mat
 
 ## Map the columns
 
-Choose the heading that holds the site asset ref, the date serviced, initials for rows with none, and what each other column is. Every distinct result value in the file must be mapped before you can preview. Give the mapping a name to reuse it for that client's next file.
+Choose the date serviced, initials for rows with none, and what each column is. The column that holds the site asset ref is mapped like any other (pick the Site asset ref field); it matches rows to assets. The choices are grouped: round results (result, initials, date, notes, defect columns) first, then register details, which are compared with the register and need your accept to change. On a new mapping, a heading that is the same as a target's name is picked for you. Ignored columns are hidden; untick Hide ignored columns and press Apply to show them. Every distinct result value in the file must be mapped before you can preview. Give the mapping a name to reuse it for that client's next file.
 
 ## Import work order numbers
 

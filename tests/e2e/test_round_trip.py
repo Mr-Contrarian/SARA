@@ -1221,10 +1221,10 @@ def _step_12(world, client, tmp_path):
     assert resp.status_code == 302
     page = url + "?" + resp["Location"].split("?")[1]
     heads = read(done.read_bytes(), "Done", 2).headings
-    cmap = {"Ref No": "", "Building": "level1", "Floor": "level2", "Area": "level3", "Room": "level4", "System": "subsystem", "Device Type": "asset_class", "Model No": "model",
+    cmap = {"Ref No": "site_ref", "Building": "level1", "Floor": "level2", "Area": "level3", "Room": "level4", "System": "subsystem", "Device Type": "asset_class", "Model No": "model",
             "Outcome": "result", "Done By": "tech_initials", "Comments": "defect_description", "Priority": "defect_severity",
             "Follow-up": "defect_needs_inspection"}
-    body = {"form": "map", "sheet": "Done", "heading_row": 2, "site_ref_heading": "Ref No",
+    body = {"form": "map", "sheet": "Done", "heading_row": 2,
             "service_date": date.today().isoformat(), "save_as": "S6 done", "action": "stage"}
     for i, h in enumerate(heads):
         body[f"target-{i}"] = cmap[h]
