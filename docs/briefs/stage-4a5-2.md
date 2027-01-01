@@ -3,8 +3,12 @@
 Agreed by Caleb 2027-01-01 (design calls 1.3, 2.2-2.4, 4.1 and 1.4 confirmed by Caleb; chain approval while away; scope items agreed earlier the same day; the rate
 card import moved to stage 4c). Stage page: `projects/sara/stage-4a5-2`. Base: branch
 `stage-4a5-1h-row-preview` (not yet merged; 1g and 1h merge first). Branch: `stage-4a5-2-reference`.
-Boundaries: `.importlinter` (a new module gets its own contract lines: it may use core and the
-register_import reader/api, nothing else), spec sections 10, 11a, 11c, 13, 13a.
+Boundaries: `.importlinter`. New module `reference_import` gets its own contracts: it imports core,
+`register_import.api` (the file reader, as completed_import already does) and `class_library.api`
+(`set_task_list`/`get_task_list`; add any needed function there, never touch class_library models
+directly), nothing else; no module imports reference_import. Every other change stays in the module
+that owns it (missing-details list in customer_reports, defect category in core/rounds/
+completed_import/returns/customer_reports each through their own api). No contract is loosened, spec sections 10, 11a, 11c, 13, 13a.
 
 Loop link: a coordinator loads a client's classification sheet and a job plan sheet without typing them,
 maps a completed workbook on one short screen, records a defect category, and finds assets by class,
