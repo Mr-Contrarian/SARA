@@ -1,0 +1,30 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Plan a round - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Plan a round {% help_icon "round-generator.plan-a-round" %}</h1>
+{% if errors %}<ul class="errorlist">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+<form method="post" action="" class="panel">
+  {% csrf_token %}
+  <p><label>Site
+    <select name="site">
+      <option value="">(choose)</option>
+      {% for s in sites %}<option value="{{ s.id }}"{% if posted.site == s.id|stringformat:"s" %} selected{% endif %}>{{ s.label }}</option>{% endfor %}
+    </select></label></p>
+  <p><label>Contract
+    <select name="contract">
+      <option value="">(choose)</option>
+      {% for c in contracts %}<option value="{{ c.id }}"{% if posted.contract == c.id|stringformat:"s" %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
+    </select></label></p>
+  <p><label>Period label <input type="text" name="period_label" maxlength="60" value="{{ posted.period_label }}"></label></p>
+  <fieldset>
+    <legend>Frequencies due</legend>
+    {% for f in frequencies %}<label class="inline-check"><input type="checkbox" name="frequencies" value="{{ f.code }}"{% if f.checked %} checked{% endif %}> {{ f.code }}</label> {% endfor %}
+  </fieldset>
+  <p><label>Planned start <input type="date" name="planned_start" value="{{ posted.planned_start }}"></label>
+     <label>Planned end <input type="date" name="planned_end" value="{{ posted.planned_end }}"></label></p>
+  <button type="submit" class="btn btn-primary">Plan the round</button>
+</form>
+</div>
+{% endblock %}

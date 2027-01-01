@@ -2,7 +2,7 @@
 
 ## Overview
 
-A round is one visit cycle for one site under one contract (a site is shared by every contract of its client, so choose the contract; it must belong to the site's client): a period label such as 2027-H1, the frequencies being serviced, and planned start and end dates. The Round Generator splits the site's active assets into workbook copies, one Excel file per copy, which the technicians fill in offline on their laptops. Open Rounds from the Setup page to see every round with its site, period and status. Rounds are created in the admin (Round) for now. A round starts as planned and becomes issued the first time any of its workbooks is generated.
+A round is one visit cycle for one site under one contract (a site is shared by every contract of its client, so choose the contract; it must belong to the site's client): a period label such as 2027-H1, the frequencies being serviced, and planned start and end dates. The Round Generator splits the site's active assets into workbook copies, one Excel file per copy, which the technicians fill in offline on their laptops. Open Rounds from the Setup page to see every round with its site, period and status. Plan a round with the Plan a round button on the Rounds list. A round starts as planned and becomes issued the first time any of its workbooks is generated.
 
 ## Copies
 
@@ -35,3 +35,7 @@ The location cells (Building, Floor, Room and so on) warn instead of refusing. I
 ## Work order numbers
 
 Each round has its own client and contractor work order numbers for every work order rule that applies to it. Planning a round copies them from the previous round of the same site and contract, or from the rule itself for the first round. The round screen shows them in the Work order numbers panel; Coordinators and Admins can change them with Edit numbers, and each change is recorded in the history. Billing, the review screen and the round handover use the round's numbers. Once a return of the round is approved the numbers are fixed: "Work order numbers are fixed once a return is approved." A round planned before this was added keeps using its rules' own numbers.
+
+## Plan a round
+
+Rounds, Plan a round (Coordinators and Admins). Site: any site, shown as client code, site code and name. Contract: an active contract; it must belong to the same client as the site. Period label: your own name for the round, for example 2027-H1 (required, up to 60 characters). Frequencies: tick every frequency due in this round (at least one). Planned start and end are optional dates; work order rules are matched on the days between them, or on today when both are blank. Saving opens the new round and says how many work order numbers were set. The numbers come from the previous round of the same site and contract; for the first round they come from the work order rules themselves. Change them on the round screen before the first return is approved. Rounds can no longer be added in the Django admin.

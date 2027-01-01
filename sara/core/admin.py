@@ -418,6 +418,11 @@ class RoundAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
     list_display = ("site", "contract", "period_label", "status", "planned_start", "planned_end")
     list_filter = ("status", "site", "contract")
 
+    def has_add_permission(self, request):
+        # A round is planned on the Plan a round screen: an admin-added round skipped planning and got no
+        # work order numbers (stage 4a5-1b brief section 1.5).
+        return False
+
 
 @admin.register(models.Defect)
 class DefectAdmin(admin.ModelAdmin):

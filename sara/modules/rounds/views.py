@@ -1,4 +1,6 @@
 """Round screens (stage 2 brief section 5, rebuilt in the shell by stage 3a brief section 7)."""
+from datetime import date
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
@@ -10,7 +12,7 @@ from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_POST
 
 from sara.core import screens
-from sara.core.models import Asset, AuditEntry, Round
+from sara.core.models import Asset, AuditEntry, Contract, Frequency, Round, Site
 from sara.core.roles import require_perm
 from sara.core.templatetags.shell import COPY_TONES, ROUND_TONES, badge
 
@@ -31,6 +33,8 @@ HISTORY_LIMIT = 50
 
 VIEW = "core.view_round"
 CHANGE = "rounds.change_workbookcopy"
+ADD_ROUND = "core.add_round"
+PERIOD_MAX = 60
 
 
 def _errors(exc):
@@ -86,10 +90,76 @@ def round_list(request):
         "status": badge(r.get_status_display(), ROUND_TONES.get(r.status, "neutral")),
         "url": reverse("rounds:round_detail", args=[r.pk]),
     } for r in rounds]
+    actions = []
+    if request.user.has_perm(ADD_ROUND):
+        actions = [{"label": "Plan a round", "url": reverse("rounds:plan"), "method": "get", "primary": True}]
     return screens.render_list(
-        request, ROUND_LIST, rows, filters_html=_filters_html(q, status), empty="No rounds match.",
+        request, ROUND_LIST, rows, filters_html=_filters_html(q, status), actions=actions, empty="No rounds match.",
         crumbs=[("Home", "/")],
     )
+
+
+def _parse_date(text, label, errors):
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        errors.append(f"{label} must be a date (YYYY-MM-DD).")
+        return None
+
+
+@require_perm(ADD_ROUND)
+def plan(request):
+    """Plan a round on a screen (stage 4a5-1b brief section 1); saves through rounds.api.plan_round."""
+    sites = list(Site.objects.select_related("client").order_by("client__code", "code"))
+    contracts = list(Contract.objects.filter(status=Contract.Status.ACTIVE).select_related("client")
+                     .order_by("client__code", "name"))
+    frequencies = list(Frequency.objects.order_by("months", "code"))
+    posted = {"site": "", "contract": "", "period_label": "", "frequencies": [], "planned_start": "", "planned_end": ""}
+    errors = []
+    if request.method == "POST":
+        posted = {
+            "site": request.POST.get("site", "").strip(),
+            "contract": request.POST.get("contract", "").strip(),
+            "period_label": request.POST.get("period_label", "").strip(),
+            "frequencies": request.POST.getlist("frequencies"),
+            "planned_start": request.POST.get("planned_start", "").strip(),
+            "planned_end": request.POST.get("planned_end", "").strip(),
+        }
+        site = next((s for s in sites if str(s.pk) == posted["site"]), None)
+        contract = next((c for c in contracts if str(c.pk) == posted["contract"]), None)
+        if site is None:
+            errors.append("Choose the site.")
+        if contract is None:
+            errors.append("Choose the contract.")
+        if not posted["period_label"]:
+            errors.append("Give the round a period label.")
+        elif len(posted["period_label"]) > PERIOD_MAX:
+            errors.append(f"The period label is at most {PERIOD_MAX} characters.")
+        known = {f.code for f in frequencies}
+        codes = [c for c in posted["frequencies"] if c in known]
+        if not codes:
+            errors.append("Tick at least one frequency.")
+        start = _parse_date(posted["planned_start"], "Planned start", errors)
+        end = _parse_date(posted["planned_end"], "Planned end", errors)
+        if not errors:
+            try:
+                rid = api.plan_round(site.pk, contract.pk, posted["period_label"], codes, start, end)
+            except ValidationError as exc:
+                errors = _errors(exc)
+            else:
+                count = len(rules_api.round_numbers(rid))
+                messages.success(request, f"Round planned: {count} work order numbers set.")
+                return redirect("rounds:round_detail", round_id=rid)
+    return render(request, "rounds/plan.html", {
+        "sites": [{"id": s.pk, "label": f"{s.client.code} {s.code} {s.name}"} for s in sites],
+        "contracts": [{"id": c.pk, "label": f"{c.client.code} {c.name}"} for c in contracts],
+        "frequencies": [{"code": f.code, "checked": f.code in posted["frequencies"]} for f in frequencies],
+        "posted": posted, "errors": errors,
+        "crumbs": [("Home", "/"), ("Rounds", reverse("rounds:round_list"))],
+        "crumb_here": "Plan a round",
+    })
 
 
 def covers_text(copy, level1_name):
