@@ -127,3 +127,61 @@ def client_of(install):
     """The client a client-layer package is about: the install's scope names it by code."""
     scope = (install or {}).get("scope") or {}
     return scope.get("client")
+
+
+# -- client layer helpers (stage 4d brief 3) -------------------------------------------------------------------------
+def plain(obj, names):
+    """{name: JSON value} of the plain fields: decimals as text, dates as ISO text, everything else as stored."""
+    out = {}
+    for name in names:
+        value = getattr(obj, name)
+        if isinstance(value, Decimal):
+            value = f"{value:f}"
+        elif hasattr(value, "isoformat"):
+            value = value.isoformat()
+        out[name] = value
+    return out
+
+
+def assign(obj, row, names):
+    """Set the plain fields from a row (text back to the field's own type)."""
+    for name in names:
+        field = obj._meta.get_field(name)
+        value = row[name]
+        setattr(obj, name, None if value is None and field.null else field.to_python(value))
+
+
+def scope_client(scope):
+    """The client a client layer export is about, or None when the install does not have it (then nothing exports)."""
+    code = (scope or {}).get("client")
+    return Client.objects.filter(code=code).first() if code else None
+
+
+def scope_code(install):
+    code = client_of(install)
+    if not code:
+        raise PackageError("This package section needs a client; the file names none.")
+    return code
+
+
+def install_client(install):
+    """The client a row is written under (the clients section has made it by then)."""
+    return find_client(scope_code(install))
+
+
+def contract_of(install, key):
+    return find_contract(install_client(install), key)
+
+
+def upsert(model, lookup, values):
+    """The row found by `lookup` (or a new one) brought to `values`, validated and saved."""
+    from .packages import save_model
+
+    obj = model.objects.filter(**lookup).first() or model(**lookup)
+    for name, value in values.items():
+        setattr(obj, name, value)
+    return save_model(obj)
+
+
+def decimal_or_none(value):
+    return None if value is None else Decimal(value)

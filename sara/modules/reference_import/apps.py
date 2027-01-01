@@ -20,4 +20,5 @@ class ReferenceImportConfig(AppConfig):
         "help_pages": ["reference-import"],
         "report_providers": [],
         "exception_providers": [],
+        "package_providers": ["sara.modules.reference_import.package_sections.ReferenceMappings"],
     }

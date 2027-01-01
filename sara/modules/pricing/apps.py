@@ -21,6 +21,8 @@ class PricingConfig(AppConfig):
             "sara.modules.pricing.package_sections.LabourClasses",
             "sara.modules.pricing.package_sections.LabourRoles",
             "sara.modules.pricing.package_sections.WorkTypes",
+            "sara.modules.pricing.package_sections.RateLines",
+            "sara.modules.pricing.package_sections.ContractLabourRates",
         ],
     }
 

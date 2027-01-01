@@ -67,6 +67,12 @@ CORE_PROVIDERS = [
     "sara.core.package_sections.ValueLists",
     "sara.core.package_sections.Fields",
     "sara.core.package_sections.SeverityPresets",
+    "sara.core.package_client.Clients",
+    "sara.core.package_client.ClientClassCodes",
+    "sara.core.package_client.Sites",
+    "sara.core.package_client.Locations",
+    "sara.core.package_client.Technicians",
+    "sara.core.package_client.Contracts",
 ]
 
 

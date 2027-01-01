@@ -9,6 +9,8 @@ class PackagesConfig(AppConfig):
         "name": "Setup packages",
         "menu": [
             {"section": "setup", "label": "Export package", "url": "packages:export", "perm": "core.change_field"},
+            {"section": "contracts", "label": "Export client setup", "url": "packages:export_client",
+             "perm": "core.change_field"},
             {"section": "setup", "label": "Import package", "url": "packages:import", "perm": "core.change_field"},
         ],
         "help_pages": ["packages"],

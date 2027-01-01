@@ -18,6 +18,7 @@ class RoundsConfig(AppConfig):
         "help_pages": ["sheet-designer", "round-generator"],
         "report_providers": [],
         "exception_providers": [],
+        "package_providers": ["sara.modules.rounds.package_sections.SheetTemplates"],
     }
 
     def ready(self):

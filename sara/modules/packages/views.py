@@ -16,7 +16,7 @@ from django.shortcuts import redirect, render
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
-from sara.core.packages import DEFINITIONS, PackageError
+from sara.core.packages import CLIENT, DEFINITIONS, PackageError
 from sara.core.roles import require_perm
 
 from . import engine
@@ -77,6 +77,37 @@ def export(request):
     return render(request, "packages/export.html", {
         "sections": [(p, request.method != "POST" or bool(request.POST.get(f"s_{p.key}"))) for p in provs],
         "error": error, "posted": request.POST, "crumbs": CRUMBS, "crumb_here": "Export package"})
+
+
+@require_perm(PERM)
+@require_http_methods(["GET", "POST"])
+def export_client(request):
+    """One client's setup: the client layer sections ticked, with the definitions they refer to added."""
+    from sara.core.models import Client
+
+    provs = [p for p in engine.providers().values() if p.layer == CLIENT]
+    clients = list(Client.objects.order_by("code"))
+    chosen = request.POST.get("client") or request.GET.get("client", "")
+    error = ""
+    if request.method == "POST":
+        keys = [p.key for p in provs if request.POST.get(f"s_{p.key}")]
+        if not any(c.code == chosen for c in clients):
+            error = "Choose a client."
+        elif not keys:
+            error = "Tick at least one section."
+        else:
+            try:
+                blob = engine.build(keys, name=request.POST.get("name", "").strip() or f"{chosen} setup",
+                                    description=request.POST.get("description", "").strip(), layer=CLIENT,
+                                    scope={"client": chosen}, created_by=request.user.get_username())
+            except PackageError as exc:
+                error = str(exc)
+            else:
+                return download(blob, f"{chosen} setup")
+    return render(request, "packages/export_client.html", {
+        "sections": [(p, request.method != "POST" or bool(request.POST.get(f"s_{p.key}"))) for p in provs],
+        "clients": clients, "chosen": chosen, "error": error, "posted": request.POST, "crumbs": CRUMBS,
+        "crumb_here": "Export client setup"})
 
 
 def _choices(post, summary):
