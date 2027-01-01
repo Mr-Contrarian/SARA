@@ -8,6 +8,9 @@ from . import kinds, sources, xlsx
 
 NOT_XLSX = "Upload the customer's template as an .xlsx file (macro workbooks are not supported)."
 BOTH = "Choose a source or fixed text, not both."
+FILTER_NO_VALUES = "List at least one value to leave out."
+FILTER_NO_SOURCE = "Choose the column the filter reads."
+FILTER_NON_ASSET = "Billing and service summary templates include every row; they take no filter."
 
 
 def read_file(file) -> bytes:
@@ -40,6 +43,9 @@ class CustomerTemplate(Timestamped):
     first_data_row = models.PositiveIntegerField(default=2)
     active = models.BooleanField(default=True)
     version = models.PositiveIntegerField(default=1)
+    # Row filter (4a5-1b brief 2): rows whose `filter_source` cell equals one of `filter_values` are left out
+    filter_source = models.CharField(max_length=80, blank=True)
+    filter_values = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["client__code", "name"]
@@ -60,8 +66,33 @@ class CustomerTemplate(Timestamped):
             else:
                 if self.sheet_name and self.sheet_name not in names:
                     errors["sheet_name"] = f"The file has no sheet '{self.sheet_name}'."
+        errors.update(self._filter_errors())
         if errors:
             raise ValidationError(errors)
+
+    def _filter_errors(self) -> dict:
+        """Tidy `filter_values` (trimmed, empties and case-insensitive duplicates dropped, order kept) and check
+        the filter (4a5-1b brief 2.2, 2.3)."""
+        raw = self.filter_values if isinstance(self.filter_values, list) else []
+        tidy, seen = [], set()
+        for v in raw:
+            text = str(v).strip()
+            if text and text.lower() not in seen:
+                seen.add(text.lower())
+                tidy.append(text)
+        self.filter_values = tidy
+        self.filter_source = str(self.filter_source or "").strip()
+        if self.filter_source and not tidy:
+            return {"filter_values": FILTER_NO_VALUES}
+        if tidy and not self.filter_source:
+            return {"filter_source": FILTER_NO_SOURCE}
+        if not self.filter_source:
+            return {}
+        if self.kind in kinds.NON_ASSET_KINDS:
+            return {"filter_source": FILTER_NON_ASSET}
+        if self.filter_source == "location_path" or not sources.is_source(self.kind, self.filter_source):
+            return {"filter_source": f"{self.filter_source} is not a column source of this template."}
+        return {}
 
     def save(self, *args, **kwargs):
         self.full_clean(validate_unique=False)  # the file is read and checked at every save

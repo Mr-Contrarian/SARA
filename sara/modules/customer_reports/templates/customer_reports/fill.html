@@ -8,6 +8,7 @@
 <div class="banner" id="fill-report">
   <h2>Fill report</h2>
   <p>{{ report.template }} (version {{ report.version }}): {{ report.rows_written }} row{{ report.rows_written|pluralize }} written{% if report.table %}; table {{ report.table }}{% endif %}.</p>
+  {% if report.left_out %}<p>{{ report.left_out }} row{{ report.left_out|pluralize }} left out: {{ report.filter }}.</p>{% endif %}
   {% if report.formula_columns %}<p>Formula columns kept: {{ report.formula_columns|join:", " }}.</p>{% endif %}
   {% if report.issues %}<p>Not written:</p><ul>{% for i in report.issues %}<li>{% if i.cell %}{{ i.cell }}{% else %}{{ i.column }}{{ i.row }}{% endif %}: {{ i.reason }} ({{ i.value }})</li>{% endfor %}</ul>
   {% else %}<p>Every value was written.</p>{% endif %}

@@ -5,6 +5,8 @@ with the model's own messages (brief 1.4), shown beside the field.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
@@ -210,6 +212,11 @@ def _context(request, tpl, errors=None, posted=None, panel="", panel_errors=None
             "round", "site", "contract", "group", "building", "status", "priority")},
         "is_defects": tpl.kind == kinds.DEFECTS, "round_kind": tpl.kind in kinds.ROUND_KINDS,
         "kind_label": tpl.get_kind_display(),
+        "filter_form": ({"source": posted.get("filter_source", ""), "text": posted.get("filter_values", "")}
+                        if panel == "filter" else
+                        {"source": tpl.filter_source, "text": "\n".join(tpl.filter_values)}),
+        "filter_sources": [] if tpl.kind in kinds.NON_ASSET_KINDS else [
+            (k, label) for k, label, _ in sources.sources_for(tpl.kind) if k != "location_path"],
     }
 
 
@@ -220,8 +227,11 @@ def _actions(tpl):
 
 def _render_detail(request, tpl, **kw):
     ctx = _context(request, tpl, **kw)
+    screen = TEMPLATE_RECORD
+    if tpl.kind in kinds.NON_ASSET_KINDS:  # billing and service summary templates take no row filter (brief 2.5)
+        screen = replace(screen, panels=[p for p in screen.panels if p.key != "filter"])
     return screens.render_record(
-        request, TEMPLATE_RECORD, ctx, tpl.name,
+        request, screen, ctx, tpl.name,
         badge={"label": "Active" if tpl.active else "Inactive", "tone": "done" if tpl.active else "neutral"},
         actions=_actions(tpl), crumbs=[("Home", "/"), ("Customer templates", reverse("customer_reports:list"))],
     )
@@ -356,6 +366,18 @@ def _save_headers(request, tpl):
     return {}
 
 
+def _save_filter(request, tpl):
+    """Leave out rows (4a5-1b brief 2.5): the model's full_clean refuses; messages go beside the fields."""
+    tpl.filter_source = request.POST.get("filter_source", "")
+    tpl.filter_values = request.POST.get("filter_values", "").splitlines()
+    try:
+        tpl.full_clean(validate_unique=False)
+        tpl.save()
+    except ValidationError as exc:
+        return {k: v[0] for k, v in exc.message_dict.items()}
+    return {}
+
+
 def _replace_file(request, tpl):
     upload = request.FILES.get("file")
     if upload is None:
@@ -389,7 +411,8 @@ def _copy_to_client(request, tpl):
         return None, f"{target.name} already has a template named '{tpl.name}'."
     with transaction.atomic():
         new = CustomerTemplate(client=target, name=tpl.name, kind=tpl.kind, sheet_name=tpl.sheet_name,
-                               first_data_row=tpl.first_data_row, active=tpl.active)
+                               first_data_row=tpl.first_data_row, active=tpl.active,
+                               filter_source=tpl.filter_source, filter_values=list(tpl.filter_values))
         new.file.save(tpl.file.name.rsplit("/", 1)[-1], ContentFile(read_file(tpl.file)), save=False)
         new.save()
         for col in tpl.columns.all():
@@ -450,6 +473,15 @@ def template_action(request, pk, action):
         if errs:
             return _render_detail(request, tpl, posted=post.dict(), panel="headers", errors={"headers": errs})
         messages.success(request, "Header cells saved.")
+        return back
+    if action == "filter":
+        if tpl.kind in kinds.NON_ASSET_KINDS:
+            raise Http404("Unknown action.")
+        errs = _save_filter(request, tpl)
+        if errs:
+            tpl.refresh_from_db()
+            return _render_detail(request, tpl, posted=post.dict(), panel="filter", panel_errors={"filter": errs})
+        messages.success(request, "Row filter saved." if tpl.filter_source else "Row filter cleared.")
         return back
     if action == "replace":
         error = _replace_file(request, tpl)

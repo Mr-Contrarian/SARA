@@ -38,6 +38,26 @@ class Data:
     name_parts: tuple[str, str]  # (site code or client code, period or date)
     client_id: int = 0
     notes: list[str] = field(default_factory=list)
+    left_out: int = 0  # rows dropped by the template's row filter (4a5-1b brief 2.4)
+
+
+BLANK = "(blank)"
+
+
+def leave_out_rows(rows: list[dict], leave_out) -> tuple[list[dict], int]:
+    """(kept rows, number dropped). `leave_out` is (source key, values) or None. A row goes when its cell,
+    trimmed and lower-cased, equals a value trimmed and lower-cased; `(blank)` matches an empty cell (brief 2.3).
+    One in-memory pass; no queries."""
+    if not leave_out or not leave_out[0]:
+        return rows, 0
+    key, values = leave_out
+    wanted = {str(v).strip().lower() for v in values or [] if str(v).strip()}
+    if BLANK in wanted:
+        wanted.add("")
+    if not wanted:
+        return rows, 0
+    kept = [r for r in rows if text_of(r.get(key, "")).strip().lower() not in wanted]
+    return kept, len(rows) - len(kept)
 
 
 def text_of(value) -> str:
@@ -160,7 +180,7 @@ def _wo_items(assets):
 
 
 # -- round handover -------------------------------------------------------------------------------
-def round_handover(round_id: int) -> Data:
+def round_handover(round_id: int, leave_out=None) -> Data:
     rnd = Round.objects.select_related("site", "contract__client").filter(pk=round_id).first()
     if rnd is None:
         raise ScopeError("That round does not exist.")
@@ -197,12 +217,13 @@ def round_handover(round_id: int) -> Data:
             "is_new": yes_no(d["result"] == "New asset"),
         })
         rows.append(row)
+    rows, dropped = leave_out_rows(rows, leave_out)
     return Data(rows, _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client),
-                (rnd.site.code, rnd.period_label), rnd.site.client_id)
+                (rnd.site.code, rnd.period_label), rnd.site.client_id, left_out=dropped)
 
 
 # -- asset register -------------------------------------------------------------------------------
-def asset_register(site_id: int, contract_id=None) -> Data:
+def asset_register(site_id: int, contract_id=None, leave_out=None) -> Data:
     site = Site.objects.select_related("client").filter(pk=site_id).first()
     if site is None:
         raise ScopeError("That site does not exist.")
@@ -215,12 +236,13 @@ def asset_register(site_id: int, contract_id=None) -> Data:
     served = returns_api.last_serviced([a.pk for a in assets])
     av = AssetValues(site.client_id)
     rows = [av.values(a, wos.get(a.pk, []), served.get(a.pk)) for a in assets]
+    rows, dropped = leave_out_rows(rows, leave_out)
     return Data(rows, _header(rows, site, contract, "", site.client, use_last=True), (site.code, date.today().isoformat()),
-                site.client_id)
+                site.client_id, left_out=dropped)
 
 
 # -- defects --------------------------------------------------------------------------------------
-def defects(scope: dict) -> Data:
+def defects(scope: dict, leave_out=None) -> Data:
     filters = {k: scope.get(k) for k in ("contract_id", "group_id", "building", "status", "max_rank") if k in scope}
     filters.setdefault("status", "open")
     filters["building"] = filters.get("building") or ""
@@ -268,11 +290,12 @@ def defects(scope: dict) -> Data:
         })
         row["_wos"] = wo_list
         rows.append(row)
+    rows, dropped = leave_out_rows(rows, leave_out)
     contract = Contract.objects.filter(pk=filters.get("contract_id")).first() if filters.get("contract_id") else None
     header = _header(rows, site, None, "", site.client)
     if contract is not None and not any(r["contract_number"] for r in rows):
         header["contract_number"], header["contract_name"] = contract.number, contract.name
-    return Data(rows, header, (site.code, date.today().isoformat()), site.client_id)
+    return Data(rows, header, (site.code, date.today().isoformat()), site.client_id, left_out=dropped)
 
 
 # -- billing --------------------------------------------------------------------------------------
@@ -400,13 +423,14 @@ def _header(rows, site, contract, period, client, use_last=False) -> dict:
     }
 
 
-def build(kind: str, scope: dict) -> Data:
+def build(kind: str, scope: dict, leave_out=None) -> Data:
+    """`leave_out` (source key, values) drops matching rows of the asset kinds before the header is computed."""
     if kind == kinds.ROUND_HANDOVER:
-        return round_handover(scope.get("round_id"))
+        return round_handover(scope.get("round_id"), leave_out)
     if kind == kinds.ASSET_REGISTER:
-        return asset_register(scope.get("site_id"), scope.get("contract_id"))
+        return asset_register(scope.get("site_id"), scope.get("contract_id"), leave_out)
     if kind == kinds.DEFECTS:
-        return defects(scope)
+        return defects(scope, leave_out)
     if kind == kinds.BILLING_SUMMARY:
         return billing_summary(scope.get("round_id"))
     if kind == kinds.SERVICE_SUMMARY:
