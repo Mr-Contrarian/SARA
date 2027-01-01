@@ -12,7 +12,7 @@ class ClassLibraryConfig(AppConfig):
             {"section": "setup", "label": "Fields", "url": "class_library:fields", "perm": "core.view_field"},
             {"section": "setup", "label": "Value lists", "url": "class_library:value_lists", "perm": "core.view_valuelist"},
             {"section": "setup", "label": "Frequencies", "url": "class_library:frequencies", "perm": "core.view_frequency"},
-            {"section": "setup", "label": "Task lists", "url": "admin:class_library_tasklist_changelist", "perm": "class_library.view_tasklist"},
+            {"section": "setup", "label": "Task lists", "url": "class_library:task_lists", "perm": "class_library.view_tasklist"},
         ],
         "help_pages": ["class-library", "class-tree", "fields-and-value-lists", "containers"],
         "report_providers": [],

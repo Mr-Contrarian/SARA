@@ -16,6 +16,10 @@ Open Setup, Frequencies. A frequency is a code such as 6M and the number of mont
 
 A task list is the ordered work done for one class at one frequency, such as 6M or 12M. There is one list per class and frequency pair. Enter tasks as a JSON list of text, in the order they are performed. Empty tasks are refused.
 
+## Using the task lists screens
+
+Open Setup, Task lists. Choose a site (or Preset for the lists with no site), a class and a frequency to narrow the list, then click a class name to open its tasks. Each task is one line: click it to change it in place, drag the handle or use the arrows to reorder, delete one with Delete, and add a new one in the row at the foot. Every change saves at once and is recorded in the audit trail. A blank task is refused. The preset lists are the starting point for new sites; changing a site's list does not change the preset.
+
 ## Task lists per site
 
 A task list can be kept at two levels: the preset in the library, which is the standard work for a class and frequency, and a site's own list, which overrides the preset at that site only. When a workbook is built, SARA looks for the site's list first, then the preset, and shows a plain message on the Tasks sheet if neither exists. The list is looked up per site, so the same class can carry different steps at different sites of one contract without a second class.

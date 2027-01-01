@@ -139,12 +139,16 @@ def test_company_logo_validation_and_clear(client, settings, tmp_path):
     assert not CompanyDetails.load().logo
 
 
-def test_company_details_admin_only_edit(client):
+def test_company_details_coordinator_edits_viewer_reads(client):
     login(client, "Coordinator")
-    assert client.get("/setup/company/").status_code in (200, 403)
+    r = client.post("/setup/company/", {"name": "Coord Co", "quote_prefix": "Q-", "quote_validity_days": 30})
+    assert r.status_code == 302 and CompanyDetails.load().name == "Coord Co"
+    client.logout()
+    login(client, "Viewer")
+    assert client.get("/setup/company/").status_code == 200
     r = client.post("/setup/company/", {"name": "Nope", "quote_prefix": "Q-", "quote_validity_days": 30})
     assert r.status_code == 403
-    assert CompanyDetails.load().name == ""
+    assert CompanyDetails.load().name == "Coord Co"
 
 
 def test_company_details_cannot_be_deleted():
