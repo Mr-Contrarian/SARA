@@ -15,3 +15,7 @@ Two rules for the same site and frequency, whose class groups are the same or on
 ## Billing mode
 
 "Per asset" bills each asset at its rate. "Fixed amount per round" bills the one amount you enter for the round, and the amount is required in that mode.
+
+## Using the rules screen
+
+Open Contracts, then Work order rules. Filter by client, contract and site. The add row takes every rule field: contract, site, class group, frequency, scope locations, the client and contractor work order numbers, the valid dates, and the billing settings. Click a cell to change it in place. A rule that overlaps another for the same contract, site, class group and frequency, or with dates that do not fit, is refused and the reason shows on the cell. An empty scope reads Whole site.

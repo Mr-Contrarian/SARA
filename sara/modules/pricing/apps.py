@@ -8,11 +8,11 @@ class PricingConfig(AppConfig):
     sara_module = {
         "name": "Rate Card and Labour Card",
         "menu": [
-            {"section": "contracts", "label": "Rate lines", "url": "admin:pricing_rateline_changelist", "perm": "pricing.view_rateline"},
+            {"section": "contracts", "label": "Rate lines", "url": "pricing:rate_lines", "perm": "pricing.view_rateline"},
             {"section": "setup", "label": "Labour classes", "url": "pricing:labour_classes", "perm": "pricing.view_labourclass"},
             {"section": "setup", "label": "Labour roles", "url": "pricing:labour_roles", "perm": "pricing.view_labourrole"},
             {"section": "setup", "label": "Work types", "url": "pricing:work_types", "perm": "pricing.view_worktype"},
-            {"section": "contracts", "label": "Contract labour rates", "url": "admin:pricing_contractlabourrate_changelist", "perm": "pricing.view_contractlabourrate"},
+            {"section": "contracts", "label": "Contract labour rates", "url": "pricing:contract_labour_rates", "perm": "pricing.view_contractlabourrate"},
         ],
         "help_pages": ["rate-card", "labour-card"],
         "report_providers": [],

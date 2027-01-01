@@ -369,3 +369,35 @@ def download(request, copy_id):
     if not copy.file:
         raise Http404("This copy has not been generated.")
     return FileResponse(copy.file.open("rb"), as_attachment=True, filename=api.file_name(copy), content_type=XLSX)
+
+
+# ---- Contracts screens: sheet templates and their columns (stage 4b-2 section 1.9) ----
+
+from sara.core import filterbar, lists  # noqa: E402
+from sara.modules.rounds.forms import TemplateFieldForm  # noqa: E402
+from sara.modules.rounds.models import SheetTemplate, TemplateField  # noqa: E402
+from sara.modules.rounds.screens import SHEET_TEMPLATES, TEMPLATE_COLUMNS  # noqa: E402
+
+
+class ColumnStore(lists.ModelStore):
+    form_base = TemplateFieldForm
+
+
+@require_perm("rounds.view_sheettemplate")
+def sheet_templates(request):
+    bar = filterbar.Bar(request, [filterbar.Select("contract", "Contract",
+                                                   [(c.pk, c.number) for c in Contract.objects.all()])], text=False)
+    qs = SheetTemplate.objects.select_related("contract")
+    if bar.int("contract"):
+        qs = qs.filter(contract_id=bar.int("contract"))
+    return lists.serve(request, SHEET_TEMPLATES, lists.ModelStore(SHEET_TEMPLATES, qs), filters_html=bar.html(),
+                       empty="No sheet templates match.")
+
+
+@require_perm("rounds.view_templatefield")
+def template_columns(request, template_id):
+    template = get_object_or_404(SheetTemplate, pk=template_id)
+    qs = TemplateField.objects.filter(template=template).order_by("order", "id")
+    store = ColumnStore(TEMPLATE_COLUMNS, qs, {"template": template})
+    return lists.serve(request, TEMPLATE_COLUMNS, store, title=f"Columns of {template}",
+                       empty="This template has no columns.")

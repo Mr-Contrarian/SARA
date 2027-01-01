@@ -34,6 +34,7 @@ from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, Validat
 from django.db import DEFAULT_DB_ALIAS, models, transaction
 from django.db.models import Max
 from django.db.models.deletion import ProtectedError, RestrictedError
+from django import forms
 from django.forms import modelform_factory
 from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
@@ -128,6 +129,8 @@ def audit_reorder(user, model, before, after):
 # ---- the model store ----
 
 class ModelStore:
+    form_base = forms.ModelForm  # a store whose model needs its own form clean() (links saved with the row) sets this
+
     def __init__(self, screen, queryset, defaults=None):
         self.screen = screen
         self.qs = queryset
@@ -156,7 +159,7 @@ class ModelStore:
     def cell_form(self, obj, key, data=None):
         # A model clean() may name a field this one-field form lacks (a list type with no value list
         # names value_list): Django would raise ValueError, so such errors go to the cell instead.
-        base = modelform_factory(self.model, fields=[key])
+        base = modelform_factory(self.model, form=self.form_base, fields=[key])
 
         class CellForm(base):
             def _update_errors(self, errors):
@@ -169,7 +172,7 @@ class ModelStore:
 
     def add_form(self, data=None):
         fields = list(self.screen.add_fields or self.screen.editable)
-        return modelform_factory(self.model, fields=fields)(data, instance=self.new_instance(), auto_id="add_%s")
+        return modelform_factory(self.model, form=self.form_base, fields=fields)(data, instance=self.new_instance(), auto_id="add_%s")
 
     def save(self, form):
         obj = form.save(commit=False)

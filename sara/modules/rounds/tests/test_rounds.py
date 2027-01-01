@@ -451,3 +451,28 @@ def test_create_copy_api(world):
     assert WorkbookCopy.objects.get(pk=cid).copy_number == 7
     with pytest.raises(ValidationError):
         api.create_copy(world["rid"], 7)
+
+
+def test_column_reorder_on_the_shell_changes_the_generated_workbook(world, client):
+    """Stage 4b-2 1.9: a reorder posted to the columns screen moves the column in the next generated workbook."""
+    from django.contrib.auth.models import Group
+
+    tid = api.default_template(world["contract"].pk)
+    user = get_user_model().objects.create_user("coord", password="x")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    url = f"/rounds/templates/{tid}/columns/"
+    ids = list(TemplateField.objects.filter(template_id=tid).order_by("order", "id").values_list("pk", "key"))
+    keys = [k for _, k in ids]
+    first, second = keys.index("tech_notes"), keys.index("result")
+    assert first != second
+    swapped = [pk for pk, _ in ids]
+    swapped.remove(dict((k, pk) for pk, k in ids)["tech_notes"])
+    at = swapped.index(dict((k, pk) for pk, k in ids)["result"])
+    swapped.insert(at, dict((k, pk) for pk, k in ids)["tech_notes"])
+    r = client.post(url, {"_action": "reorder", "ids": ",".join(str(p) for p in swapped)})
+    assert r.status_code in (200, 302)
+    (cid,) = api.allocate(world["rid"], [{"technicians": ["AA"], "by": "all"}])
+    api.generate(cid)
+    header = [c.value for c in read(cid)["CCTV"][1]]
+    assert header.index("tech_notes") < header.index("result")

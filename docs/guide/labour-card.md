@@ -21,3 +21,7 @@ Open Setup, then Labour classes, Labour roles or Work types. Each is a list with
 For a contract and role, set either an explicit hourly rate (used as is, for contracts that publish flat after-hours rates) or a rate override (multiplied by the work type's multiplier). Leave the work type blank to cover all bands. Setting both or neither is refused. If the contract has no entry, the role's default rate times the multiplier applies.
 
 Worked example: the fictional role Service > Senior Technician has a default rate of 100.00 and a minimum charge of 2 hours. The Demo Contract has an override of 90.00 with the work type blank, so after hours costs 90.00 x 1.5 = 135.00 an hour. A 1-hour after-hours job is billed as 2 hours: 270.00.
+
+## Using the contract labour rates screen
+
+Open Contracts, then Contract labour rates. Filter by contract, then add a row: the contract, the labour role, the work type (blank means all time bands), and either an explicit rate or a rate override. Click a cell to change it in place; a refused value shows its reason on the cell and keeps the old value.

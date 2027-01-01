@@ -8,7 +8,7 @@ class WorkOrderRulesConfig(AppConfig):
     sara_module = {
         "name": "Work Order Rules",
         "menu": [
-            {"section": "contracts", "label": "Work order rules", "url": "admin:work_order_rules_workorderrule_changelist", "perm": "work_order_rules.view_workorderrule"},
+            {"section": "contracts", "label": "Work order rules", "url": "work_order_rules:rules", "perm": "work_order_rules.view_workorderrule"},
         ],
         "help_pages": ["work-order-rules"],
         "report_providers": [],

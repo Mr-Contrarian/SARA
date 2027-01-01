@@ -5,6 +5,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("django.contrib.auth.urls")),
     path("pricing/", include("sara.modules.pricing.urls")),
+    path("work-order-rules/", include("sara.modules.work_order_rules.urls")),
     path("class-library/", include("sara.modules.class_library.urls")),
     path("rounds/", include("sara.modules.rounds.urls")),
     path("returns/", include("sara.modules.returns.urls")),

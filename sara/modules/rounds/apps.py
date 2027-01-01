@@ -8,9 +8,8 @@ class RoundsConfig(AppConfig):
     sara_module = {
         "name": "Sheet Designer and Round Generator",
         "menu": [
-            {"section": "contracts", "label": "Sheet templates", "url": "admin:rounds_sheettemplate_changelist", "perm": "rounds.view_sheettemplate"},
+            {"section": "contracts", "label": "Sheet templates", "url": "rounds:sheet_templates", "perm": "rounds.view_sheettemplate"},
             {"section": "rounds", "label": "Rounds", "url": "rounds:round_list", "perm": "core.view_round"},
-            {"section": "rounds", "label": "Workbook copies", "url": "admin:rounds_workbookcopy_changelist", "perm": "rounds.view_workbookcopy"},
         ],
         "needs_you": [
             "sara.modules.rounds.needs.copies_out",
