@@ -122,3 +122,54 @@ def delete_rate_line(
         contract_id=contract_id, kind=kind, asset_class_id=asset_class_id,
         frequency_id=frequency_id, variant=variant).delete()
     return deleted
+
+
+def apply_rate_lines(*, contract_id: int, lines: list[dict], replace: bool = False) -> dict:
+    """Write many rate lines of one contract in one transaction (the rate card import, stage 4c).
+
+    Each line is {"kind", "asset_class_id", "frequency_id", "variant", "unit_price", "description", "sor_code"}.
+    A blank description or SOR code leaves the stored one alone. With `replace`, every rate line of the contract
+    whose key is not in `lines` is deleted. Every create, update and delete is audited by the model signals.
+    Returns {"created", "updated", "unchanged", "removed"}."""
+    from django.db import transaction
+
+    def key_of(d):
+        return (d["kind"], d["asset_class_id"], d.get("frequency_id"), d.get("variant", "") or "")
+
+    counts = {"created": 0, "updated": 0, "unchanged": 0, "removed": 0}
+    with transaction.atomic():
+        existing = {(r.kind, r.asset_class_id, r.frequency_id, r.variant): r
+                    for r in RateLine.objects.filter(contract_id=contract_id)}
+        wanted = set()
+        for d in lines:
+            key = key_of(d)
+            wanted.add(key)
+            obj = existing.get(key)
+            description = d.get("description") or ""
+            sor = d.get("sor_code") or ""
+            if obj is None:
+                obj = RateLine(contract_id=contract_id, kind=key[0], asset_class_id=key[1], frequency_id=key[2],
+                               variant=key[3], unit_price=d["unit_price"], description=description, sor_code=sor)
+                obj.full_clean()
+                obj.save()
+                counts["created"] += 1
+                continue
+            same = (obj.unit_price == d["unit_price"] and (not description or obj.description == description)
+                    and (not sor or obj.sor_code == sor))
+            if same:
+                counts["unchanged"] += 1
+                continue
+            obj.unit_price = d["unit_price"]
+            if description:
+                obj.description = description
+            if sor:
+                obj.sor_code = sor
+            obj.full_clean()
+            obj.save()
+            counts["updated"] += 1
+        if replace:
+            for key, obj in existing.items():
+                if key not in wanted:
+                    obj.delete()
+                    counts["removed"] += 1
+    return counts

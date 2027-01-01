@@ -1,0 +1,10 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Rate card imported - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Result" %}
+<h1>Rate card imported {% help_icon "reference-import.import-a-rate-card" %}</h1>
+<p>{{ result.contract }}: {{ result.created }} new line{{ result.created|pluralize }}, {{ result.updated }} changed, {{ result.unchanged }} unchanged, {{ result.removed }} removed. {{ result.unreadable }} row{{ result.unreadable|pluralize }} could not be read.</p>
+<p><a class="btn" href="{% url 'reference_import:rate_card' %}">Import another</a></p>
+</div>
+{% endblock %}

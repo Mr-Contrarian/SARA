@@ -238,7 +238,7 @@ forbidden_modules =
     sara.modules.reference_import
 
 [importlinter:contract:reference-import-deps]
-name = Reference import imports core, register_import api and class_library api only
+name = Reference import imports core, register_import api, class_library api and pricing api only
 type = forbidden
 allow_indirect_imports = True
 source_modules =
@@ -247,7 +247,6 @@ forbidden_modules =
     sara.modules.work_order_rules
     sara.modules.rounds
     sara.modules.returns
-    sara.modules.pricing
     sara.modules.quotes
     sara.modules.billing
     sara.modules.reports

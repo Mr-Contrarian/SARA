@@ -33,3 +33,47 @@ class TaskFrequencyMapping(Timestamped):
 
     def __str__(self):
         return self.source_text
+
+
+class RateColumnMapping(Timestamped):
+    """Which file column feeds each rate card field, remembered per client (stage 4c section 1)."""
+
+    client = models.ForeignKey("core.Client", on_delete=models.CASCADE, related_name="rate_column_mappings")
+    target = models.CharField(max_length=30)
+    heading = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "target"], name="uniq_rate_column_mapping")]
+
+    def __str__(self):
+        return f"{self.target}: {self.heading}"
+
+
+class RateClassMapping(Timestamped):
+    """A class text of a client's rate card sheet -> a SARA class (blank = skip those rows)."""
+
+    client = models.ForeignKey("core.Client", on_delete=models.CASCADE, related_name="rate_class_mappings")
+    source_text = models.CharField(max_length=200)
+    asset_class = models.ForeignKey("core.AssetClass", null=True, blank=True, on_delete=models.CASCADE,
+                                    related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "source_text"], name="uniq_rate_class_mapping")]
+
+    def __str__(self):
+        return self.source_text
+
+
+class RateFrequencyMapping(Timestamped):
+    """A frequency text of a client's rate card sheet -> a SARA frequency (blank = skip those rows)."""
+
+    client = models.ForeignKey("core.Client", on_delete=models.CASCADE, related_name="rate_frequency_mappings")
+    source_text = models.CharField(max_length=100)
+    frequency = models.ForeignKey("core.Frequency", null=True, blank=True, on_delete=models.CASCADE,
+                                  related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "source_text"], name="uniq_rate_frequency_mapping")]
+
+    def __str__(self):
+        return self.source_text
