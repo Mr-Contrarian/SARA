@@ -12,7 +12,7 @@ The file is an .xlsx or .xlsm workbook. Macros never run. Formula cells give the
 
 ## Map the columns
 
-Every heading in the file is listed with three sample values. Choose what each one is: Level 1 to Level 4, Subsystem, Class, the client's group or class code, Rate variant, one of SARA's fields, or Ignore. Level 1 and Class are required. Save the mapping under a name; SARA reuses it for the client's next site when the new file has the same headings. Mapping is by heading text, never by column letter.
+Every heading in the file is listed with three sample values. Choose what each one is: Level 1 to Level 4, Subsystem, Class, the client's group or class code, Rate variant, one of SARA's fields, or Ignore. Level 1 and Class are required. Save the mapping under a name; SARA reuses it for the client's next site when the new file has the same headings. Mapping is by heading text, never by column letter. On a new mapping, a heading that is the same as a target's name (ignoring capitals and spacing) is picked for you, once per target. Ignored columns are folded away under Show ignored columns; they are still saved as Ignore. Untick Hide ignored columns and press Read to list them all.
 
 ## Resolve what does not match
 

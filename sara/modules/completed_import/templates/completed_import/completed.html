@@ -16,14 +16,12 @@
   <button type="submit" name="action" value="reload" class="btn">Read sheet</button>
   <label>Date serviced <input type="date" name="service_date" value="{{ service_date }}"></label>
   <label>Initials for rows with none <input type="text" name="default_initials" value="{{ default_initials }}"></label>
-  <p>Map the column that holds the {{ site_ref_label|default:"site asset ref" }} (it matches rows to assets) like any other column.</p>
+  <p>Map the column that holds the {{ site_ref_label|default:"site asset ref" }} like any other: it matches rows to assets.</p>
   <p><label><input type="checkbox" name="hide_ignored" value="1"{% if hide_ignored %} checked{% endif %}> Hide ignored columns</label>
     <button type="submit" name="action" value="reload" class="btn">Apply</button></p>
-  <table class="grid"><thead><tr><th>Heading</th><th>Sample values</th><th>This column is</th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{{ r.heading }}</td><td>{{ r.samples }}</td>
-    <td><select name="target-{{ r.i }}" aria-label="Target of {{ r.heading }}"><option value="">Ignore this column</option>{% for group, items in targets %}<optgroup label="{{ group }}">{% for value, label in items %}<option value="{{ value }}"{% if value == r.target %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select></td></tr>{% endfor %}</tbody></table>
-  {% for r in ignored_rows %}<input type="hidden" name="target-{{ r.i }}" value="">{% endfor %}
-  {% if ignored_rows %}<p>{{ ignored_rows|length }} ignored column{{ ignored_rows|length|pluralize }} hidden.</p>{% endif %}
+  {% include "completed_import/_map_table.html" with rows=rows %}
+  {% if ignored_rows %}<details><summary>Show {{ ignored_rows|length }} ignored column{{ ignored_rows|length|pluralize }}</summary>
+  {% include "completed_import/_map_table.html" with rows=ignored_rows %}</details>{% endif %}
   {% if values %}<h2>Result values</h2>
   <table class="grid"><thead><tr><th>In the file</th><th>Means</th></tr></thead>
   <tbody>{% for v in values %}<tr><td>{{ v.source }}<input type="hidden" name="vsrc-{{ v.i }}" value="{{ v.source }}"></td>

@@ -11,30 +11,27 @@
   <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
   <label>Saved mapping <select name="mapping"><option value="">Pick for me</option><option value="new">New mapping</option>
     {% for m in mappings %}<option value="{{ m.pk }}"{% if mapping and m.pk == mapping.pk %} selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
+  <input type="hidden" name="hide_posted" value="1">
+  <label><input type="checkbox" name="hide_ignored" value="1"{% if hide_ignored %} checked{% endif %}> Hide ignored columns</label>
   <button type="submit" class="btn">Read</button>
 </form>
 {% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
 {% for e in errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
-{% if rows %}
+{% if rows or ignored_rows %}
 <form method="post">{% csrf_token %}
   <input type="hidden" name="action" value="save">
   <input type="hidden" name="sheet" value="{{ sheet }}">
   <input type="hidden" name="heading_row" value="{{ heading_row }}">
   <input type="hidden" name="mapping" value="{% if mapping %}{{ mapping.pk }}{% endif %}">
-  <input type="hidden" name="n" value="{{ rows|length }}">
-  <table class="grid">
-    <thead><tr><th>Heading</th><th>Sample values</th><th>This column is</th></tr></thead>
-    <tbody>{% for r in rows %}
-      <tr><td>{{ r.heading }}<input type="hidden" name="heading-{{ r.i }}" value="{{ r.heading }}"></td>
-        <td>{{ r.samples|join:", " }}</td>
-        <td><select name="target-{{ r.i }}" aria-label="Target of {{ r.heading }}">{% for value, label in targets %}<option value="{{ value }}"{% if value == r.target %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td></tr>
-    {% endfor %}</tbody>
-  </table>
+  <input type="hidden" name="n" value="{{ total }}">
+  {% include "register_import/_map_table.html" with rows=rows %}
+  {% if ignored_rows %}<details><summary>Show {{ ignored_rows|length }} ignored column{{ ignored_rows|length|pluralize }}</summary>
+  {% include "register_import/_map_table.html" with rows=ignored_rows %}</details>{% endif %}
   <p><label>Mapping name <input name="name" value="{{ values.name }}" maxlength="150"></label>
      <label>Gap text <input name="gap_text" value="{{ values.gap_text }}" maxlength="60"></label></p>
   <p><label>Repeated barcodes
     <select name="repeated_barcodes"><option value="refuse"{% if values.repeated_barcodes == "refuse" %} selected{% endif %}>Refuse</option><option value="substitute"{% if values.repeated_barcodes == "substitute" %} selected{% endif %}>Substitute</option></select></label>
-     <label>Substitute column <select name="substitute_column"><option value="">None</option>{% for r in rows %}<option{% if r.heading == values.substitute_column %} selected{% endif %}>{{ r.heading }}</option>{% endfor %}</select></label></p>
+     <label>Substitute column <select name="substitute_column"><option value="">None</option>{% for h in all_headings %}<option{% if h == values.substitute_column %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label></p>
   <button type="submit" class="btn btn-primary">Save and continue</button>
   <a class="btn" href="{% url 'register_import:list' %}">Cancel</a>
 </form>

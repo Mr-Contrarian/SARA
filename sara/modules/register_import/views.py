@@ -207,6 +207,10 @@ def run_map(request, pk):
         known = posted.get("assignments") or mp.default_assignments(sd.headings, mapping)
         rows = [{"i": i, "heading": h, "samples": reader.samples(sd, h), "target": known.get(h, "ignore")}
                 for i, h in enumerate(sd.headings)]
+    hide_ignored = source.get("hide_ignored") == "1" if source.get("hide_posted") else True
+    ignored_rows = [r for r in rows if r["target"] == "ignore"] if hide_ignored else []
+    if hide_ignored:
+        rows = [r for r in rows if r["target"] != "ignore"]
     values = {
         "name": posted.get("name", mapping.name if mapping else ""),
         "gap_text": posted.get("gap_text", mapping.gap_text if mapping else "-"),
@@ -215,7 +219,9 @@ def run_map(request, pk):
     }
     return _page(request, run, "map", "register_import/map.html", sheets=sheets, sheet=sheet, rows=rows, error=error,
                  heading_row=heading_row, mapping=mapping, mappings=run.site.client.import_mappings.all(),
-                 targets=mp.target_choices(), errors=errors, values=values)
+                 targets=mp.target_choices(), errors=errors, values=values,
+                 hide_ignored=hide_ignored, ignored_rows=ignored_rows,
+                 total=len(sd.headings) if sd else 0, all_headings=sd.headings if sd else [])
 
 
 # ---- resolve ----

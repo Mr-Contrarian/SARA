@@ -975,7 +975,7 @@ def test_11_register_import(world, client, update_golden, tmp_path):
     assert page.status_code == 200 and b"Harbour register" in page.content and b"Condition Rating" in page.content
     post4 = {**post, "heading_row": 3}
     post4["name"] = "Harbour register"  # Save with the page as it stands: the saved mapping's own assignments
-    assert {r["heading"]: r["target"] for r in page.context["rows"]} == {h: REGISTER_ASSIGN[h] for h in headings}
+    assert {r["heading"]: r["target"] for r in [*page.context["rows"], *page.context["ignored_rows"]]} == {h: REGISTER_ASSIGN[h] for h in headings}
     resp = client.post(f"/register-import/{run4_id}/map/", post4)
     assert resp.status_code == 302 and resp["Location"].endswith(f"/{run4_id}/resolve/")
     assert ImportMapping.objects.filter(client=demo_client).count() == 1  # the same mapping, not a copy

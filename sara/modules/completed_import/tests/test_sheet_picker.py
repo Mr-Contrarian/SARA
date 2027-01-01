@@ -65,7 +65,7 @@ def assert_headings(html, ref_select):
         assert options(html, ref_select) == ["", "Barcode", "System", "Interval"]
     else:  # the completed screen maps the site ref like any column (4a5-2 brief 3.3): no separate picker
         assert 'name="site_ref_heading"' not in html
-        assert "ignored columns hidden" in html  # nothing is mapped yet, so all three are hidden
+        assert "<details>" in html and "ignored column" in html
 
 
 @pytest.mark.parametrize("page,ref_select", [("numbers", "subsystem"), ("completed", "")])

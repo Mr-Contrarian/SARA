@@ -255,9 +255,6 @@ def import_completed(request, round_id):
         if saved:
             column_keys = {c.heading: c.target for c in saved.columns.all() if c.target and c.heading in headings}
             value_map = {v.source.lower(): v.target for v in saved.value_maps.all() if v.column_key == "result"}
-            ref = core_fields.field_for_role("site_ref")
-            if ref and saved.site_ref_heading in headings and ref.key not in column_keys.values():
-                column_keys.setdefault(saved.site_ref_heading, ref.key)  # a mapping saved before 4a5-2
         else:
             column_keys = _prepick(headings)
     result_heading = next((h for h, k in column_keys.items() if k == "result"), None)

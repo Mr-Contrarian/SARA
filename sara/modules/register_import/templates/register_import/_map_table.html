@@ -1,0 +1,8 @@
+<table class="grid">
+  <thead><tr><th>Heading</th><th>Sample values</th><th>This column is</th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr><td>{{ r.heading }}<input type="hidden" name="heading-{{ r.i }}" value="{{ r.heading }}"></td>
+      <td>{{ r.samples|join:", " }}</td>
+      <td><select name="target-{{ r.i }}" aria-label="Target of {{ r.heading }}">{% for value, label in targets %}<option value="{{ value }}"{% if value == r.target %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td></tr>
+  {% endfor %}</tbody>
+</table>

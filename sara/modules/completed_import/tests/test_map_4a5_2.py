@@ -69,15 +69,23 @@ def test_screen_prepicks_hides_ignored_and_shows_them_on_request(world, client):
     resp = client.post(base, {"action": "upload", "file": SimpleUploadedFile("d.xlsx", data)})
     page = client.get(resp["Location"])
     html = page.content.decode()
-    assert page.status_code == 200 and "Mystery" not in html and "1 ignored column hidden" in html
+    assert page.status_code == 200 and "Show 1 ignored column" in html and html.index("<details>") < html.index("Mystery")
     assert "Site asset ref" in html and "<optgroup" in html and 'name="site_ref_heading"' not in html
     shown = client.post(resp["Location"], {"form": "map", "hide_posted": "1", "action": "reload", "sheet": "Register",
                                            "heading_row": "1"})
-    assert "Mystery" in shown.content.decode()  # the box was left unticked
+    body = shown.content.decode()
+    assert "Mystery" in body and "<details>" not in body  # the box was left unticked: nothing folded
 
 
-def test_a_mapping_saved_before_this_stage_still_finds_its_site_ref(world):  # noqa: F811
+def test_a_saved_mapping_keeps_its_site_ref_through_the_migration(world):  # noqa: F811
+    import importlib
+
     from sara.modules.completed_import.models import CompletedColumn, CompletedMapping
-    m = CompletedMapping.objects.create(client=world.site.client, name="old", heading_row=1, site_ref_heading="Ref")
+    migration = importlib.import_module("sara.modules.completed_import.migrations.0002_site_ref_is_a_mapped_column")
+    m = CompletedMapping.objects.create(client=world.site.client, name="old", heading_row=1)
     CompletedColumn.objects.create(mapping=m, heading="Done", target="result")
+    migration.attach(CompletedColumn, world.key, [(m.pk, "Ref")])
+    migration.attach(CompletedColumn, world.key, [(m.pk, "Other")])  # it already has one: left alone
+    assert dict(CompletedColumn.objects.filter(mapping=m).values_list("heading", "target")) == {
+        "Done": "result", "Ref": world.key}
     assert views._saved_mapping(world.site.client_id, ["Ref", "Done"]) == m

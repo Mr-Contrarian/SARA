@@ -1,0 +1,3 @@
+<table class="grid"><thead><tr><th>Heading</th><th>Sample values</th><th>This column is</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{ r.heading }}</td><td>{{ r.samples }}</td>
+  <td><select name="target-{{ r.i }}" aria-label="Target of {{ r.heading }}"><option value="">Ignore this column</option>{% for group, items in targets %}<optgroup label="{{ group }}">{% for value, label in items %}<option value="{{ value }}"{% if value == r.target %} selected{% endif %}>{{ label }}</option>{% endfor %}</optgroup>{% endfor %}</select>{% if site_ref_key and r.target == site_ref_key %} <em>Matches rows to assets</em>{% endif %}</td></tr>{% endfor %}</tbody></table>
