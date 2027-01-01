@@ -670,6 +670,26 @@ def _changes_asset(ev) -> bool:
     return bool(ev.changes or ev.set_values or ev.clear_values or ev.parent_barcode is not None)
 
 
+def _preview(row, site_key: str) -> dict:
+    """What the row says, for the exceptions panel: its cells as stored (4a5-1e corrections included) and, when the
+    row is matched, its asset. Uses only what the caller already loaded (row, row.asset, its location and class)."""
+    cells, asset = row.cells or {}, row.asset
+
+    def text(key):
+        return str(cells.get(key) or "").strip()
+
+    levels = [text(k) for k in ev_mod.LEVEL_KEYS]
+    cls = text("asset_class").split(" / ")[-1].strip() or (asset.asset_class.name if asset else "")
+    return {
+        "asset_ref": (asset.asset_ref if asset else "") or text("asset_ref"),
+        "site_ref": text(site_key) if site_key else "",
+        "asset_class": cls,
+        "location": " / ".join(p for p in levels if p) or (" / ".join(asset.location.path()) if asset else ""),
+        "result": text("result"), "defect_description": text("defect_description"),
+        "tech_notes": text("tech_notes"), "defect_severity": text("defect_severity"),
+    }
+
+
 def review(return_id: int) -> dict:
     ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
     evals = ev_mod.evaluate(ret)  # also merges the provider kinds into RANK
@@ -685,13 +705,16 @@ def review(return_id: int) -> dict:
     for rule_id, nums in rules_api.round_numbers(ret.copy.round_id).items():  # the round's own numbers (4a5-1)
         if rule_id in rules:
             rules[rule_id] = {**rules[rule_id], **nums}
+    site_field = core_fields.field_for_role("site_ref")
+    site_key = site_field.key if site_field else ""
     exceptions = [{
+        "preview": _preview(e.row, site_key),
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
         "row_id": e.row_id,
         "actions": e.actions if e.kind in ev_mod.KINDS else ev_mod.actions_for(e.kind),
         "resolution": e.resolution, "picked_id": e.picked_id,
     } for e in sorted(
-        ret.exceptions.select_related("row"),
+        ret.exceptions.select_related("row__asset__location", "row__asset__asset_class"),
         key=lambda e: (order.get(e.row.sheet, 99), e.row.row_number, ev_mod.rank(e.kind), e.pk))]
     new_assets, changes, results, defects, removals, changed = [], [], [], [], [], set()
     reported = set()
