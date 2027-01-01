@@ -218,7 +218,8 @@ class AssetClass(Timestamped):
         constraints = [models.UniqueConstraint(fields=["group", "name"], name="uniq_class_per_group")]
 
     def __str__(self):
-        return self.name
+        """`<subsystem> / <class>` so every admin select names the subsystem (4a5-1f); screens use `.name`."""
+        return f"{self.group.root.name} / {self.name}"
 
     @property
     def subsystem(self):
