@@ -1961,3 +1961,80 @@ def test_23_client_asset_ids_returned(world, client):
         if a.asset_ref in carried:
             assert carried[a.asset_ref] == f"FM-10{n}"
     assert any(str(v).startswith("FM-10") for v in carried.values())
+
+
+def _admin(client, name):
+    from django.contrib.auth.models import Group
+
+    user = get_user_model().objects.create_user(name, password="***")
+    user.groups.add(Group.objects.get(name="Admin"))
+    client.force_login(user)
+
+
+def _package_upload(client, blob):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    r = client.post("/packages/import/", {"action": "upload", "file": SimpleUploadedFile("p.sarapack", blob)})
+    assert r.status_code == 302
+    return r["Location"]
+
+
+def test_20_definitions_package(world, client):
+    """Stage 4d. An Admin exports every definitions section through the shell, uploads the file to the same install:
+    everything previews as same; a changed frequency previews as a clash, is kept on a plain Import and takes the
+    file's value when chosen. Nothing is deleted."""
+    import zipfile
+
+    _admin(client, "s20_admin")
+    page = client.get("/packages/export/").content.decode()
+    keys = re.findall(r'name="s_([a-z_]+)"', page)
+    assert {"class_tree", "fields", "frequencies", "value_lists", "task_list_presets"} <= set(keys)
+    resp = client.post("/packages/export/", {"name": "Scenario defs", **{f"s_{k}": "on" for k in keys}})
+    assert resp.status_code == 200 and resp["Content-Disposition"].endswith('.sarapack"')
+    blob = resp.content
+    assert "manifest.json" in zipfile.ZipFile(io.BytesIO(blob)).namelist()
+    counts = (Frequency.objects.count(), Asset.objects.count())
+    url = _package_upload(client, blob)
+    preview = client.get(url).content.decode()
+    assert "0 clash" in preview and "Keep mine" not in preview
+    freq = Frequency.objects.order_by("months").first()
+    months = freq.months
+    Frequency.objects.filter(pk=freq.pk).update(months=months + 200)
+    url = _package_upload(client, blob)
+    page = client.get(url).content.decode()
+    assert "1 clash" in page
+    client.post(url, {"action": "import", **{f"s_{i}": "on" for i in range(len(keys))}})
+    freq.refresh_from_db()
+    assert freq.months == months + 200
+    url = _package_upload(client, blob)
+    page = client.get(url).content.decode()
+    select = re.search(r'name="(c_\d+_\d+)"', page).group(1)
+    client.post(url, {"action": "import", **{f"s_{i}": "on" for i in range(len(keys))}, select: "file"})
+    freq.refresh_from_db()
+    assert freq.months == months
+    assert (Frequency.objects.count(), Asset.objects.count()) == counts
+
+
+def test_21_client_setup_package(world, client):
+    """Stage 4d. The scenario client's setup is exported from the shell and imported into the same install: every
+    section previews as same, Import changes nothing and the source install's customer templates keep their workbooks.
+    (The second-database rebuild is the accept test in tests/test_packages_roundtrip.py; this step runs the screens.)"""
+    from sara.modules.customer_reports.models import CustomerTemplate
+
+    _admin(client, "s21_admin")
+    site = Site.objects.get(code="DEMO-S1")
+    code = site.client.code
+    page = client.get(f"/packages/export-client/?client={code}").content.decode()
+    keys = re.findall(r'name="s_([a-z_]+)"', page)
+    assert {"sites", "contracts", "rate_lines", "customer_templates"} <= set(keys)
+    resp = client.post("/packages/export-client/", {"client": code, **{f"s_{k}": "on" for k in keys}})
+    assert resp.status_code == 200
+    templates = CustomerTemplate.objects.filter(client__code=code).count()
+    assets = Asset.objects.count()
+    url = _package_upload(client, resp.content)
+    page = client.get(url).content.decode()
+    assert "0 clash" in page and "1 clash" not in page
+    client.post(url, {"action": "import", **{f"s_{i}": "on" for i in range(80)}})
+    assert CustomerTemplate.objects.filter(client__code=code).count() == templates
+    assert Asset.objects.count() == assets
+    assert Site.objects.filter(code="DEMO-S1").exists()
