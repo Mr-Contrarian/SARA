@@ -975,7 +975,7 @@ def test_11_register_import(world, client, update_golden, tmp_path):
     assert page.status_code == 200 and b"Harbour register" in page.content and b"Condition Rating" in page.content
     post4 = {**post, "heading_row": 3}
     post4["name"] = "Harbour register"  # Save with the page as it stands: the saved mapping's own assignments
-    assert {r["heading"]: r["target"] for r in page.context["rows"]} == {h: REGISTER_ASSIGN[h] for h in headings}
+    assert {r["heading"]: r["target"] for r in [*page.context["rows"], *page.context["ignored_rows"]]} == {h: REGISTER_ASSIGN[h] for h in headings}
     resp = client.post(f"/register-import/{run4_id}/map/", post4)
     assert resp.status_code == 302 and resp["Location"].endswith(f"/{run4_id}/resolve/")
     assert ImportMapping.objects.filter(client=demo_client).count() == 1  # the same mapping, not a copy
@@ -1221,10 +1221,10 @@ def _step_12(world, client, tmp_path):
     assert resp.status_code == 302
     page = url + "?" + resp["Location"].split("?")[1]
     heads = read(done.read_bytes(), "Done", 2).headings
-    cmap = {"Ref No": "", "Building": "level1", "Floor": "level2", "Area": "level3", "Room": "level4", "System": "subsystem", "Device Type": "asset_class", "Model No": "model",
+    cmap = {"Ref No": "site_ref", "Building": "level1", "Floor": "level2", "Area": "level3", "Room": "level4", "System": "subsystem", "Device Type": "asset_class", "Model No": "model",
             "Outcome": "result", "Done By": "tech_initials", "Comments": "defect_description", "Priority": "defect_severity",
             "Follow-up": "defect_needs_inspection"}
-    body = {"form": "map", "sheet": "Done", "heading_row": 2, "site_ref_heading": "Ref No",
+    body = {"form": "map", "sheet": "Done", "heading_row": 2,
             "service_date": date.today().isoformat(), "save_as": "S6 done", "action": "stage"}
     for i, h in enumerate(heads):
         body[f"target-{i}"] = cmap[h]
@@ -1420,3 +1420,136 @@ def test_14_fix_rows_on_review(world, client):
     assert sorted(d.asset.asset_ref for d in defects) == sorted([refs[3], refs[4]]) and defects.count() == 2
     report = customer_rows.defects({"site_id": site.pk}).rows
     assert sorted(r["asset_ref"] for r in report if r["round_period"] == "Step 14") == sorted([refs[3], refs[4]])
+
+
+def test_15_reference_sheets(world, client, tmp_path):
+    """Stage 4a5-2. A classification sheet and a job plan sheet (fictional, names unlike SARA's) are imported on their
+    screens; a defect category runs from the copy to the defect report.
+
+    By hand: the classification sheet has one row, code CCTV-CAM-01 (client code of Demo Fixed Camera) with Barcode Y,
+    Make Y, Model N, Serial Y: after it that class needs a barcode, make and serial, not a model. The job plan sheet has a
+    4-row title block above heading row 5 and six rows, all for sub-system `Video`: `Camera` 6 Monthly tasks 2, 1, 3
+    (`Clean lens`, `Check focus`, `Check housing`; 3 is inactive) and `Controller/Expanders` 6 Monthly tasks 1, 2
+    (`Check power`, `Check tamper`). `Camera` is mapped to Demo Fixed Camera and Demo Recorder, `Controller/Expanders` to
+    Demo Card Reader and Demo Door Controller. So each of the four classes has one 6M list at DEMO-S1 and the lists of
+    a source are identical: the camera ones ['Check focus', 'Clean lens'], the controller ones ['Check power',
+    'Check tamper']. The next copy's Tasks tab shows them in that order. A contract with a category list `Safety Related`
+    / `Equipment Reliability` gets a Defect category column on the next copy; one failed row with `Safety Related`
+    approves to one defect with that category, the defect report row shows it and a category off the list is a bad value."""
+    from django.contrib.auth.models import Group
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from sara.core.models import AssetClass, ClientClassCode, ValueList, ValueListGroup, ValueListItem
+    from sara.modules.class_library import api as lib
+    from sara.modules.completed_import.models import CompletedMapping
+    from sara.modules.customer_reports import rows as customer_rows
+    from sara.modules.register_import.tests.xlsx import workbook
+
+    site = Site.objects.get(code="DEMO-S1")
+    contract = Contract.objects.get(pk=world["contract"])
+    coordinator = get_user_model().objects.get(username="cr_coordinator")
+    client.force_login(coordinator)
+    camera, recorder = (AssetClass.objects.get(name=n) for n in ("Demo Fixed Camera", "Demo Recorder"))
+    reader, door = (AssetClass.objects.get(name=n) for n in ("Demo Card Reader", "Demo Door Controller"))
+    six, twelve = Frequency.objects.get(months=6), Frequency.objects.get(months=12)
+
+    # ---- the classification sheet ----
+    code, _ = ClientClassCode.objects.update_or_create(client=site.client, asset_class=camera,
+                                                       defaults={"code": "CCTV-CAM-01", "barcode_required": False,
+                                                                 "make_required": False, "model_required": True,
+                                                                 "serial_required": False})
+    head = ["Asset Class Structure ID", "System", "Sub-System", "Asset Type", "Group (Y/N)", "Barcode (Y/N)",
+            "Make", "Model", "Serial No."]
+    data = workbook([head, ["CCTV-CAM-01", "Security", "Video", "Camera Unit", "N", "Y", "Y", "N", "Y"]])
+    resp = client.post("/reference-import/classification/", {"client": site.client_id,
+                                                              "file": SimpleUploadedFile("class.xlsx", data)})
+    assert resp.status_code == 302
+    url = resp["Location"]
+    post = {"columns_posted": "1", "client": site.client_id, "sheet": "Register", "heading_row": "1",
+            "col_code": "Asset Class Structure ID", "col_barcode": "Barcode (Y/N)", "col_make": "Make",
+            "col_model": "Model", "col_serial": "Serial No."}
+    assert client.post(url, {**post, "action": "preview"}).status_code == 200
+    code.refresh_from_db()
+    assert not code.barcode_required  # a preview writes nothing
+    assert client.post(url, {**post, "action": "apply"}).status_code == 302
+    code.refresh_from_db()
+    assert (code.barcode_required, code.make_required, code.model_required, code.serial_required) == (
+        True, True, False, True)
+
+    # ---- the job plan sheet, heading row 5 under a title block ----
+    jp_head = ["Sub-System", "Asset Type", "Maintenance Type", "TaskNo", "Task Description", "Active Task"]
+    data = workbook([jp_head,
+                     ["Video", "Camera", "6 Monthly", "2", "Clean lens", "Yes"],
+                     ["Video", "Camera", "6 Monthly", "1", "Check focus", "Yes"],
+                     ["Video", "Camera", "6 Monthly", "3", "Check housing", "No"],
+                     ["Video", "Controller/Expanders", "6 Monthly", "1", "Check power", "Yes"],
+                     ["Video", "Controller/Expanders", "6 Monthly", "2", "Check tamper", "Yes"]], title_rows=4)
+    resp = client.post("/reference-import/task-lists/", {"client": site.client_id, "site": [site.pk],
+                                                         "file": SimpleUploadedFile("jobplan.xlsx", data)})
+    assert resp.status_code == 302
+    url = resp["Location"]
+    post = {"columns_posted": "1", "client": site.client_id, "site": [site.pk], "sheet": "Register", "heading_row": "5",
+            "col_subsystem": "Sub-System", "col_asset_type": "Asset Type", "col_frequency": "Maintenance Type",
+            "col_task_no": "TaskNo", "col_task_text": "Task Description", "col_active": "Active Task"}
+    assert client.post(url, {**post, "action": "resolve"}).status_code == 200
+    pick = {**post, "resolve_posted": "1", "freq_0": six.pk, "cls_0": [camera.pk, recorder.pk],
+            "cls_1": [reader.pk, door.pk]}
+    before = lib.list_task_lists([camera.pk, recorder.pk, reader.pk, door.pk], site.pk)
+    assert client.post(url, {**pick, "action": "preview"}).status_code == 200
+    assert lib.list_task_lists([camera.pk, recorder.pk, reader.pk, door.pk], site.pk) == before  # a preview writes nothing
+    assert client.post(url, {**pick, "action": "apply", "replace": "1"}).status_code == 302  # the demo site has lists
+    mine = {(d["asset_class_id"], d["frequency_id"]): d["tasks"]
+            for d in lib.list_task_lists([camera.pk, recorder.pk, reader.pk, door.pk], site.pk) if d["source"] == "site"}
+    assert mine[(camera.pk, six.pk)] == mine[(recorder.pk, six.pk)] == ["Check focus", "Clean lens"]
+    assert mine[(reader.pk, six.pk)] == mine[(door.pk, six.pk)] == ["Check power", "Check tamper"]
+    was = {(x["asset_class_id"], x["frequency_id"]): x["tasks"] for x in before if x["source"] == "site"}
+    assert {k: v for k, v in mine.items() if k[1] == twelve.pk} == {k: v for k, v in was.items() if k[1] == twelve.pk}
+
+    # ---- the next copy's Tasks tab ----
+    rid = rounds_api.plan_round(site.pk, contract.pk, "Step 15", ["6M"], date(2027, 8, 1), date(2027, 8, 31))
+    (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
+    original = rounds_api.generate(cid)
+    tasks_ws = load_workbook(io.BytesIO(original))["Tasks"]
+    shown = {}
+    for r in range(2, tasks_ws.max_row + 1):
+        shown.setdefault(tasks_ws.cell(row=r, column=2).value, []).append(tasks_ws.cell(row=r, column=5).value)
+    cameras = [v for k, v in shown.items() if k and "Fixed Camera" in k]
+    assert cameras and all(v == ["Check focus", "Clean lens"] for v in cameras)
+
+    # ---- the completed import maps the site ref like any column (step 12 did it) ----
+    assert not hasattr(CompletedMapping, "site_ref_heading")
+    assert CompletedMapping.objects.filter(client=site.client, name="S6 done").exists()
+
+    # ---- a defect category from the copy to the defect report ----
+    group = ValueListGroup.objects.create(name="Step 15 lists")
+    vl = ValueList.objects.create(group=group, key="s15_categories", name="Step 15 categories")
+    for i, v in enumerate(("Safety Related", "Equipment Reliability"), start=1):
+        ValueListItem.objects.create(value_list=vl, value=v, order=i)
+    contract.defect_category_list = vl
+    contract.save()
+    try:
+        original = rounds_api.generate(cid)
+        ws = load_workbook(io.BytesIO(original))
+        assert "SARA_DefectCategories" in ws.defined_names
+        rows = _sheet_rows(ws)
+        sheet, ref = rows[0]
+        service = {"tech_initials": "DT1", "date_serviced": date.today()}
+        level = contract.severity_scale.levels.order_by("rank").first().name
+        fail = {"result": "Fail - defect raised", **service, "defect_description": "Housing cracked",
+                "defect_severity": level, "defect_labour": "1 hour"}
+        saved = fill(original, [{"sheet": sheet, "ref": ref, "set": {**fail, "defect_category": "Weather"}}])
+        ret = returns_api.stage_return(cid, saved, coordinator)
+        bad = ReturnException.objects.get(return_ref_id=ret, kind="bad_value")
+        assert "Defect category: 'Weather' is not a valid Defect category." in bad.message
+        returns_api.correct_row(bad.row_id, {"defect_category": "Safety Related"}, coordinator)
+        assert not ReturnException.objects.filter(return_ref_id=ret, kind="bad_value", resolution="").exists()
+        for e in ReturnException.objects.filter(return_ref_id=ret, resolution=""):
+            returns_api.resolve(e.pk, "accept" if "accept" in e.actions else e.actions[0], coordinator)
+        returns_api.approve(ret, coordinator)
+        defect = Defect.objects.get(round_id=rid)
+        assert defect.category == "Safety Related"
+        report = [r for r in customer_rows.defects({"site_id": site.pk}).rows if r["round_period"] == "Step 15"]
+        assert [r["defect_category"] for r in report] == ["Safety Related"]
+    finally:
+        contract.defect_category_list = None
+        contract.save()

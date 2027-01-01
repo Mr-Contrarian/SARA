@@ -258,7 +258,7 @@ def build(copy, template, version: int, generated_at: datetime):
         return applies_cache[k]
 
     # -- the template's columns, level columns first filtered by the site ------------------------
-    template_cols = [f for f in template.fields.order_by("order", "id") if not f.hidden]
+    template_cols = template.shown_fields(contract)
     shown_levels: set[int] = set()
     for k in range(1, 5):
         wanted = any(f.key == f"level{k}" for f in template_cols)
@@ -316,6 +316,8 @@ def build(copy, template, version: int, generated_at: datetime):
         ("SARA_Results", list(RESULTS)),
         ("SARA_YesNo", ["Yes", "No"]),
     ]
+    if contract.defect_category_list_id:  # only a contract with a category list carries the column and its list
+        list_cols.append(("SARA_DefectCategories", contract.defect_category_list.current_items()))
     used_lists: dict[str, object] = {}
     for cols in sheet_cols.values():
         for c in cols:
@@ -442,6 +444,8 @@ def build(copy, template, version: int, generated_at: datetime):
                 add_dv(c.key, "SARA_Results")
             elif c.key == "defect_severity":
                 add_dv(c.key, "SARA_Severities")
+            elif c.key == "defect_category":
+                add_dv(c.key, "SARA_DefectCategories")
             elif c.key == "defect_needs_inspection":
                 add_dv(c.key, "SARA_YesNo")
             elif c.key == "tech_initials":

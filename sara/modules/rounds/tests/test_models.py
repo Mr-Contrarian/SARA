@@ -13,13 +13,13 @@ def test_column_keys_are_core_then_active_fields():
 
     from sara.modules.rounds.models import CORE_KEYS
 
-    assert len(CORE_KEYS) == 18
+    assert len(CORE_KEYS) == 19
     before = api.column_keys()
-    assert before[:18] == CORE_KEYS
+    assert before[:19] == CORE_KEYS
     Field.objects.create(key="zz_colour", label="Colour", type=Field.Type.TEXT, order=999, audience="customer")
     Field.objects.create(key="zz_old", label="Old", type=Field.Type.TEXT, active=False, audience="customer")
     after = api.column_keys()
-    assert after[:18] == CORE_KEYS and after[18:] == before[18:] + ["zz_colour"]
+    assert after[:19] == CORE_KEYS and after[19:] == before[19:] + ["zz_colour"]
 
 
 def test_one_active_template_per_contract():

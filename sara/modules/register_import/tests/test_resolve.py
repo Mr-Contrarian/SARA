@@ -125,9 +125,10 @@ def test_create_class_that_already_exists_is_an_answer_error(world):
     assert not plan.can_import
 
 
-def test_subsystem_value_that_is_not_a_top_level_group(world):
+def test_subsystem_value_that_is_not_a_top_level_group_waits_for_an_answer(world):
     plan = run(world, [row(sub="Nope")])
-    assert messages(plan) == [(2, "Sub", "'Nope' is not a subsystem.")]
+    assert plan.errors == [] and plan.pending_subsystems == [{"key": "nope", "name": "Nope", "rows": 1}]
+    assert plan.pending_classes == [] and plan.unresolved and not plan.can_import
 
 
 def test_class_in_more_than_one_group_of_the_subsystem(world):

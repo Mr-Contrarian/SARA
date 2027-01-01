@@ -110,6 +110,21 @@ def _history(ret):
     } for e in entries]
 
 
+PREVIEW_CUT = 80
+
+
+def preview_lines(p: dict):
+    """(the muted summary line, [{label, text, full}] for Defect, Comments and Severity), cut at 80 characters."""
+    ref = p["asset_ref"] + (f" ({p['site_ref']})" if p["site_ref"] else "") if p["asset_ref"] else (
+        f"({p['site_ref']})" if p["site_ref"] else "")
+    line = " · ".join(x for x in (ref, p["asset_class"], p["location"], p["result"]) if x)
+    extra = [{"label": label, "full": p[key],
+              "text": p[key] if len(p[key]) <= PREVIEW_CUT else p[key][:PREVIEW_CUT] + "..."}
+             for label, key in (("Defect", "defect_description"), ("Comments", "tech_notes"),
+                                ("Severity", "defect_severity")) if p[key]]
+    return line, extra
+
+
 @require_perm(VIEW)
 def return_detail(request, return_id):
     ret = get_object_or_404(Return.objects.select_related("copy__round__site", "uploaded_by"), pk=return_id)
@@ -124,6 +139,7 @@ def return_detail(request, return_id):
     fixes = api.fix_inputs(ret.pk) if can_change else {}
     no_access_n = api.no_access_counts(ret.pk) if can_change else {}
     for e in data["exceptions"]:
+        e["preview_line"], e["preview_extra"] = preview_lines(e["preview"])
         e["fix"] = fixes.get(e["id"], [])
         e["no_access"] = e["id"] in no_access_n
         e["no_access_similar"] = no_access_n.get(e["id"], 0)

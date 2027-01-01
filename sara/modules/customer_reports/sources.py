@@ -29,7 +29,7 @@ ROUND = [
     ("contract_number", "Contract number"), ("contract_name", "Contract name"), ("is_new", "New asset (Yes/No)"),
 ]
 DEFECT = [
-    ("defect_id", "Defect ID"), ("description", "Description"), ("severity_label", "Severity"),
+    ("defect_id", "Defect ID"), ("description", "Description"), ("severity_label", "Severity"), ("defect_category", "Defect category"),
     ("severity_rank", "Severity rank"), ("defect_status", "Defect status"),
     ("needs_inspection", "Needs inspection"), ("labour_required", "Labour required"),
     ("material_required", "Material required"), ("plant_required", "Plant required"),

@@ -42,6 +42,19 @@ def test_defect_without_asset_falls_back_to_its_location():
     assert rows.location_path(r) == f"{site.name}-B1"
 
 
+def test_defect_category_is_a_defect_source_and_a_row_value():
+    from sara.modules.customer_reports import sources
+
+    contract = make_contract()
+    site = make_site(contract)
+    loc = make_asset(site).location
+    scale = SeverityScale.objects.create(name="S", contract=contract)
+    level = SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
+    Defect.objects.create(location=loc, description="Cracked", severity=level, category="Safety Related")
+    assert ("defect_category", "Defect category") in sources.DEFECT
+    assert rows.defects({"site_id": site.pk}).rows[0]["defect_category"] == "Safety Related"
+
+
 def test_unknown_round_is_refused():
     with pytest.raises(rows.ScopeError):
         rows.round_handover(0)

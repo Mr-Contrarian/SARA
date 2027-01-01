@@ -318,7 +318,7 @@ def copy_info(copy_id: int) -> dict:
     if template is not None:
         columns = [
             {"key": f.key, "label": f.label, "read_only": f.read_only, "required": f.required}
-            for f in template.fields.order_by("order", "id") if not f.hidden
+            for f in template.shown_fields(contract)
         ]
     data = b""
     if copy.file:

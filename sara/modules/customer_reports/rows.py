@@ -15,6 +15,7 @@ import sara.modules.reports.api as reports_api
 import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
+from sara.core import asset_filters as asset_filters_mod
 from sara.core.models import (
     Asset, ClassGroup, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, Site,
 )
@@ -39,6 +40,7 @@ class Data:
     client_id: int = 0
     notes: list[str] = field(default_factory=list)
     left_out: int = 0  # rows dropped by the template's row filter (4a5-1b brief 2.4)
+    missing: list = field(default_factory=list)  # assets lacking a detail their class code requires (4a5-2 brief 1.4)
 
 
 BLANK = "(blank)"
@@ -89,6 +91,22 @@ def _roots() -> dict[int, ClassGroup]:
     return out
 
 
+# (word shown, asset field role) of the details a client's class code can require (brief 1.4)
+REQUIRED_ROLES = [("barcode", "barcode"), ("make", "manufacturer"), ("model", "model"), ("serial", "serial")]
+
+
+def _required_of(code) -> set:
+    flags = {"barcode": code.barcode_required, "make": code.make_required, "model": code.model_required,
+             "serial": code.serial_required}
+    return {word for word, on in flags.items() if on}
+
+
+def missing_list(rows: list[dict]) -> list[dict]:
+    """The kept asset rows that lack a required detail: asset ref, site ref, class, what is missing."""
+    return [{"asset_ref": r["asset_ref"], "site_ref": r.get("_site_ref", ""), "class": r["class"],
+             "missing": ", ".join(r["_missing"])} for r in rows if r.get("_missing")]
+
+
 class AssetValues:
     """Asset-source values for assets of one client, with the lookups done once."""
 
@@ -103,11 +121,19 @@ class AssetValues:
         codes = list(ClientClassCode.objects.filter(client_id=client_id))
         self.by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
         self.by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
+        self.required_class = {c.asset_class_id: _required_of(c) for c in codes if c.asset_class_id}
+        self.required_group = {c.class_group_id: _required_of(c) for c in codes if c.class_group_id}
         self.frequency_codes = list(Frequency.objects.order_by("months").values_list("code", flat=True))
 
     def role(self, asset, role) -> str:
         key = self.role_key.get(role)
         return text_of((asset.values or {}).get(key)) if key else ""
+
+    def missing_details(self, asset, root) -> list[str]:
+        """Details the asset's class code requires and the asset lacks: the class's own code row, else the
+        subsystem's (brief 1.4)."""
+        required = self.required_class.get(asset.asset_class_id) or self.required_group.get(root.pk) or ()
+        return [word for word, role in REQUIRED_ROLES if word in required and not self.role(asset, role).strip()]
 
     def values(self, asset, wos: list[dict], last_serviced=None) -> dict:
         loc, site = asset.location, asset.site
@@ -126,6 +152,8 @@ class AssetValues:
             "last_serviced": last_serviced or "",
             "_loc": (site.name, (loc.level1, loc.level2, loc.level3, loc.level4)),
             "_wos": [w["client_wo"] for w in wos if w["client_wo"]],
+            "_missing": self.missing_details(asset, root),
+            "_site_ref": self.role(asset, "site_ref"),
         }
         for f in self.fields:
             row[f"field:{f.key}"] = text_of((asset.values or {}).get(f.key))
@@ -219,17 +247,18 @@ def round_handover(round_id: int, leave_out=None) -> Data:
         rows.append(row)
     rows, dropped = leave_out_rows(rows, leave_out)
     return Data(rows, _header(rows, rnd.site, rnd.contract, rnd.period_label, rnd.contract.client),
-                (rnd.site.code, rnd.period_label), rnd.site.client_id, left_out=dropped)
+                (rnd.site.code, rnd.period_label), rnd.site.client_id, left_out=dropped, missing=missing_list(rows))
 
 
 # -- asset register -------------------------------------------------------------------------------
-def asset_register(site_id: int, contract_id=None, leave_out=None) -> Data:
+def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters=None) -> Data:
     site = Site.objects.select_related("client").filter(pk=site_id).first()
     if site is None:
         raise ScopeError("That site does not exist.")
     contract = Contract.objects.filter(pk=contract_id).first() if contract_id else None
     assets = _sorted_assets(Asset.objects.filter(site_id=site_id).select_related(
         "location", "site", "asset_class__group"))
+    assets = asset_filters_mod.apply(assets, asset_filters or {})
     frequencies = list(Frequency.objects.values_list("pk", flat=True))
     wos = rules_api.asset_work_orders(
         site_id, _wo_items(assets), frequencies, date.today(), contract_id=contract_id)
@@ -238,7 +267,7 @@ def asset_register(site_id: int, contract_id=None, leave_out=None) -> Data:
     rows = [av.values(a, wos.get(a.pk, []), served.get(a.pk)) for a in assets]
     rows, dropped = leave_out_rows(rows, leave_out)
     return Data(rows, _header(rows, site, contract, "", site.client, use_last=True), (site.code, date.today().isoformat()),
-                site.client_id, left_out=dropped)
+                site.client_id, left_out=dropped, missing=missing_list(rows))
 
 
 # -- defects --------------------------------------------------------------------------------------
@@ -280,7 +309,7 @@ def defects(scope: dict, leave_out=None) -> Data:
         else:
             wo_list = []
         row.update({
-            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name,
+            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name, "defect_category": d.category,
             "severity_rank": d.severity.rank, "defect_status": d.status,
             "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
             "material_required": d.material_required, "plant_required": d.plant_required,
@@ -428,7 +457,7 @@ def build(kind: str, scope: dict, leave_out=None) -> Data:
     if kind == kinds.ROUND_HANDOVER:
         return round_handover(scope.get("round_id"), leave_out)
     if kind == kinds.ASSET_REGISTER:
-        return asset_register(scope.get("site_id"), scope.get("contract_id"), leave_out)
+        return asset_register(scope.get("site_id"), scope.get("contract_id"), leave_out, scope.get("asset_filters"))
     if kind == kinds.DEFECTS:
         return defects(scope, leave_out)
     if kind == kinds.BILLING_SUMMARY:

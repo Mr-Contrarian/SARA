@@ -239,10 +239,14 @@ def _bare(exc) -> str:
 
 def _similar(exc):
     """Other unresolved exceptions of the same return, kind and message (after the row prefix), rows not skipped."""
-    bare = _bare(exc)
+    key = _like(exc)
     return [e for e in ReturnException.objects.filter(
         return_ref_id=exc.return_ref_id, kind=exc.kind, resolution="", row__skipped=False
-    ).exclude(pk=exc.pk).select_related("row") if _bare(e) == bare]
+    ).exclude(pk=exc.pk).select_related("row") if _like(e) == key]
+
+
+def _like(exc):
+    return (exc.kind, ev_mod.look_alike_key(exc.kind, _bare(exc), exc.column_key))
 
 
 def _set(exc, action, picked_id, user):
@@ -283,7 +287,7 @@ def resolve(exception_id: int, action: str, user, picked_id: int | None = None,
     with acting_user(user), transaction.atomic():
         _set(exc, action, picked_id, user)
         done = 1
-        if apply_to_similar and action != "skip_row":
+        if apply_to_similar:
             valid, chosen = {}, []  # pick choices depend only on kind and sheet: ask once per pair
             for other in _similar(exc):
                 if action not in other.actions:
@@ -310,8 +314,8 @@ def similar_counts(return_id: int) -> dict[int, int]:
     groups = {}
     for e in rows:
         if e.pk in open_:
-            groups[(e.kind, _bare(e))] = groups.get((e.kind, _bare(e)), 0) + 1
-    return {e.pk: groups[(e.kind, _bare(e))] - 1 if e.pk in open_ else 0 for e in rows}
+            groups[_like(e)] = groups.get(_like(e), 0) + 1
+    return {e.pk: groups[_like(e)] - 1 if e.pk in open_ else 0 for e in rows}
 
 
 def similar_count(exception_id: int) -> int:
@@ -364,7 +368,7 @@ def pick_choices(exception_id: int) -> list[dict]:
 NO_ACCESS = RoundResult.Result.NOT_TESTED_ACCESS
 NO_ACCESS_ONLY_FAIL = "Only a failed row can be changed to no access."
 DEFECT_KEYS = (
-    "defect_description", "defect_severity", "defect_material", "defect_labour", "defect_plant",
+    "defect_description", "defect_severity", "defect_category", "defect_material", "defect_labour", "defect_plant",
     "defect_needs_inspection")
 
 
@@ -518,6 +522,8 @@ def fix_inputs(return_id: int) -> dict[int, list[dict]]:
             return result_values()
         if key == "defect_severity":
             return [s.name for s in sorted(ctx.levels.values(), key=lambda s: s.rank)]
+        if key == "defect_category" and ctx.categories:
+            return list(ctx.categories.values())
         if fld is not None and fld.type == Field.Type.LIST and fld.value_list_id:
             if fld.value_list_id not in lists:
                 lists[fld.value_list_id] = list(fld.value_list.items.filter(retired_at__isnull=True)
@@ -666,6 +672,27 @@ def _changes_asset(ev) -> bool:
     return bool(ev.changes or ev.set_values or ev.clear_values or ev.parent_barcode is not None)
 
 
+def _preview(row, site_key: str) -> dict:
+    """What the row says, for the exceptions panel: its cells as stored (4a5-1e corrections included) and, when the
+    row is matched, its asset. Uses only what the caller already loaded (row, row.asset, its location and class)."""
+    cells, asset = row.cells or {}, row.asset
+
+    def text(key):
+        return str(cells.get(key) or "").strip()
+
+    levels = [text(k) for k in ev_mod.LEVEL_KEYS]
+    cls = text("asset_class").split(" / ")[-1].strip() or (asset.asset_class.name if asset else "")
+    return {
+        "asset_ref": (asset.asset_ref if asset else "") or text("asset_ref"),
+        "site_ref": (text(site_key) or (str((asset.values or {}).get(site_key) or "").strip() if asset else ""))
+        if site_key else "",
+        "asset_class": cls,
+        "location": " / ".join(p for p in levels if p) or (" / ".join(asset.location.path()) if asset else ""),
+        "result": text("result"), "defect_description": text("defect_description"),
+        "tech_notes": text("tech_notes"), "defect_severity": text("defect_severity"),
+    }
+
+
 def review(return_id: int) -> dict:
     ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
     evals = ev_mod.evaluate(ret)  # also merges the provider kinds into RANK
@@ -681,13 +708,16 @@ def review(return_id: int) -> dict:
     for rule_id, nums in rules_api.round_numbers(ret.copy.round_id).items():  # the round's own numbers (4a5-1)
         if rule_id in rules:
             rules[rule_id] = {**rules[rule_id], **nums}
+    site_field = core_fields.field_for_role("site_ref")
+    site_key = site_field.key if site_field else ""
     exceptions = [{
+        "preview": _preview(e.row, site_key),
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
         "row_id": e.row_id,
         "actions": e.actions if e.kind in ev_mod.KINDS else ev_mod.actions_for(e.kind),
         "resolution": e.resolution, "picked_id": e.picked_id,
     } for e in sorted(
-        ret.exceptions.select_related("row"),
+        ret.exceptions.select_related("row__asset__location", "row__asset__asset_class"),
         key=lambda e: (order.get(e.row.sheet, 99), e.row.row_number, ev_mod.rank(e.kind), e.pk))]
     new_assets, changes, results, defects, removals, changed = [], [], [], [], [], set()
     reported = set()
@@ -720,6 +750,7 @@ def review(return_id: int) -> dict:
             defects.append({
                 **where, "asset_ref": ref, "description": ev.defect["description"],
                 "severity": SeverityLevel.objects.get(pk=ev.defect["severity_id"]).name,
+                "category": ev.defect["category"],
                 "material": ev.defect["material"], "labour": ev.defect["labour"], "plant": ev.defect["plant"],
                 "needs_inspection": ev.defect["needs_inspection"]})
         if ev.result == ev_mod.REMOVED and ev.asset is not None:
@@ -856,7 +887,7 @@ def _apply(ret, evals, user):
         if e.defect:
             Defect.objects.create(
                 asset=e.asset, location_id=e.asset.location_id, round=rnd, description=e.defect["description"],
-                severity_id=e.defect["severity_id"], material_required=e.defect["material"],
+                severity_id=e.defect["severity_id"], category=e.defect["category"], material_required=e.defect["material"],
                 labour_required=e.defect["labour"], plant_required=e.defect["plant"],
                 needs_inspection=e.defect["needs_inspection"])
             counts["defects"] += 1

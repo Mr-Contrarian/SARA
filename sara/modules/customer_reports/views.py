@@ -6,6 +6,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils.text import get_valid_filename
 
+from sara.core import asset_filters
 from sara.core.models import Contract, Round, Site
 from sara.core.roles import require_perm
 
@@ -38,6 +39,8 @@ def scope_from(kind: str, source) -> dict:
     if not site:
         return {}
     scope = {"site_id": site, "contract_id": _int(source, "contract")}
+    if kind == kinds.ASSET_REGISTER:
+        scope["asset_filters"] = asset_filters.parse(source)
     if kind == kinds.DEFECTS:
         scope.update(group_id=_int(source, "group"), building=source.get("building", ""),
                      status=source.get("status") or "open", max_rank=_int(source, "priority"))
@@ -62,7 +65,7 @@ def _context(request, source, error="", report=None):
     ctx = {"kinds": kinds.KIND_CHOICES, "kind": kind, "kind_label": kinds.KIND_LABELS.get(kind, ""),
            "scope": scope, "templates": templates, "template_id": _int(source, "template"), "error": error,
            "report": report, "values": {k: source.get(k, "") for k in (
-               "round", "site", "contract", "group", "building", "status", "priority")}}
+               "round", "site", "contract", "group", "building", "status", "priority", *asset_filters.PARAMS)}}
     if kind in ROUND_KINDS:
         ctx["rounds"] = [(r.pk, str(r)) for r in Round.objects.select_related("site", "contract").filter(
             status__in=[Round.Status.APPROVED, Round.Status.CLOSED]).order_by("site__code", "period_label")]
@@ -72,6 +75,22 @@ def _context(request, source, error="", report=None):
         ctx["sites"] = [(s.pk, f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
         ctx["contracts"] = [(c.pk, f"{c.number or c.pk} {c.name}") for c in Contract.objects.order_by("number")]
     return ctx
+
+
+@require_perm(CHANGE)
+def missing(request):
+    """The last fill's missing-required-details list as a CSV (4a5-2 brief 1.4)."""
+    import csv
+
+    fill_row = TemplateFill.objects.filter(pk=request.session.get(SESSION_KEY)).first()
+    items = (fill_row.report or {}).get("missing", []) if fill_row else []
+    resp = HttpResponse(content_type="text/csv")
+    resp["Content-Disposition"] = 'attachment; filename="missing-required-details.csv"'
+    out = csv.writer(resp)
+    out.writerow(["Asset ref", "Site asset ref", "Class", "Missing"])
+    for m in items:
+        out.writerow([m["asset_ref"], m["site_ref"], m["class"], m["missing"]])
+    return resp
 
 
 @require_perm(CHANGE)

@@ -32,9 +32,30 @@ def find_mapping(client, headings):
     return None
 
 
+def prepick(headings):
+    """{heading: target} for a new mapping: a heading whose text equals a target's label (trimmed, case-blind)
+    picks it, each target once; everything else is `ignore` (4a5-2 brief 3.2)."""
+    by_text = {}
+    for target, label in target_choices():
+        if target != DEFAULT_TARGET:
+            by_text.setdefault(label.strip().lower(), target)
+            by_text.setdefault(label.strip().lower().removeprefix("field:").strip(), target)
+    out, used = {}, set()
+    for h in headings:
+        target = by_text.get(h.strip().lower(), DEFAULT_TARGET)
+        if target in used:
+            target = DEFAULT_TARGET
+        used.add(target)
+        out[h] = target
+    return out
+
+
 def default_assignments(headings, mapping=None):
-    """{heading: target} for the map screen: the mapping's own targets, `ignore` for everything else."""
-    known = {c.heading: c.target for c in mapping.columns.all()} if mapping else {}
+    """{heading: target} for the map screen: the mapping's own targets, `ignore` for everything else; a new
+    mapping (none given) is pre-picked by heading text."""
+    if mapping is None:
+        return prepick(headings)
+    known = {c.heading: c.target for c in mapping.columns.all()}
     return {h: known.get(h, DEFAULT_TARGET) for h in headings}
 
 

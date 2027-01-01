@@ -60,7 +60,15 @@ def options(html, select_name):
     return re.findall(r"<option[^>]*>([^<]*)</option>", block)
 
 
-@pytest.mark.parametrize("page,ref_select", [("numbers", "subsystem"), ("completed", "site_ref_heading")])
+def assert_headings(html, ref_select):
+    if ref_select:
+        assert options(html, ref_select) == ["", "Barcode", "System", "Interval"]
+    else:  # the completed screen maps the site ref like any column (4a5-2 brief 3.3): no separate picker
+        assert 'name="site_ref_heading"' not in html
+        assert "<details>" in html and "ignored column" in html
+
+
+@pytest.mark.parametrize("page,ref_select", [("numbers", "subsystem"), ("completed", "")])
 def test_bad_heading_row_keeps_the_sheet_list_and_reload_reads_the_other_sheet(world, page, ref_select):  # noqa: F811
     rid = world["rid"]
     if page == "completed":
@@ -73,15 +81,16 @@ def test_bad_heading_row_keeps_the_sheet_list_and_reload_reads_the_other_sheet(w
     assert any(BAD in e for e in resp.context["errors"])
     assert options(html, "sheet") == ["Totals", "Site"]
     assert 'value="3"' in html
-    assert options(html, ref_select) == [""]
+    if ref_select:
+        assert options(html, ref_select) == [""]
     # choosing Site by GET
     html = c.get(base, {"t": url, "heading_row": 3, "sheet": "Site"}).content.decode()
     assert options(html, "sheet") == ["Totals", "Site"]
     assert "selected>Site<" in html.replace(" selected>", " selected>") or "<option selected>Site" in html
-    assert options(html, ref_select) == ["", "Barcode", "System", "Interval"]
+    assert_headings(html, ref_select)
     # a failed read with Site's name posted keeps it selected; reload of Site by POST reads it
     resp = c.post(f"{base}?t={url}", {"heading_row": 3, "sheet": "Site", "action": "reload", "form": "map"})
-    assert options(resp.content.decode(), ref_select) == ["", "Barcode", "System", "Interval"]
+    assert_headings(resp.content.decode(), ref_select)
     # a bad sheet keeps the chosen sheet selected on a failing POST
     html = c.post(f"{base}?t={url}", {"heading_row": 3, "sheet": "Totals", "action": "reload", "form": "map"}).content.decode()
     assert BAD in html and "<option selected>Totals" in html and options(html, "sheet") == ["Totals", "Site"]

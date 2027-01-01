@@ -15,5 +15,5 @@ class ValueInline(admin.TabularInline):
 
 @admin.register(CompletedMapping)
 class CompletedMappingAdmin(admin.ModelAdmin):
-    list_display = ("name", "client", "heading_row", "site_ref_heading")
+    list_display = ("name", "client", "heading_row")
     inlines = [ColumnInline, ValueInline]

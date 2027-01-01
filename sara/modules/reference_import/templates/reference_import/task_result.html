@@ -1,0 +1,10 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Task lists imported - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Result" %}
+<h1>Task lists imported {% help_icon "reference-import.import-task-lists" %}</h1>
+<p>{{ result.client }}: {{ result.new }} new list{{ result.new|pluralize }}, {{ result.replaced }} replaced, {{ result.unchanged }} unchanged, {{ result.kept }} left as they were (existing lists, Replace not ticked). {{ result.left_out }} row{{ result.left_out|pluralize }} left out, {{ result.inactive }} inactive.</p>
+<p><a class="btn" href="{% url 'reference_import:task_lists' %}">Import another</a></p>
+</div>
+{% endblock %}

@@ -17,6 +17,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from sara.core import fields as core_fields
+from sara.core.models import Field
 from sara.core.roles import require_perm
 
 import sara.modules.register_import.api as reader
@@ -149,11 +151,43 @@ def import_numbers(request, round_id):
 
 # ---- completed workbook (3) ----------------------------------------------------------------------
 
+ROUND_RESULT_KEYS = (
+    "result", "tech_initials", "date_serviced", "tech_notes", "defect_description", "defect_severity",
+    "defect_category", "defect_material", "defect_labour", "defect_plant", "defect_needs_inspection")
+ROUND_GROUP = "Round results"
+REGISTER_GROUP = "Register details (compared, changes need your accept)"
+
+
+def _labels():
+    """{key: label} of every column key a heading can fill: the copy's core labels, else the active field's."""
+    labels = {f.key: f.label for f in Field.objects.filter(active=True)}
+    return {key: rounds_api.core_label(key) or labels.get(key) or key for key in rounds_api.column_keys()}
+
+
 def _targets():
-    """(value, label) of the columns a heading can fill: every copy column key, labelled."""
-    out = [(IGNORE, "Ignore this column")]
-    for key in rounds_api.column_keys():
-        out.append((key, rounds_api.core_label(key) or key))
+    """[(group label, [(value, label)])]: round results first, then the register details (brief 3.1). The Ignore
+    choice is offered apart, first in every select."""
+    labels = _labels()
+    is_result = lambda k: k in ROUND_RESULT_KEYS or "work_order" in k  # noqa: E731
+    results = [(k, labels[k]) for k in ROUND_RESULT_KEYS if k in labels]
+    results += [(k, v) for k, v in labels.items() if "work_order" in k and k not in ROUND_RESULT_KEYS]
+    register = [(k, v) for k, v in labels.items() if not is_result(k)]
+    return [(ROUND_GROUP, results), (REGISTER_GROUP, register)]
+
+
+def _prepick(headings):
+    """{heading: key} for a new mapping: a heading whose text equals a target's label (trimmed, case-blind) or key
+    picks it. A key is taken once; anything else stays Ignore."""
+    by_text = {}
+    for key, label in _labels().items():
+        by_text.setdefault(label.strip().lower(), key)
+        by_text.setdefault(key.lower(), key)
+    out, used = {}, set()
+    for h in headings:
+        key = by_text.get(h.strip().lower())
+        if key and key not in used:
+            out[h] = key
+            used.add(key)
     return out
 
 
@@ -166,9 +200,9 @@ def _saved_mapping(client_id, headings):
     return None
 
 
-def _save_mapping(client_id, name, heading_row, site_ref_heading, column_keys, headings, value_map_rows):
+def _save_mapping(client_id, name, heading_row, column_keys, headings, value_map_rows):
     mapping, _ = CompletedMapping.objects.update_or_create(
-        client_id=client_id, name=name, defaults={"heading_row": heading_row, "site_ref_heading": site_ref_heading})
+        client_id=client_id, name=name, defaults={"heading_row": heading_row})
     mapping.columns.all().delete()
     mapping.value_maps.all().delete()
     for h in headings:
@@ -205,13 +239,12 @@ def import_completed(request, round_id):
         errors = exc.messages
     headings = sheet_data.headings if sheet_data else []
     saved = None
-    column_keys, site_ref_heading, value_map = {}, "", {}
+    column_keys, value_map = {}, {}
     if post and src.get("form") == "map":
         for i, h in enumerate(headings):
             target = src.get(f"target-{i}", "")
             if target:
                 column_keys[h] = target
-        site_ref_heading = src.get("site_ref_heading", "")
         i = 0
         while f"vsrc-{i}" in src:
             if src.get(f"vtarget-{i}"):
@@ -221,17 +254,23 @@ def import_completed(request, round_id):
         saved = _saved_mapping(rnd["client_id"], headings)
         if saved:
             column_keys = {c.heading: c.target for c in saved.columns.all() if c.target and c.heading in headings}
-            site_ref_heading = saved.site_ref_heading
             value_map = {v.source.lower(): v.target for v in saved.value_maps.all() if v.column_key == "result"}
+        else:
+            column_keys = _prepick(headings)
     result_heading = next((h for h, k in column_keys.items() if k == "result"), None)
     values = importer.distinct_values(sheet_data, result_heading) if sheet_data and result_heading else []
+    hide_ignored = src.get("hide_ignored") == "1" if src.get("hide_posted") else True
+    all_rows = [{"i": i, "heading": h, "target": column_keys.get(h, ""), "samples": ", ".join(_samples(sheet_data, h))}
+                for i, h in enumerate(headings)]
+    site_ref = core_fields.field_for_role("site_ref")
     ctx = {
         "rnd": rnd, "step": "map", "token": token, "name": name, "sheets": sheets, "sheet": sheet,
-        "heading_row": heading_row, "errors": errors, "saved": saved, "site_ref_heading": site_ref_heading,
+        "heading_row": heading_row, "errors": errors, "saved": saved,
         "service_date": src.get("service_date", ""), "default_initials": src.get("default_initials", ""),
-        "save_as": src.get("save_as", ""), "targets": _targets(),
-        "rows": [{"i": i, "heading": h, "target": column_keys.get(h, ""),
-                  "samples": ", ".join(_samples(sheet_data, h))} for i, h in enumerate(headings)],
+        "save_as": src.get("save_as", ""), "targets": _targets(), "hide_ignored": hide_ignored,
+        "site_ref_key": site_ref.key if site_ref else "", "site_ref_label": site_ref.label if site_ref else "",
+        "rows": [r for r in all_rows if r["target"] or not hide_ignored],
+        "ignored_rows": [r for r in all_rows if not r["target"]] if hide_ignored else [],
         "values": [{"i": i, "source": v, "target": value_map.get(v.lower(), "")} for i, v in enumerate(values)],
         "results": returns_api.result_values(), "headings": headings, **_crumbs(rnd, here),
     }
@@ -239,7 +278,7 @@ def import_completed(request, round_id):
     if sheet_data is not None and action in ("preview", "stage"):
         try:
             rows, summary = importer.build_rows(
-                sheet_data, column_keys=column_keys, site_ref_heading=site_ref_heading, value_map=value_map,
+                sheet_data, column_keys=column_keys, site_ref_heading="", value_map=value_map,
                 service_date=src.get("service_date", ""), default_initials=src.get("default_initials", ""),
                 site_id=rnd["site_id"], copy_asset_ids=rounds_api.copy_asset_ids(copy["id"]))
         except ValidationError as exc:
@@ -254,7 +293,7 @@ def import_completed(request, round_id):
                 else:
                     if src.get("save_as", "").strip():
                         _save_mapping(
-                            rnd["client_id"], src["save_as"].strip(), heading_row, site_ref_heading, column_keys,
+                            rnd["client_id"], src["save_as"].strip(), heading_row, column_keys,
                             headings, [("result", v["source"], value_map[v["source"].lower()]) for v in ctx["values"]])
                     _drop(request, token)
                     messages.success(request, "The completed workbook is staged for review.")

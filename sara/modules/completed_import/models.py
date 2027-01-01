@@ -12,7 +12,6 @@ class CompletedMapping(Timestamped):
     client = models.ForeignKey("core.Client", on_delete=models.CASCADE, related_name="completed_mappings")
     name = models.CharField(max_length=150)
     heading_row = models.PositiveIntegerField(default=1)
-    site_ref_heading = models.CharField(max_length=300, blank=True, default="")
 
     class Meta:
         ordering = ["client__code", "name"]

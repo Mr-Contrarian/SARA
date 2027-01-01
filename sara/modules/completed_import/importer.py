@@ -19,7 +19,8 @@ MAP_VALUES = "Map every result value first."
 ONE_COPY = "A completed workbook needs a round with one copy."
 NO_COPY = "Plan and allocate the round first."
 NO_SITE_REF_FIELD = "Set up a site asset ref field first (Setup > Fields, role Site asset ref)."
-NO_SITE_REF_HEADING = "Choose the heading that holds the site asset ref."
+def no_site_ref_heading(label: str) -> str:
+    return f"Map one column to {label}: it matches rows to assets."
 NO_NUMBER = {"", "na", "n/a", "-"}
 UNMATCHED_SHOWN = 20
 
@@ -141,8 +142,11 @@ def build_rows(sheet, *, column_keys: dict[str, str], site_ref_heading: str, val
     site_ref = core_fields.field_for_role("site_ref")
     if site_ref is None:
         raise ValidationError(NO_SITE_REF_FIELD)
+    derived = not site_ref_heading
+    if derived:  # the heading mapped to the site asset ref field is the match key (4a5-2 brief 3.3)
+        site_ref_heading = next((h for h, k in column_keys.items() if k == site_ref.key and h in sheet.headings), "")
     if not site_ref_heading or site_ref_heading not in sheet.headings:
-        raise ValidationError(NO_SITE_REF_HEADING)
+        raise ValidationError(no_site_ref_heading(site_ref.label))
     served = parse_service_date(service_date) if service_date else None
     if served is None:
         raise ValidationError(NO_DATE)
@@ -169,6 +173,8 @@ def build_rows(sheet, *, column_keys: dict[str, str], site_ref_heading: str, val
         ref_text = (row.cells.get(site_ref_heading) or "").strip()
         asset = by_ref.get(ref_text.lower()) if ref_text else None
         if asset is not None:
+            if derived:
+                cells.pop(site_ref.key, None)  # matched: the register's own value stays (no change to compare)
             summary["matched" if asset["asset_id"] in copy_asset_ids else "other_site_asset"] += 1
             rows.append({"number": row.number, "ref": asset["asset_ref"], "cells": cells})
         else:

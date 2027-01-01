@@ -12,11 +12,15 @@ The file is an .xlsx or .xlsm workbook. Macros never run. Formula cells give the
 
 ## Map the columns
 
-Every heading in the file is listed with three sample values. Choose what each one is: Level 1 to Level 4, Subsystem, Class, the client's group or class code, Rate variant, one of SARA's fields, or Ignore. Level 1 and Class are required. Save the mapping under a name; SARA reuses it for the client's next site when the new file has the same headings. Mapping is by heading text, never by column letter.
+Every heading in the file is listed with three sample values. Choose what each one is: Level 1 to Level 4, Subsystem, Class, the client's group or class code, Rate variant, one of SARA's fields, or Ignore. Level 1 and Class are required. Save the mapping under a name; SARA reuses it for the client's next site when the new file has the same headings. Mapping is by heading text, never by column letter. On a new mapping, a heading that is the same as a target's name (ignoring capitals and spacing) is picked for you, once per target. Ignored columns are folded away under Show ignored columns; they are still saved as Ignore. Untick Hide ignored columns and press Read to list them all.
 
 ## Resolve what does not match
 
 SARA reads every row and lists what it could not match. A class it does not know is answered with Use class (the spelling becomes a class alias) or Create class. A list value it does not know is answered with Use item or Add to the list; the answer is remembered on the mapping. An unknown manufacturer is added on import, or you can pick an existing one (it becomes a manufacturer alias). Create class and Add to the list need the right to change the class tree and the value lists; a Coordinator uses the existing ones.
+
+A subsystem the file names that SARA does not know is listed first, and answered with Use subsystem (pick an existing one) or Create subsystem (an Admin right; it makes a top-level group with that name, compared ignoring capitals and spacing, and never a second one). Once it is created in the answers, the classes under it can be created in the same pass; nothing is written until the import.
+
+Each section (classes, list values, manufacturers) has an Apply to all control above its table: pick an action and press the button, and every row that offers that action is set to it. It runs in the page, with no request, and each row keeps its own list for changes. With scripts off it does nothing and the row lists still work.
 
 ## Barcodes
 

@@ -5,9 +5,9 @@
   <tbody>
   {% for e in data.exceptions %}
     <tr data-exception="{{ e.id }}" data-kind="{{ e.kind }}">
-      <td>{{ e.sheet }}</td><td class="num">{{ e.row }}</td><td>{{ e.message }}</td><td>{{ e.resolution|default:"unresolved" }}</td>
+      <td>{{ e.sheet }}</td><td class="num">{{ e.row }}</td><td>{{ e.message }}{% if e.preview_line or e.preview_extra %}<div class="muted row-preview">{% if e.preview_line %}<div>{{ e.preview_line }}</div>{% endif %}{% for x in e.preview_extra %}<div title="{{ x.full }}">{{ x.label }}: {{ x.text }}</div>{% endfor %}</div>{% endif %}</td><td>{{ e.resolution|default:"unresolved" }}</td>
       {% if can_change %}<td>
-        {% for b in e.buttons %}<form method="post" action="{% url 'returns:resolve' e.id %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="{{ b.action }}">{% if e.similar and b.action != "skip_row" %}<label><input type="checkbox" name="apply_to_similar" value="1"> Also apply to {{ e.similar }} like this</label> {% endif %}<button type="submit" class="btn">{{ b.label }}</button></form>{% endfor %}
+        {% for b in e.buttons %}<form method="post" action="{% url 'returns:resolve' e.id %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="{{ b.action }}">{% if e.similar %}<label><input type="checkbox" name="apply_to_similar" value="1"> Also apply to {{ e.similar }} like this</label> {% endif %}<button type="submit" class="btn">{{ b.label }}</button></form>{% endfor %}
         {% if e.choices %}<form method="post" action="{% url 'returns:resolve' e.id %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="pick">
           <select name="picked_id" aria-label="Choice">{% for c in e.choices %}<option value="{{ c.id }}"{% if c.id == e.picked_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
           {% if e.similar %}<label><input type="checkbox" name="apply_to_similar" value="1"> Also apply to {{ e.similar }} like this</label> {% endif %}
