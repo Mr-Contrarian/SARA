@@ -140,7 +140,7 @@ def test_screen_end_to_end(client, world):
             "col_task_no": "TaskNo", "col_task_text": "Task Description", "col_active": "Active Task"}
     page = client.post(url, {**post, "action": "resolve"}).content.decode()
     assert "Card Readers" in page and "Frequencies" in page
-    assert f'value="{reader.pk}" checked' in page and f'value="{lens.pk}" checked' not in page  # pre-ticked by name
+    assert f'name="cls_0" value="{reader.pk}" checked' in page and f'name="cls_0" value="{lens.pk}" checked' not in page  # pre-ticked by name
     pick = {**post, "resolve_posted": "1", "freq_0": Frequency.objects.get(months=6).pk,
             "freq_1": Frequency.objects.get(months=12).pk, "cls_0": [reader.pk]}
     page = client.post(url, {**pick, "action": "preview"}).content.decode()

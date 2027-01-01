@@ -1,4 +1,6 @@
 """Stage 4b-1 section 1.5: tree list component (add child, edit, sibling-only order, Move to... with impact)."""
+import re
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -136,7 +138,9 @@ def test_move_cycle_is_refused(client, world):
     world["top"].refresh_from_db()
     assert world["top"].parent is None
     # the offered parents never include the node or anything under it
-    assert f'<option value="{world["c"].pk}"' not in client.get(f"{URL}?move=g{world['top'].pk}").content.decode()
+    page = client.get(f"{URL}?move=g{world['top'].pk}").content.decode()
+    target = re.search(r'<select name="to">(.*?)</select>', page, re.S).group(1)  # the parent picker only
+    assert f'<option value="{world["c"].pk}"' not in target
 
 
 def test_move_name_clash_is_refused(client, world):
