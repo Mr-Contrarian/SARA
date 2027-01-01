@@ -17,6 +17,7 @@ from django.db import connection, transaction
 from django.test import override_settings
 from openpyxl import load_workbook
 
+from django.contrib.messages import get_messages
 from sara.core.models import AuditEntry, Asset, Contract, Defect, Frequency, Location, Round, Site
 from sara.modules.billing import api as billing_api
 from sara.modules.billing.models import BillingLine
@@ -1620,4 +1621,91 @@ def test_16_setup_in_shell(world, client):
     post("/setup/company/", {"name": "Step16 Co", "quote_prefix": "Q-", "quote_validity_days": 30})
     assert CompanyDetails.load().name == "Step16 Co"
     assert "Step16 Co" in client.get("/").content.decode()
+    assert not any(u.startswith("/admin/") for u in seen)
+
+
+def test_17_contracts_in_shell(world, client):
+    """Stage 4b-2. A non-superuser Admin and a non-superuser Coordinator do the Stage 1 acceptance and the Stage 2b
+    site setup through shell URLs, then generate a round workbook. Nothing goes to /admin/.
+
+    Admin: a class tree (System > Sub-system > Step17 Camera class), a frequency 3M is reused from the seed if present.
+    Coordinator: client, contract, 2 sites with level names, a location tree, an asset, rates, a work order rule,
+    a labour role rate, then plan, allocate and generate.
+    By hand this is the whole of 'set a customer up'; the class task list is the one thing with no create screen
+    (stage 4b-1 edits a list that exists), so it is created as data, not through a request."""
+    from django.contrib.auth.models import Group
+
+
+    from sara.core.models import AssetClass, ClassGroup, Client, SeverityScale
+    from sara.modules.class_library.models import TaskList
+    from sara.modules.pricing.models import RateLine
+    from sara.modules.work_order_rules.models import WorkOrderRule
+
+    User = get_user_model()
+    admin = User.objects.create_user("s17_admin", password="***")
+    admin.groups.add(Group.objects.get(name="Admin"))
+    coord = User.objects.create_user("s17_coord", password="***")
+    coord.groups.add(Group.objects.get(name="Coordinator"))
+    assert not admin.is_superuser and not coord.is_superuser
+    seen = []
+
+    def post(url, data):
+        seen.append(url)
+        r = client.post(url, data)
+        assert r.status_code in (200, 302), (url, r.status_code)
+        assert r.status_code == 302, (url, data, r.content.decode()[-1500:])
+        return r
+
+    client.force_login(admin)
+    tree = "/class-library/class-tree/"
+    post(tree, {"_action": "add_child", "kind": "group", "name": "Step17 System"})
+    system = ClassGroup.objects.get(name="Step17 System")
+    post(tree, {"_action": "add_child", "kind": "group", "parent": system.pk, "name": "Step17 Sub-system"})
+    sub = ClassGroup.objects.get(name="Step17 Sub-system")
+    post(tree, {"_action": "add_child", "kind": "leaf", "parent": sub.pk, "name": "Step17 Camera class"})
+    camera = AssetClass.objects.get(name="Step17 Camera class")
+    f3 = Frequency.objects.filter(code="3M").first() or Frequency.objects.create(code="3M", months=3)
+    TaskList.objects.create(asset_class=camera, frequency=f3, site=None, tasks=["Check view", "Clean lens"])
+
+    client.logout()
+    client.force_login(coord)
+    post("/contracts/clients/", {"_action": "panel", "pk": "new", "code": "S17", "name": "Step17 Client"})
+    cl = Client.objects.get(code="S17")
+    preset = SeverityScale.objects.filter(is_preset=True).first()
+    post("/setup/severity-scales/", {"_action": "add", "name": "S17 Scale", "source_preset": preset.pk})
+    scale = SeverityScale.objects.get(name="S17 Scale")
+    post("/contracts/contracts/", {"_action": "panel", "pk": "new", "client": cl.pk, "number": "S17-001",
+                                   "name": "Step17 contract", "status": "active", "gst_setting": "exclusive",
+                                   "severity_scale": scale.pk})
+    scale.refresh_from_db()
+    assert scale.contract.number == "S17-001"
+    contract = Contract.objects.get(number="S17-001")
+    for code in ("S17A", "S17B"):
+        post("/contracts/sites/", {"_action": "panel", "pk": "new", "client": cl.pk, "code": code, "name": f"Site {code}",
+                                   "level1_name": "Building", "level2_name": "Floor", "level3_name": "Room",
+                                   "ref_prefix": code})
+    site = Site.objects.get(code="S17A")
+    assert (site.level1_name, site.level2_name) == ("Building", "Floor")
+    post(f"/contracts/locations/?site={site.pk}", {"_action": "add", "level1": "Main building", "level2": "Ground floor"})
+    ground = Location.objects.get(site=site, level1="Main building", level2="Ground floor")
+    post("/contracts/assets/", {"_action": "panel", "pk": "new", "site": site.pk, "asset_class": camera.pk,
+                                "location": ground.pk})
+    assert Asset.objects.filter(site=site, asset_class=camera).count() == 1
+    post("/pricing/rate-lines/", {"_action": "add", "contract": contract.pk, "kind": "service",
+                                  "asset_class": camera.pk, "frequency": f3.pk, "unit_price": "12.50"})
+    assert RateLine.objects.filter(contract=contract).exists()
+    post("/work-order-rules/", {"_action": "add", "contract": contract.pk, "site": site.pk, "class_group": sub.pk,
+                                "frequency": f3.pk, "client_wo": "WO-17", "valid_from": "2027-01-01",
+                                "billable": "on", "billing_mode": "per_asset"})
+    assert WorkOrderRule.objects.filter(contract=contract, client_wo="WO-17").exists()
+
+    post("/rounds/new/", {"site": site.pk, "contract": contract.pk, "period_label": "S17 2027", "frequencies": ["3M"],
+                          "planned_start": "2027-03-01", "planned_end": "2027-03-31"})
+    rnd = Round.objects.get(period_label="S17 2027")
+    post(f"/rounds/{rnd.pk}/allocate/", {"copies": "1", "technicians-0": "AA", "by-0": "all"})
+    shown = post(f"/rounds/{rnd.pk}/generate/", {})
+    copy = WorkbookCopy.objects.filter(round=rnd).first()
+    msgs = [str(m) for m in get_messages(shown.wsgi_request)]
+    assert copy is not None and copy.file, msgs
+    assert client.get(f"/rounds/copy/{copy.pk}/download/").status_code == 200
     assert not any(u.startswith("/admin/") for u in seen)

@@ -1,10 +1,11 @@
 """Side-panel forms of the Contracts section (stage 4b-2 section 1)."""
 from django import forms
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import format_html
 
 from .admin import AssetForm
-from .models import Asset, Client, Contract, Location, Site
+from .models import Asset, Client, Contract, Location, SeverityScale, Site
 
 
 class ClientForm(forms.ModelForm):
@@ -19,11 +20,30 @@ class ContractForm(forms.ModelForm):
         fields = ("client", "number", "name", "status", "gst_setting", "require_client_ref",
                   "defect_category_list")
 
+    severity_scale = forms.ModelChoiceField(
+        SeverityScale.objects.none(), required=False, label="Severity scale",
+        help_text="Choose an unused copy of a preset; a scale already on a contract is changed on its own screen.")
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["require_client_ref"].label = "Require client reference to issue"
         self.fields["defect_category_list"].label = "Defect category list"
+        current = getattr(self.instance, "severity_scale", None) if self.instance.pk else None
+        free = Q(contract__isnull=True, is_preset=False)
+        self.fields["severity_scale"].queryset = SeverityScale.objects.filter(free | Q(pk=current.pk) if current else free)
+        self.fields["severity_scale"].initial = current
         self.extra_html = self._scale_html()
+
+    def _save_m2m(self):  # the scale lives on SeverityScale.contract; attach it once the contract is saved
+        super()._save_m2m()
+        chosen = self.cleaned_data.get("severity_scale")
+        current = getattr(self.instance, "severity_scale", None)
+        if chosen and chosen != current:
+            if current:
+                current.contract = None
+                current.save()
+            chosen.contract = self.instance
+            chosen.save()
 
     def _scale_html(self):
         scale = getattr(self.instance, "severity_scale", None) if self.instance.pk else None

@@ -120,3 +120,26 @@ def test_asset_move_moves_contents(client):
     assert r.status_code == 302
     box.refresh_from_db()
     assert box.location_id == dest.pk
+
+
+def test_contract_panel_attaches_and_swaps_a_severity_scale(client):
+    """Stage 4b-2 step 17 needs a scale on a contract through the shell: the panel lists unused copies only."""
+    from sara.core.models import SeverityScale
+
+    login(client)
+    cl = Client.objects.create(code="SC1", name="Scale client")
+    preset = SeverityScale.objects.create(name="SC preset", is_preset=True)
+    one = SeverityScale.objects.create(name="SC one", source_preset=preset)
+    two = SeverityScale.objects.create(name="SC two", source_preset=preset)
+    body = {"_action": "panel", "pk": "new", "client": cl.pk, "number": "SC-1", "name": "SC contract",
+            "status": "active", "gst_setting": "exclusive"}
+    assert client.post("/contracts/contracts/", {**body, "severity_scale": preset.pk}).status_code == 200  # preset refused
+    assert client.post("/contracts/contracts/", {**body, "severity_scale": one.pk}).status_code == 302
+    one.refresh_from_db()
+    contract = one.contract
+    assert contract.number == "SC-1"
+    r = client.post("/contracts/contracts/", {**body, "pk": contract.pk, "severity_scale": two.pk})
+    assert r.status_code == 302
+    one.refresh_from_db()
+    two.refresh_from_db()
+    assert one.contract is None and two.contract == contract

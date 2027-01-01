@@ -136,3 +136,19 @@ def test_menu_has_one_admin_link(client, settings):
     declared = [e["url"] for _, e in registry.declared_menus() if str(e["url"]).startswith("admin:")]
     assert declared == ["admin:index"]
     assert reverse("users") == "/admin-area/users/"
+
+
+@pytest.mark.parametrize("role", ["Admin", "Coordinator", "Viewer"])
+def test_every_menu_entry_except_system_administration_is_off_admin(client, role):
+    """The stage 4b accept: no entry of any role's menu resolves to /admin/ but System administration."""
+    user = login(client, role, name=f"menu-{role}")
+    entries = [e for s in registry.menu(user) for e in s["entries"]]
+    assert entries
+    assert [e["label"] for e in entries if e["admin"]] in ([], ["System administration"])
+    for e in entries:
+        if not e["admin"]:
+            assert not e["url"].startswith("/admin/")
+    for s in registry.menu(user):  # and each linked page opens for that role
+        for e in s["entries"]:
+            if not e["admin"] and "?" not in e["url"]:
+                assert client.get(e["url"]).status_code in (200, 302), (role, e)
