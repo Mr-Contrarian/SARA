@@ -15,6 +15,7 @@ urlpatterns = [
     path("register-import/", include("sara.modules.register_import.urls")),
     path("completed-import/", include("sara.modules.completed_import.urls")),
     path("reference-import/", include("sara.modules.reference_import.urls")),
+    path("packages/", include("sara.modules.packages.urls")),
     path("", include("sara.core.urls")),
 ]
 

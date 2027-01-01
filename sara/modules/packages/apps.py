@@ -7,7 +7,10 @@ class PackagesConfig(AppConfig):
     verbose_name = "Setup packages"
     sara_module = {
         "name": "Setup packages",
-        "menu": [],
+        "menu": [
+            {"section": "setup", "label": "Export package", "url": "packages:export", "perm": "core.change_field"},
+            {"section": "setup", "label": "Import package", "url": "packages:import", "perm": "core.change_field"},
+        ],
         "help_pages": ["packages"],
         "report_providers": [],
         "exception_providers": [],
