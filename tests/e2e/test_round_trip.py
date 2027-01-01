@@ -1553,3 +1553,71 @@ def test_15_reference_sheets(world, client, tmp_path):
     finally:
         contract.defect_category_list = None
         contract.save()
+
+
+def test_16_setup_in_shell(world, client):
+    """Stage 4b-1. An Admin-role user (not a superuser) sets up through shell URLs only, and nothing goes to /admin/.
+
+    By hand: a class tree of three levels (Step16 System > Step16 Sub-system > Step16 Camera class); a value list
+    `Step16 Colours` in group `Step16 Lists` with items red, green, blue reordered to blue, red, green; a list field
+    `step16-colour` using it, restricted to the Step16 Sub-system; a frequency 5M; a severity scale `Step16 Scale` with
+    four levels ranked 1 to 4; a technician ZZ; and the company name `Step16 Co`, which shows in the header."""
+    from django.contrib.auth.models import Group
+
+    from sara.core.models import (AssetClass, ClassGroup, CompanyDetails, Field, SeverityScale, Technician, ValueList,
+                                  ValueListGroup)
+
+    user = get_user_model().objects.create_user("s16_admin", password="***")
+    # The brief names a coordinator, but spec 2 (roles.ADMIN_ONLY) reserves the class tree, fields and value lists
+    # for Admin. A non-superuser Admin is used; widening the role is Caleb's decision.
+    user.groups.add(Group.objects.get(name="Admin"))
+    assert not user.is_superuser
+    client.force_login(user)
+    seen = []
+
+    def post(url, data, fetch=False):
+        seen.append(url)
+        return client.post(url, data, HTTP_X_REQUESTED_WITH="fetch") if fetch else client.post(url, data)
+
+    tree = "/class-library/class-tree/"
+    post(tree, {"_action": "add_child", "kind": "group", "name": "Step16 System"})
+    system = ClassGroup.objects.get(name="Step16 System")
+    post(tree, {"_action": "add_child", "kind": "group", "parent": system.pk, "name": "Step16 Sub-system"})
+    sub = ClassGroup.objects.get(name="Step16 Sub-system")
+    post(tree, {"_action": "add_child", "kind": "leaf", "parent": sub.pk, "name": "Step16 Camera class"})
+    assert AssetClass.objects.get(name="Step16 Camera class").group == sub and sub.parent == system
+
+    post("/class-library/value-lists/groups/", {"_action": "add", "name": "Step16 Lists"})
+    vgroup = ValueListGroup.objects.get(name="Step16 Lists")
+    post("/class-library/value-lists/", {"_action": "add", "group": vgroup.pk, "key": "step16-colours",
+                                         "name": "Step16 Colours"})
+    vlist = ValueList.objects.get(key="step16-colours")
+    items = f"/class-library/value-lists/{vlist.pk}/"
+    for v in ("red", "green", "blue"):
+        post(items, {"_action": "add", "value": v})
+    by_value = {i.value: i.pk for i in vlist.items.all()}
+    order = [by_value["blue"], by_value["red"], by_value["green"]]
+    assert post(items, {"_action": "reorder", "ids": ",".join(map(str, order))}, fetch=True).status_code == 200
+    assert [i.value for i in vlist.items.all()] == ["blue", "red", "green"]
+
+    post("/class-library/fields/", {"_action": "add", "key": "step16-colour", "label": "Step16 colour", "type": "list",
+                                    "value_list": vlist.pk, "audience": "customer", "applies_to_groups": [sub.pk]})
+    assert list(Field.objects.get(key="step16-colour").applies_to_groups.all()) == [sub]
+
+    post("/class-library/frequencies/", {"_action": "add", "code": "5M", "months": 5})
+    assert Frequency.objects.filter(code="5M", months=5).exists()
+
+    post("/setup/severity-scales/", {"_action": "add", "name": "Step16 Scale"})
+    scale = SeverityScale.objects.get(name="Step16 Scale")
+    for rank in (1, 2, 3, 4):
+        post(f"/setup/severity-scales/{scale.pk}/", {"_action": "add", "rank": rank, "name": f"Level {rank}",
+                                                     "target_response_hours": rank * 8})
+    assert [lv.rank for lv in scale.levels.all()] == [1, 2, 3, 4]
+
+    post("/setup/technicians/", {"_action": "add", "initials": "ZZ", "name": "Zed Zed"})
+    assert Technician.objects.filter(initials="ZZ").exists()
+
+    post("/setup/company/", {"name": "Step16 Co", "quote_prefix": "Q-", "quote_validity_days": 30})
+    assert CompanyDetails.load().name == "Step16 Co"
+    assert "Step16 Co" in client.get("/").content.decode()
+    assert not any(u.startswith("/admin/") for u in seen)

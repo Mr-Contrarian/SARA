@@ -9,6 +9,7 @@
 </div>
 {% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
 <p class="list-note muted" role="status" id="list-note" hidden></p>
+<p class="muted">Change a cell in place, drag to reorder {% help_icon "getting-around.setup-lists" %}</p>
 {% if filters_html %}<div class="filters">{{ filters_html }}</div>{% endif %}
 {% include "sara/_chooser.html" %}
 {% if add_row %}<form method="post" id="add-form" data-add>{% csrf_token %}<input type="hidden" name="_action" value="add"></form>{% endif %}
