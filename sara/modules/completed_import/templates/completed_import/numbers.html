@@ -10,6 +10,7 @@
 <form method="post">{% csrf_token %}
   <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
   <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <button type="submit" name="action" value="reload" class="btn">Read sheet</button>
   <label>Subsystem column <select name="subsystem"><option value=""></option>{% for h in headings %}<option{% if h == cols.subsystem %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
   <label>Frequency column <select name="frequency"><option value=""></option>{% for h in headings %}<option{% if h == cols.frequency %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
   <label>Client WO column <select name="client"><option value=""></option>{% for h in headings %}<option{% if h == cols.client %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>

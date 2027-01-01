@@ -76,10 +76,10 @@ def _crumbs(rnd, here):
                        (rnd["label"], reverse("rounds:round_detail", args=[rnd["id"]]))], "crumb_here": here}
 
 
-def _read(data, name, sheet, heading_row):
+def _sheets(data, requested):
+    """Every sheet name, and the one to show: the requested sheet if it exists, else the first."""
     sheets = reader.sheet_names(data)
-    sheet = sheet if sheet in sheets else sheets[0]
-    return sheets, sheet, reader.read(data, sheet, heading_row)
+    return sheets, requested if requested in sheets else sheets[0]
 
 
 def _upload_step(request, rnd, template, here, extra=None):
@@ -117,12 +117,12 @@ def import_numbers(request, round_id):
         return _upload_step(request, rnd, "completed_import/numbers.html", "Import numbers")
     src = request.POST if request.method == "POST" else request.GET
     heading_row = _int(src.get("heading_row"), 1) or 1
-    errors, sheet_data, sheets = [], None, []
+    errors, sheet_data = [], None
+    sheets, sheet = _sheets(data, src.get("sheet", ""))
     try:
-        sheets, sheet, sheet_data = _read(data, name, src.get("sheet", ""), heading_row)
+        sheet_data = reader.read(data, sheet, heading_row)
     except ValidationError as exc:
         errors = exc.messages
-        sheet = src.get("sheet", "")
     cols = {k: src.get(k, "") for k in ("subsystem", "frequency", "client", "contractor")}
     ctx = {"rnd": rnd, "step": "map", "token": token, "name": name, "sheets": sheets, "sheet": sheet,
            "heading_row": heading_row, "headings": sheet_data.headings if sheet_data else [], "cols": cols,
@@ -197,9 +197,10 @@ def import_completed(request, round_id):
     post = request.method == "POST"
     src = request.POST if post else request.GET
     heading_row = _int(src.get("heading_row"), 1) or 1
-    errors, sheet_data, sheets, sheet = [], None, [], src.get("sheet", "")
+    errors, sheet_data = [], None
+    sheets, sheet = _sheets(data, src.get("sheet", ""))
     try:
-        sheets, sheet, sheet_data = _read(data, name, sheet, heading_row)
+        sheet_data = reader.read(data, sheet, heading_row)
     except ValidationError as exc:
         errors = exc.messages
     headings = sheet_data.headings if sheet_data else []

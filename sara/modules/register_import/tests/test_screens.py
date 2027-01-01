@@ -1,5 +1,6 @@
 """Stage 4a4 section 5: the import screens (rights, the step flow, stale runs, downloads)."""
 import datetime
+import io
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -196,3 +197,25 @@ def test_barcode_changes_download(client, world):
     assert resp.status_code == 200
     assert [c.value for c in load_workbook(__import__("io").BytesIO(resp.content)).active[1]] == [
         "Row", "Asset ref", "Old barcode", "New barcode"]
+
+
+def test_map_step_keeps_the_sheet_list_on_a_bad_heading_row(client, world):
+    """Stage 4a5-1c: a repeated heading on the chosen sheet still lists every sheet; the other sheet reads."""
+    import re
+
+    data = workbook([["Ref", "Ref", "Count"]], sheet="Totals", title_rows=2)
+    wb = load_workbook(io.BytesIO(data))
+    site = wb.create_sheet("Site")
+    for r in ([], [], ["Barcode", "Description"], ["B1", "x"]):
+        site.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    run = ImportRun(site=world["site"], file_name="r.xlsx", sheet_name="Totals", heading_row=3)
+    run.file.save("r.xlsx", ContentFile(buf.getvalue()), save=False)
+    run.save()
+    client.force_login(user_in("Coordinator"))
+    html = client.get(f"/register-import/{run.pk}/map/", {"sheet": "Totals", "heading_row": 3}).content.decode()
+    block = re.search(r'<select name="sheet">(.*?)</select>', html, re.S).group(1)
+    assert "appears twice" in html and re.findall(r"<option[^>]*>([^<]*)</option>", block) == ["Totals", "Site"]
+    html = client.get(f"/register-import/{run.pk}/map/", {"sheet": "Site", "heading_row": 3}).content.decode()
+    assert "appears twice" not in html and "Barcode" in html
