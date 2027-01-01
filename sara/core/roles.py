@@ -11,7 +11,7 @@ AUDIT = "auditentry"
 # Models only an Admin may add, change or delete (spec 2: class tree, field library, value lists).
 ADMIN_ONLY = {
     "classgroup", "assetclass", "field", "valuelistgroup", "valuelist", "valuelistitem",
-    "auditentry", "helptopic", "userprofile",
+    "auditentry", "helptopic", "userprofile", "companydetails",
 }
 # Models nobody edits through add/change/delete, not even an Admin.
 READ_ONLY = {"auditentry", "helptopic", "billingline", "templatefill"}

@@ -1,7 +1,7 @@
 """Shared records every module needs (spec 11a.2). Core imports no module."""
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator, RegexValidator
 from django.db import connection, models
 from django.db.models.functions import Lower, Trim
 from django.utils import timezone
@@ -842,3 +842,38 @@ class GridPreference(Timestamped):
 
     def __str__(self):
         return f"{self.user} {self.screen_key}"
+
+
+class CompanyDetails(Timestamped):
+    """The one record of the company running this install (stage 4b-1 section 2.9). Always pk 1; use load()."""
+
+    name = models.CharField(max_length=200, blank=True)
+    abn = models.CharField("ABN", max_length=30, blank=True)
+    address = models.TextField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    email = models.EmailField(blank=True)
+    logo = models.FileField(
+        upload_to="company/", blank=True,
+        validators=[FileExtensionValidator(["png", "jpg", "jpeg", "gif", "webp"],
+                                           message="The logo must be a PNG, JPG, GIF or WebP image.")],
+    )
+    quote_prefix = models.CharField(max_length=10, default="Q-", blank=True)
+    quote_validity_days = models.PositiveIntegerField(default=30, validators=[MinValueValidator(1)])
+
+    class Meta:
+        verbose_name = "company details"
+        verbose_name_plural = "company details"
+
+    def __str__(self):
+        return self.name or "Company details"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("The company details cannot be deleted; clear the fields instead.")
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
