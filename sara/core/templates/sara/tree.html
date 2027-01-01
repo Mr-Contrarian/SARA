@@ -21,7 +21,7 @@
   {% for r in rows %}
     {% if r.add %}{% include "sara/_tree_add.html" %}{% else %}
     <tr data-pk="{{ r.pk }}" data-kind="{{ r.kind }}" data-key="{{ r.key }}" data-parent="{{ r.parent }}" data-anc="{{ r.anc }}" class="tree-{{ r.kind }}">
-      <td data-col="name" style="padding-left: {{ r.depth }}rem">
+      <td data-col="name" data-depth="{{ r.depth }}">
         {% if r.kind == "group" %}<button type="button" class="tree-toggle" aria-expanded="true" aria-label="Collapse {{ r.obj.name }}"{% if not r.has_children %} hidden{% endif %}>&#9662;</button>{% if r.can_order %}<span class="drag-handle" draggable="true" title="Drag to reorder among its siblings" aria-hidden="true">&#8942;&#8942;</span>{% endif %}{% endif %}
         {% if r.name.form %}{{ r.name.form }}{% elif r.panel_url %}<a href="{{ r.panel_url }}">{{ r.name.value }}</a>{% else %}{{ r.name.value }}{% endif %}
         <span class="tag">{{ r.label }}</span>

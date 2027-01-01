@@ -361,3 +361,11 @@ def delete_round_numbers(site_id: int) -> int:
     """Delete the round work order numbers of a site's rounds (rounds' own delete uses it)."""
     count, _ = RoundWorkOrder.objects.filter(round__site_id=site_id).delete()
     return count
+
+
+def rule_counts_for_groups(group_ids) -> dict[int, int]:
+    """{class group id: number of work order rules set on that group}; groups with no rule are left out."""
+    from django.db.models import Count
+
+    rows = WorkOrderRule.objects.filter(class_group_id__in=list(group_ids)).values("class_group_id").annotate(n=Count("pk"))
+    return {r["class_group_id"]: r["n"] for r in rows}

@@ -4,6 +4,7 @@ from django.urls import include, path
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("django.contrib.auth.urls")),
+    path("class-library/", include("sara.modules.class_library.urls")),
     path("rounds/", include("sara.modules.rounds.urls")),
     path("returns/", include("sara.modules.returns.urls")),
     path("reports/", include("sara.modules.reports.urls")),

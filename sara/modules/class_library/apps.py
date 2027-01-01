@@ -8,8 +8,7 @@ class ClassLibraryConfig(AppConfig):
     sara_module = {
         "name": "Class Library",
         "menu": [
-            {"section": "setup", "label": "Class tree", "url": "admin:core_classgroup_changelist", "perm": "core.view_classgroup"},
-            {"section": "setup", "label": "Asset classes", "url": "admin:core_assetclass_changelist", "perm": "core.view_assetclass"},
+            {"section": "setup", "label": "Class tree", "url": "class_library:class_tree", "perm": "core.view_classgroup"},
             {"section": "setup", "label": "Fields", "url": "admin:core_field_changelist", "perm": "core.view_field"},
             {"section": "setup", "label": "Value lists", "url": "admin:core_valuelist_changelist", "perm": "core.view_valuelist"},
             {"section": "setup", "label": "Frequencies", "url": "admin:core_frequency_changelist", "perm": "core.view_frequency"},

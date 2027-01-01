@@ -1,5 +1,5 @@
 <tr class="add-row tree-add">
-  <td colspan="{{ colspan|default:"9" }}" style="padding-left: {{ r.depth }}rem">
+  <td colspan="{{ colspan|default:"9" }}" data-depth="{{ r.depth }}">
     <form method="post" class="inline-form">{% csrf_token %}
       <input type="hidden" name="_action" value="add_child"><input type="hidden" name="parent" value="{{ r.parent }}">
       <input type="text" name="name" value="{{ r.value }}" placeholder="Name" aria-label="Name" autofocus required>
