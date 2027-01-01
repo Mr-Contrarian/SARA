@@ -18,6 +18,10 @@ Every heading in the file is listed with three sample values. Choose what each o
 
 SARA reads every row and lists what it could not match. A class it does not know is answered with Use class (the spelling becomes a class alias) or Create class. A list value it does not know is answered with Use item or Add to the list; the answer is remembered on the mapping. An unknown manufacturer is added on import, or you can pick an existing one (it becomes a manufacturer alias). Create class and Add to the list need the right to change the class tree and the value lists; a Coordinator uses the existing ones.
 
+A subsystem the file names that SARA does not know is listed first, and answered with Use subsystem (pick an existing one) or Create subsystem (an Admin right; it makes a top-level group with that name, compared ignoring capitals and spacing, and never a second one). Once it is created in the answers, the classes under it can be created in the same pass; nothing is written until the import.
+
+Each section (classes, list values, manufacturers) has an Apply to all control above its table: pick an action and press the button, and every row that offers that action is set to it. It runs in the page, with no request, and each row keeps its own list for changes. With scripts off it does nothing and the row lists still work.
+
 ## Barcodes
 
 A barcode already used by an active asset of the client, or repeated in the file, is a row error. Some files repeat one barcode on many assets. Choose Repeated barcodes: substitute on the mapping and name the column whose value replaces a repeated or missing barcode (for example the client's own asset ID); the result lists each barcode that was changed. A class set to require a barcode refuses a row with none. Condition is a number from 1 to 5, 1 the best; any other value is a row error.

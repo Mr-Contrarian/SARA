@@ -15,7 +15,7 @@ from django.utils.text import get_valid_filename
 from django.views.decorators.http import require_http_methods
 
 from sara.core import screens
-from sara.core.models import AssetClass, Field, Manufacturer, Site
+from sara.core.models import AssetClass, ClassGroup, Field, Manufacturer, Site
 from sara.core.roles import require_perm
 from sara.core.templatetags.shell import badge
 
@@ -31,6 +31,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 STATUS_TONES = {"staged": "attention", "imported": "done", "undone": "neutral"}
 MAX_ERRORS_SHOWN = 500
 NO_CREATE_CLASS = "You do not have the right to create classes; use an existing class."
+NO_CREATE_SUBSYSTEM = "You do not have the right to create subsystems; use an existing subsystem."
 NO_ADD_ITEM = "You do not have the right to add list items; use an existing item."
 STEP_NAMES = ["Upload", "Map", "Resolve", "Preview", "Import", "Result"]
 STEP_INDEX = {"map": 1, "resolve": 2, "preview": 3, "result": 5}
@@ -269,6 +270,21 @@ def _apply_answers(request, run) -> list[str]:
                 problems.append(NO_ADD_ITEM)
                 continue
             answers.setdefault("list_values", {})[key] = {"action": "add", "text": text}
+    for q in range(_int(post.get("n_subsystems"), 0)):
+        key, action, text = post.get(f"s{q}_key", ""), post.get(f"s{q}_action", ""), post.get(f"s{q}_text", "")
+        if not key or not action:
+            continue
+        if action == "use":
+            group = ClassGroup.objects.filter(pk=_int(post.get(f"s{q}_group"), 0), parent__isnull=True).first()
+            if group is None:
+                problems.append(f"Choose the subsystem that '{text}' means.")
+                continue
+            answers.setdefault("subsystems", {})[key] = {"action": "use", "group_id": group.pk, "text": text}
+        elif action == "create":
+            if not user.has_perm("core.add_classgroup"):
+                problems.append(NO_CREATE_SUBSYSTEM)
+                continue
+            answers.setdefault("subsystems", {})[key] = {"action": "create", "name": text.strip(), "text": text}
     for k in range(_int(post.get("n_makes"), 0)):
         key, text = post.get(f"m{k}_key", ""), post.get(f"m{k}_text", "")
         make = Manufacturer.objects.filter(pk=_int(post.get(f"m{k}_make"), 0)).first()
@@ -282,11 +298,16 @@ def _apply_answers(request, run) -> list[str]:
 def _answered(run):
     """The answers given so far as lines: clear token, kind, the file's text, what it does."""
     out = []
-    for bucket, label in (("classes", "Class"), ("list_values", "List value"), ("manufacturers", "Manufacturer")):
+    for bucket, label in (("subsystems", "Subsystem"), ("classes", "Class"), ("list_values", "List value"),
+                          ("manufacturers", "Manufacturer")):
         for key, answer in (run.answers or {}).get(bucket, {}).items():
             text = answer.get("text") or key.partition("|")[2] or key
             action = answer.get("action")
-            if bucket == "classes" and action == "use":
+            if bucket == "subsystems":
+                group = ClassGroup.objects.filter(pk=answer.get("group_id")).first()
+                what = (f"create subsystem '{answer.get('name')}'" if action == "create" else
+                        f"use subsystem {group.name}" if group else "use subsystem (gone)")
+            elif bucket == "classes" and action == "use":
                 cls = AssetClass.objects.filter(pk=answer.get("class_id")).select_related("group").first()
                 what = f"use class {cls.group.name} / {cls.name}" if cls else "use class (gone)"
             elif bucket == "classes":
@@ -318,6 +339,7 @@ def run_resolve(request, pk):
     except ValidationError as exc:
         return _page(request, run, "resolve", "register_import/resolve.html", error=exc.messages[0], plan=None)
     groups = {g.pk: g for g in groups_under(None)}
+    groups.update({e["group_id"]: ClassGroup(name=e["name"]) for e in plan.new_subsystems})  # not made yet
     pending_classes = [{
         **entry,
         "classes": AssetClass.objects.filter(group_id__in=entry["group_ids"]).select_related("group").order_by(
@@ -331,6 +353,11 @@ def run_resolve(request, pk):
         request, run, "resolve", "register_import/resolve.html", plan=plan, error="", problems=problems,
         pending_classes=pending_classes, pending_items=pending_items, manufacturers=Manufacturer.objects.order_by("name"),
         can_create_class=request.user.has_perm("core.add_assetclass"),
+        class_apply=[("use", "Use class")] + ([("create", "Create class")] if request.user.has_perm("core.add_assetclass") else []),
+        item_apply=[("use", "Use item")] + ([("add", "Add to the list")] if request.user.has_perm("core.add_valuelistitem") else []),
+        make_apply=[("", "New manufacturer")] + [(m.pk, m.name) for m in Manufacturer.objects.order_by("name")],
+        pending_subsystems=plan.pending_subsystems, subsystems=ClassGroup.objects.filter(parent__isnull=True),
+        can_create_subsystem=request.user.has_perm("core.add_classgroup"),
         can_add_item=request.user.has_perm("core.add_valuelistitem"), answered=_answered(run))
 
 

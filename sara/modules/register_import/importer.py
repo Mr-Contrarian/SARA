@@ -10,7 +10,7 @@ from openpyxl import Workbook
 
 from sara.core.assets import create_assets, create_locations
 from sara.core.models import (
-    Asset, AssetClass, AssetClassAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, Site,
+    Asset, AssetClass, AssetClassAlias, ClassGroup, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, Site,
     ValueListItem,
 )
 
@@ -127,9 +127,14 @@ def run_import(run, user=None):
     answers = run.answers or {}
 
     # classes, list items, manufacturers (section 3 answers)
-    made_class = {}
+    made_class, made_group = {}, {}
+    for entry in plan.new_subsystems:  # a subsystem the answers create goes first; its stand-in id maps to the real one
+        name = entry["name"].strip()
+        group = ClassGroup.objects.filter(parent__isnull=True, name__iexact=name).first() or ClassGroup.objects.create(
+            name=name)
+        made_group[entry["group_id"]] = group.pk
     for entry in plan.new_classes:
-        cls = AssetClass(group_id=entry["group_id"], name=entry["name"])
+        cls = AssetClass(group_id=made_group.get(entry["group_id"], entry["group_id"]), name=entry["name"])
         cls.full_clean()
         cls.save()
         made_class[(entry["group_id"], entry["name"].lower())] = cls
@@ -142,7 +147,8 @@ def run_import(run, user=None):
     # codes (the client's own, new ones only)
     for entry in plan.new_codes:
         if entry["kind"] == "group":
-            ClientClassCode.objects.create(client_id=site.client_id, class_group_id=entry["owner"], code=entry["code"])
+            ClientClassCode.objects.create(
+                client_id=site.client_id, class_group_id=made_group.get(entry["owner"], entry["owner"]), code=entry["code"])
         else:
             owner = entry["owner"]
             cls_id = owner if isinstance(owner, int) else made_class[owner].pk

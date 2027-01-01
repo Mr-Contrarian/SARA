@@ -8,7 +8,11 @@ Answers (stored on the run as JSON) are keyed by lower-cased text:
     {"classes": {"<subsystem>|<class>": {"action": "use", "class_id": 5}
                                       | {"action": "create", "name": "...", "group_id": 3}},
      "list_values": {"<field key>|<value>": {"action": "use", "value": "3"} | {"action": "add"}},
-     "manufacturers": {"<name>": {"action": "use", "manufacturer_id": 2}}}
+     "manufacturers": {"<name>": {"action": "use", "manufacturer_id": 2}},
+     "subsystems": {"<name>": {"action": "use", "group_id": 1} | {"action": "create", "name": "..."}}}
+
+A subsystem the answers create does not exist yet: the analysis stands a group with a negative id in for it, so
+classes under it can be created in the same resolve pass; the import makes the subsystem first (4a5-2 brief 5.2).
 """
 from __future__ import annotations
 
@@ -72,6 +76,8 @@ class Plan:
     warnings: list = field(default_factory=list)  # strings
     pending_classes: list = field(default_factory=list)  # dicts: key, subsystem, name, rows, group_ids
     pending_items: list = field(default_factory=list)  # dicts: key, field_key, field_label, list_name, value, rows
+    pending_subsystems: list = field(default_factory=list)  # dicts: key, name, rows
+    new_subsystems: list = field(default_factory=list)  # dicts: group_id (negative until imported), name, rows
     answer_errors: list = field(default_factory=list)
     new_classes: list = field(default_factory=list)  # dicts: group_id, name, rows
     new_items: list = field(default_factory=list)  # dicts: field_key, value, rows
@@ -91,7 +97,7 @@ class Plan:
 
     @property
     def unresolved(self) -> bool:
-        return bool(self.pending_classes or self.pending_items or self.answer_errors)
+        return bool(self.pending_classes or self.pending_items or self.pending_subsystems or self.answer_errors)
 
     @property
     def error_rows(self) -> list:
@@ -111,6 +117,8 @@ class Plan:
 def groups_under(root: ClassGroup | None) -> list[ClassGroup]:
     """The groups a created class may go in: the subsystem's own tree, else every group."""
     groups = list(ClassGroup.objects.all())
+    if root is not None and root.pk < 0:  # a subsystem the import will create: it has no groups under it yet
+        return [root]
     if root is None:
         return sorted(groups, key=lambda g: g.path())
     ids = {root.pk} | root.descendant_ids()
@@ -156,6 +164,20 @@ class _World:
         self.required_classes = {c.asset_class_id for c in ClientClassCode.objects.filter(
             client_id=self.client_id, barcode_required=True, asset_class__isnull=False)}
         self._required = {}
+        self.virtual = {}  # lower-cased name -> the stand-in group of a subsystem the answers create
+        self.pending_subsystems = {}
+
+    def stand_in_subsystem(self, name):
+        """The group (negative id) standing in for a subsystem the import will create; one per name."""
+        key = name.strip().lower()
+        if key not in self.virtual:
+            group = ClassGroup(name=name.strip(), parent=None)
+            group.pk = -(len(self.virtual) + 1)
+            self.virtual[key] = group
+            self.groups[group.pk] = group
+            self.root_of[group.pk] = group.pk
+            self.roots[key] = group
+        return self.virtual[key]
 
     def barcode_required(self, cls) -> bool:
         """The client says assets of `cls` must carry a barcode: its own code row, or a row on its group or a
@@ -237,8 +259,22 @@ def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_e
     if world.substitute:
         plan.barcode_changes = [(r.number, r.barcode_old, r.barcode_new) for r in plan.kept
                                 if r.barcode_old != r.barcode_new]
+    plan.pending_subsystems = list(world.pending_subsystems.values())
     _aggregate(world, plan, pending_classes, pending_items, new_classes, new_items, new_makes, new_codes, answers)
     return plan
+
+
+def _unknown_subsystem(world, sub_text, answers):
+    """The group an answer gives an unknown subsystem text: an existing subsystem, or a stand-in for a new one."""
+    answer = (answers.get("subsystems") or {}).get(sub_text.strip().lower())
+    if not answer:
+        return None
+    if answer.get("action") == "use":
+        group = world.groups.get(answer.get("group_id"))
+        return group if group is not None and group.parent_id is None and group.pk > 0 else None
+    if answer.get("action") == "create" and (answer.get("name") or "").strip():
+        return world.stand_in_subsystem(answer["name"])
+    return None
 
 
 def _group_ids_for(world, subsystem_text):
@@ -276,8 +312,16 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
     cls, class_heading = None, targets.get("class", "Class")
     class_text, sub_text = get("class"), get("subsystem")
     root = None
+    waiting = False  # the subsystem text is not known yet and waits for an answer
     if sub_text is not None:
         root = world.roots.get(sub_text.strip().lower())
+        if root is None and class_text is not None and class_text.strip().lower() not in world.class_aliases:
+            root = _unknown_subsystem(world, sub_text, answers)
+            if root is None:
+                entry = world.pending_subsystems.setdefault(
+                    sub_text.strip().lower(), {"key": sub_text.strip().lower(), "name": sub_text.strip(), "rows": 0})
+                entry["rows"] += 1
+                waiting = True
     if class_text is None:
         err(class_heading, "Class is blank.")
     else:
@@ -285,6 +329,8 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
         aliased = world.class_aliases.get(class_text.strip().lower())
         if aliased is not None:
             cls = world.class_by_id[aliased]
+        elif waiting:
+            pass
         elif sub_text is not None and root is None:
             err(targets.get("subsystem", "Subsystem"), f"'{sub_text}' is not a subsystem.")
         else:
@@ -546,6 +592,12 @@ def _aggregate(world, plan, pending_classes, pending_items, new_classes, new_ite
         {"group_id": e["group_id"], "name": e["name"], "rows": e["rows"]} for e in new_classes.values()
     ]
     plan.new_items = list(new_items.values())
+    used = {}
+    for r in kept_rows:
+        if r.root_id is not None and r.root_id < 0:
+            used[r.root_id] = used.get(r.root_id, 0) + 1
+    plan.new_subsystems = [{"group_id": g.pk, "name": g.name, "rows": used.get(g.pk, 0)}
+                           for g in world.virtual.values()]
     plan.new_manufacturers = list(new_makes.values())
     plan.new_codes = list(new_codes.values())
     # locations

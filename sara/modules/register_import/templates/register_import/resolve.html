@@ -12,11 +12,21 @@
 {% for e in plan.answer_errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
 {% for w in plan.warnings %}<p class="notice">{{ w }}</p>{% endfor %}
 <form method="post">{% csrf_token %}
+  <input type="hidden" name="n_subsystems" value="{{ pending_subsystems|length }}">
   <input type="hidden" name="n_classes" value="{{ pending_classes|length }}">
   <input type="hidden" name="n_items" value="{{ pending_items|length }}">
   <input type="hidden" name="n_makes" value="{{ plan.new_manufacturers|length }}">
+  {% if pending_subsystems %}<h2>Subsystems not known</h2>
+  <table class="grid" id="resolve-subsystems"><thead><tr><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
+  {% for sx in pending_subsystems %}<tr>
+    <td>{{ sx.name }}<input type="hidden" name="s{{ forloop.counter0 }}_key" value="{{ sx.key }}"><input type="hidden" name="s{{ forloop.counter0 }}_text" value="{{ sx.name }}"></td>
+    <td class="num">{{ sx.rows }}</td>
+    <td><select name="s{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use">Use subsystem</option>{% if can_create_subsystem %}<option value="create">Create subsystem {{ sx.name }}</option>{% endif %}</select>
+      <select name="s{{ forloop.counter0 }}_group" aria-label="Subsystem to use"><option value="">Subsystem...</option>{% for g in subsystems %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select></td></tr>
+  {% endfor %}</tbody></table>{% endif %}
   {% if pending_classes %}<h2>Classes not known</h2>
-  <table class="grid"><thead><tr><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
+  {% include "register_import/_apply_all.html" with table="resolve-classes" label="classes" %}
+  <table class="grid" id="resolve-classes"><thead><tr><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
   {% for c in pending_classes %}<tr>
     <td>{% if c.subsystem %}{{ c.subsystem }} / {% endif %}{{ c.name }}
       <input type="hidden" name="c{{ forloop.counter0 }}_key" value="{{ c.key }}"><input type="hidden" name="c{{ forloop.counter0 }}_text" value="{{ c.name }}"></td>
@@ -27,7 +37,8 @@
       <select name="c{{ forloop.counter0 }}_group" aria-label="Group of the new class">{% for gid, path in c.groups %}<option value="{{ gid }}">{{ path }}</option>{% endfor %}</select>{% endif %}</td></tr>
   {% endfor %}</tbody></table>{% endif %}
   {% if pending_items %}<h2>List values not known</h2>
-  <table class="grid"><thead><tr><th>Field</th><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
+  {% include "register_import/_apply_all.html" with table="resolve-items" label="list values" %}
+  <table class="grid" id="resolve-items"><thead><tr><th>Field</th><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
   {% for it in pending_items %}<tr>
     <td>{{ it.field_label }}</td>
     <td>{{ it.value }}<input type="hidden" name="i{{ forloop.counter0 }}_key" value="{{ it.key }}"><input type="hidden" name="i{{ forloop.counter0 }}_text" value="{{ it.value }}"></td>
@@ -36,15 +47,27 @@
       <select name="i{{ forloop.counter0 }}_value" aria-label="Item to use"><option value="">Item...</option>{% for v in it.items %}<option>{{ v }}</option>{% endfor %}</select></td></tr>
   {% endfor %}</tbody></table>{% endif %}
   {% if plan.new_manufacturers %}<h2>New manufacturers (added on import)</h2>
-  <table class="grid"><thead><tr><th>In the file</th><th>Rows</th><th>Use existing (optional)</th></tr></thead><tbody>
+  {% include "register_import/_apply_all.html" with table="resolve-makes" label="manufacturers" actions=make_apply %}
+  <table class="grid" id="resolve-makes"><thead><tr><th>In the file</th><th>Rows</th><th>Use existing (optional)</th></tr></thead><tbody>
   {% for m in plan.new_manufacturers %}<tr><td>{{ m.name }}<input type="hidden" name="m{{ forloop.counter0 }}_key" value="{{ m.key }}"><input type="hidden" name="m{{ forloop.counter0 }}_text" value="{{ m.name }}"></td>
     <td class="num">{{ m.rows }}</td>
     <td><select name="m{{ forloop.counter0 }}_make"><option value="">New manufacturer</option>{% for k in manufacturers %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></td></tr>
   {% endfor %}</tbody></table>{% endif %}
-  {% if not pending_classes and not pending_items and not plan.new_manufacturers %}<p>Nothing to resolve.</p>{% endif %}
+  {% if not pending_subsystems and not pending_classes and not pending_items and not plan.new_manufacturers %}<p>Nothing to resolve.</p>{% endif %}
   <button type="submit" class="btn">Save answers</button>
-  <button type="submit" name="next" value="1" class="btn btn-primary"{% if plan.unresolved and not pending_classes and not pending_items %}{% endif %}>Save and preview</button>
+  <button type="submit" name="next" value="1" class="btn btn-primary">Save and preview</button>
 </form>
+<script>
+document.querySelectorAll("[data-apply-table]").forEach(function (box) {
+  box.querySelector("button").addEventListener("click", function () {
+    var value = box.querySelector("select").value;
+    if (!value) return;
+    document.querySelectorAll("#" + box.dataset.applyTable + " select[name$=_action]").forEach(function (row) {
+      if (Array.prototype.some.call(row.options, function (o) { return o.value === value; })) row.value = value;
+    });
+  });
+});
+</script>
 {% if answered %}<h2>Answers given</h2>
 <table class="grid"><tbody>{% for a in answered %}<tr><td>{{ a.kind }}</td><td>{{ a.text }}</td><td>{{ a.what }}</td>
   <td><form method="post">{% csrf_token %}<button class="btn" name="clear" value="{{ a.clear }}">Undo answer</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
