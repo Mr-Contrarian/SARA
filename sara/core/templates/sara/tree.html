@@ -1,0 +1,89 @@
+{% extends "sara/base.html" %}{% load help static %}
+{% block title %}{{ screen.title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad managed-list tree-list" data-list="{{ screen.key }}" data-tree>
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<div class="page-head">
+  <h1>{{ screen.title }} {% help_icon screen.help_key %}</h1>
+  {% include "sara/_actions.html" %}
+</div>
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p class="list-note muted" role="status" id="list-note" hidden></p>
+{% if top_add_url %}<p><a class="btn" href="{{ top_add_url }}">Add {{ screen.group_label|lower }}</a></p>{% endif %}
+<table class="grid" data-screen="{{ screen.key }}" data-tree>
+  <thead><tr>
+    <th>Name</th>
+    {% for c in extra_columns %}<th>{{ c.label }}</th>{% endfor %}
+    <th class="row-actions-col"><span class="sr-only">Actions</span></th>
+  </tr></thead>
+  <tbody>
+  {% if top_add %}{% include "sara/_tree_add.html" with r=top_add %}{% endif %}
+  {% for r in rows %}
+    {% if r.add %}{% include "sara/_tree_add.html" %}{% else %}
+    <tr data-pk="{{ r.pk }}" data-kind="{{ r.kind }}" data-key="{{ r.key }}" data-parent="{{ r.parent }}" data-anc="{{ r.anc }}" class="tree-{{ r.kind }}">
+      <td data-col="name" style="padding-left: {{ r.depth }}rem">
+        {% if r.kind == "group" %}<button type="button" class="tree-toggle" aria-expanded="true" aria-label="Collapse {{ r.obj.name }}"{% if not r.has_children %} hidden{% endif %}>&#9662;</button>{% if r.can_order %}<span class="drag-handle" draggable="true" title="Drag to reorder among its siblings" aria-hidden="true">&#8942;&#8942;</span>{% endif %}{% endif %}
+        {% if r.name.form %}{{ r.name.form }}{% elif r.panel_url %}<a href="{{ r.panel_url }}">{{ r.name.value }}</a>{% else %}{{ r.name.value }}{% endif %}
+        <span class="tag">{{ r.label }}</span>
+        <span class="cell-error" role="alert">{{ r.name.error }}</span>
+      </td>
+      {% for e in r.extras %}<td data-col="{{ e.key }}">{% if not e.blank %}{% if e.form %}{{ e.form }}{% else %}{{ e.value }}{% endif %}<span class="cell-error" role="alert">{{ e.error }}</span>{% endif %}</td>{% endfor %}
+      <td class="row-actions">
+        {% if r.kind == "group" and r.can_order %}
+          <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="move"><input type="hidden" name="pk" value="{{ r.pk }}"><input type="hidden" name="dir" value="up"><button type="submit" class="btn btn-small" aria-label="Move {{ r.obj.name }} up"{% if r.first %} disabled{% endif %}>&#9650;</button></form>
+          <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="move"><input type="hidden" name="pk" value="{{ r.pk }}"><input type="hidden" name="dir" value="down"><button type="submit" class="btn btn-small" aria-label="Move {{ r.obj.name }} down"{% if r.last %} disabled{% endif %}>&#9660;</button></form>
+        {% endif %}
+        {% if r.kind == "group" and r.can_add %}<a class="btn btn-small" href="{{ r.add_url }}">Add child</a>{% endif %}
+        {% if r.panel_url %}<a class="btn btn-small" href="{{ r.panel_url }}">Edit</a>{% endif %}
+        {% if r.can_move %}<a class="btn btn-small" href="{{ r.move_url }}">Move to...</a>{% endif %}
+        {% if r.can_delete %}<form method="post" class="inline-form" data-confirm="Delete {{ r.obj.name }}? This cannot be undone.">{% csrf_token %}<input type="hidden" name="_action" value="delete"><input type="hidden" name="kind" value="{{ r.kind }}"><input type="hidden" name="pk" value="{{ r.pk }}"><button type="submit" class="btn btn-small btn-danger">Delete</button></form>{% endif %}
+      </td>
+    </tr>
+    {% endif %}
+  {% empty %}
+    {% if not top_add %}<tr class="empty-row"><td colspan="{{ colspan }}">{{ empty }}</td></tr>{% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+{% if panel_form %}
+<aside class="side-panel" id="side-panel" role="dialog" aria-label="Edit {{ screen.leaf_label|lower }}">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="_action" value="panel"><input type="hidden" name="pk" value="{{ panel_pk }}">
+    <h2>Edit {{ screen.leaf_label|lower }}</h2>
+    {{ panel_form.as_p }}
+    <div class="panel-buttons"><button type="submit" class="btn btn-primary">Save</button> <a class="btn" href="{{ panel_close }}">Cancel</a></div>
+  </form>
+</aside>
+{% endif %}
+{% if move %}
+<aside class="side-panel" id="move-panel" role="dialog" aria-label="Move {{ move.node.name }}">
+  <h2>Move {{ move.node.name }}</h2>
+  <form method="get">
+    <input type="hidden" name="move" value="{{ move.spec }}">
+    <label>New parent
+      <select name="to">
+        {% if move.kind == "group" %}<option value=""{% if move.to == "" %} selected{% endif %}>(top level)</option>{% else %}<option value="">Choose...</option>{% endif %}
+        {% for pk, path in move.choices %}<option value="{{ pk }}"{% if move.to == pk|stringformat:"s" %} selected{% endif %}>{{ path }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="btn">Show impact</button>
+  </form>
+  {% if move.error %}<p class="cell-error" role="alert">{{ move.error }}</p>{% endif %}
+  {% if move.impact %}
+  <h3>What this changes</h3>
+  <ul class="impact">
+    {% for item in move.impact %}<li><strong>{{ item.label }}: {{ item.count }}</strong>{% if item.names %} <span class="muted">{{ item.names|join:", " }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if move.ready %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="_action" value="move_to"><input type="hidden" name="kind" value="{{ move.kind }}"><input type="hidden" name="pk" value="{{ move.node.pk }}"><input type="hidden" name="to" value="{{ move.to }}">
+    <button type="submit" name="confirm" value="1" class="btn btn-primary">Confirm move</button>
+  </form>
+  {% endif %}
+  <p><a class="btn" href="{{ move_base }}">Cancel</a></p>
+</aside>
+{% endif %}
+</div>
+<script src="{% static 'core/lists.js' %}" defer></script>
+{% endblock %}

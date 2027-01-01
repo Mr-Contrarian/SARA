@@ -29,6 +29,7 @@
     if (!tr || !td || !td.dataset.col || !el.name) return;
     var data = new FormData();
     data.append("_action", "cell"); data.append("pk", tr.dataset.pk); data.append("field", td.dataset.col);
+    if (tr.dataset.kind) data.append("kind", tr.dataset.kind);
     data.append(el.name, el.type === "checkbox" ? (el.checked ? "on" : "") : el.value);
     if (el.type === "checkbox" && !el.checked) data.delete(el.name);
     post(data).then(function (b) {
@@ -49,6 +50,54 @@
     var msg = ev.target.dataset && ev.target.dataset.confirm;
     if (msg && !window.confirm(msg)) ev.preventDefault();
   });
+
+  // Tree: collapse and drag among siblings only (a group moves with everything under it).
+  var tree = root.querySelector("table[data-tree]");
+  if (tree) {
+    var tb = tree.tBodies[0], from = null;
+    tb.addEventListener("click", function (ev) {
+      var t = ev.target.closest(".tree-toggle");
+      if (!t) return;
+      var tr = t.closest("tr"), open = t.getAttribute("aria-expanded") !== "true";
+      t.setAttribute("aria-expanded", open ? "true" : "false");
+      t.innerHTML = open ? "&#9662;" : "&#9656;";
+      var collapsed = {};
+      Array.prototype.forEach.call(tb.querySelectorAll(".tree-toggle[aria-expanded=false]"), function (b) {
+        collapsed[b.closest("tr").dataset.pk] = true;
+      });
+      Array.prototype.forEach.call(tb.querySelectorAll("tr[data-anc]"), function (r) {
+        if (r === tr || r.dataset.anc.indexOf("," + tr.dataset.pk + ",") === -1) return;
+        var hide = !open;
+        if (open) {  // a group still collapsed below keeps its own contents hidden
+          r.dataset.anc.split(",").forEach(function (a) { if (a && a !== tr.dataset.pk && collapsed[a] && a !== r.dataset.pk) hide = true; });
+        }
+        r.hidden = hide;
+      });
+    });
+    tb.addEventListener("dragstart", function (ev) {
+      var h = ev.target.closest(".drag-handle");
+      if (!h) { ev.preventDefault(); return; }
+      from = h.closest("tr"); ev.dataTransfer.setData("text/plain", from.dataset.pk);
+    });
+    tb.addEventListener("dragover", function (ev) {
+      var over = ev.target.closest("tr[data-kind=group]");
+      if (from && over && over !== from && over.dataset.parent === from.dataset.parent) ev.preventDefault();
+    });
+    tb.addEventListener("drop", function (ev) {
+      var over = ev.target.closest("tr[data-kind=group]");
+      if (!from || !over || over === from || over.dataset.parent !== from.dataset.parent) { from = null; return; }
+      ev.preventDefault();
+      var sibs = Array.prototype.filter.call(tb.querySelectorAll("tr[data-kind=group]"), function (r) { return r.dataset.parent === from.dataset.parent; });
+      var ids = sibs.map(function (r) { return r.dataset.pk; });
+      ids.splice(ids.indexOf(from.dataset.pk), 1);
+      ids.splice(ids.indexOf(over.dataset.pk) + (sibs.indexOf(from) < sibs.indexOf(over) ? 1 : 0), 0, from.dataset.pk);
+      var data = new FormData();
+      data.append("_action", "reorder"); data.append("parent", from.dataset.parent); data.append("ids", ids.join(","));
+      from = null;
+      post(data).then(function (b) { if (b.ok) window.location.reload(); else say(b.message || "Order not saved."); });
+    });
+    return;
+  }
 
   // Drag to reorder.
   var table = root.querySelector("table[data-ordered]");
