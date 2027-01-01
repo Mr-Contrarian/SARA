@@ -682,7 +682,8 @@ def _preview(row, site_key: str) -> dict:
     cls = text("asset_class").split(" / ")[-1].strip() or (asset.asset_class.name if asset else "")
     return {
         "asset_ref": (asset.asset_ref if asset else "") or text("asset_ref"),
-        "site_ref": text(site_key) if site_key else "",
+        "site_ref": (text(site_key) or (str((asset.values or {}).get(site_key) or "").strip() if asset else ""))
+        if site_key else "",
         "asset_class": cls,
         "location": " / ".join(p for p in levels if p) or (" / ".join(asset.location.path()) if asset else ""),
         "result": text("result"), "defect_description": text("defect_description"),

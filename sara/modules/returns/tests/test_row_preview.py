@@ -101,3 +101,25 @@ def test_preview_queries_do_not_grow_with_exceptions(world):
     big = _bulk(world, user, 2000)
     took, queries = _render(client, big)
     assert took < 5 and queries <= small_queries + 5, (took, queries, small_queries)
+
+
+def test_site_ref_falls_back_to_the_matched_assets_value(w):
+    """Completed-import rows are matched by the site ref but keep no site-ref cell: the asset's value shows."""
+    w.stage([(w.refs[0], {**FAIL, "tech_initials": "ZZ"})])
+    asset = Asset.objects.get(asset_ref=w.refs[0])
+    for row in ReturnRow.objects.filter(return_ref_id=w.ret):
+        row.cells = {k: v for k, v in (row.cells or {}).items() if k != "site_ref"}
+        row.save()
+    (p,) = [p for _, kind, _, p in previews(w.ret) if kind == "unknown_initials"]
+    assert p["site_ref"] == asset.values["site_ref"] and p["site_ref"].startswith("DS")
+    from sara.modules.returns.views import preview_lines
+    assert preview_lines(p)[0].startswith(f"{asset.asset_ref} ({p['site_ref']})")
+
+
+def test_a_row_cell_beats_the_assets_value(w):
+    w.stage([(w.refs[0], {**FAIL, "tech_initials": "ZZ"})])
+    row = ReturnRow.objects.get(return_ref_id=w.ret, asset__asset_ref=w.refs[0])
+    row.cells = {**row.cells, "site_ref": "RO77"}
+    row.save()
+    (p,) = [p for _, kind, _, p in previews(w.ret) if kind == "unknown_initials"]
+    assert p["site_ref"] == "RO77"
