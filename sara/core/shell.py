@@ -29,8 +29,8 @@ CORE_MENU = [
     _entry("contracts", "Sites", "sites", "core.view_site"),
     _entry("contracts", "Locations", "locations", "core.view_location"),
     _entry("contracts", "Assets", "assets", "core.view_asset"),
-    _entry("admin", "Users", "admin:auth_user_changelist", "auth.view_user"),
-    _entry("admin", "Audit log", "admin:core_auditentry_changelist", "core.view_auditentry"),
+    _entry("admin", "Users", "users", "auth.view_user"),
+    _entry("admin", "Audit log", "audit_log", "core.view_auditentry"),
     _entry("admin", "System administration", "admin:index", "superuser"),
 ]
 

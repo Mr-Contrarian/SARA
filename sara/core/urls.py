@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import contract_views, manufacturer_views, setup_views, views
+from . import account_views, contract_views, manufacturer_views, setup_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -23,6 +23,10 @@ urlpatterns = [
     path("contracts/assets/<int:pk>/", contract_views.asset_record, name="asset_record"),
     path("contracts/assets/<int:pk>/move/", contract_views.asset_move, name="asset_move"),
     path("contracts/assets/<int:pk>/status/<str:status>/", contract_views.asset_status, name="asset_status"),
+    path("admin-area/users/", account_views.users, name="users"),
+    path("admin-area/users/<int:pk>/password/", account_views.user_password, name="user_password"),
+    path("admin-area/audit/", account_views.audit_log, name="audit_log"),
+    path("admin-area/audit/<int:pk>/", account_views.audit_entry, name="audit_entry"),
     path("s/<slug:key>/", views.section_page, name="section"),
     path("prefs/", views.prefs, name="prefs"),
     path("prefs/columns/<str:screen_key>/", views.grid_columns, name="grid_columns"),
