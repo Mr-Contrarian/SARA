@@ -1,7 +1,11 @@
-"""Writing billing lines at approval (stage 4 brief 4.2 to 4.4, 13.8). Runs inside the approval transaction."""
+"""Writing billing lines at approval (stage 4 brief 4.2 to 4.4, 13.8). Runs inside the approval transaction.
+
+Also Price again (4a5-1f brief 1): a link with no rate at approval is billed later, once, by the same writer."""
 from decimal import Decimal
 
-from sara.core.models import Asset, ClassGroup, ClientClassCode, Frequency, Round
+from django.db import transaction
+
+from sara.core.models import Asset, AuditEntry, ClassGroup, ClientClassCode, Frequency, Round
 import sara.modules.pricing.api as pricing_api
 import sara.modules.returns.api as returns_api
 import sara.modules.work_order_rules.api as rules_api
@@ -49,39 +53,94 @@ def _rules_with_round_numbers(round_id, rule_ids):
     return rules
 
 
+class _Links:
+    """The billable per-asset work order links of some Pass or Fail results, with what a line needs."""
+
+    def __init__(self, round_id: int, results: list[dict]):
+        self.round_id = round_id
+        self.contract = Round.objects.select_related("contract").get(pk=round_id).contract
+        self.results = [r for r in results if r["result"] in BILLED_RESULTS]
+        self.rules = _rules_with_round_numbers(
+            round_id, {wo["rule_id"] for r in self.results for wo in r["work_orders"]})
+        self.codes = _Codes(self.contract)
+        self.assets = {a.pk: a for a in Asset.objects.filter(pk__in=[r["asset_id"] for r in self.results])}
+
+    def __iter__(self):
+        for r in self.results:
+            for wo in r["work_orders"]:
+                rule = self.rules[wo["rule_id"]]
+                if rule["billable"] and rule["billing_mode"] == "per_asset":
+                    yield r, wo, rule
+
+    def rate(self, r, wo):
+        return pricing_api.find_rate_line(
+            self.contract.pk, "service", r["class_id"], wo["frequency_id"], r["rate_variant"])
+
+    def write(self, r, wo, rule, rate) -> None:
+        """The one writer of an asset line: approval and Price again both come here."""
+        BillingLine.objects.create(
+            kind=BillingLine.Kind.ASSET, round_id=self.round_id, result_id=r["result_id"],
+            frequency_id=wo["frequency_id"], work_order_rule_id=wo["rule_id"], rate_line_id=rate["id"],
+            contract_number=self.contract.number, client_wo=rule["client_wo"], contractor_wo=rule["contractor_wo"],
+            asset_ref=r["asset_ref"], class_name=r["class_name"],
+            subsystem_name=self.codes.subsystem_name(r["group_id"]),
+            sor_code=rate["sor_code"], rate_description=rate["description"],
+            client_group_code=self.codes.group_code(r["group_id"]),
+            client_class_code=self.codes.by_class.get(r["class_id"], ""),
+            client_asset_id=str(self.assets[r["asset_id"]].value("client_asset_id") or ""),
+            frequency_code=wo["frequency_code"], rate_variant=r["rate_variant"],
+            qty=Decimal("1"), unit_price=rate["unit_price"], total=rate["unit_price"])
+
+
 def write_asset_lines(return_id: int, round_id: int) -> int:
     """One line per billable per-asset work order link of a Pass or Fail result that has a rate (4.2)."""
-    rnd = Round.objects.select_related("contract").get(pk=round_id)
-    contract = rnd.contract
-    results = returns_api.approved_results(return_id)
-    rules = _rules_with_round_numbers(round_id, {wo["rule_id"] for r in results for wo in r["work_orders"]})
-    codes = _Codes(contract)
-    assets = {a.pk: a for a in Asset.objects.filter(pk__in=[r["asset_id"] for r in results])}
+    links = _Links(round_id, returns_api.approved_results(return_id))
     written = 0
-    for r in results:
-        if r["result"] not in BILLED_RESULTS:
+    for r, wo, rule in links:
+        rate = links.rate(r, wo)
+        if rate is None:
             continue
-        for wo in r["work_orders"]:
-            rule = rules[wo["rule_id"]]
-            if not rule["billable"] or rule["billing_mode"] != "per_asset":
-                continue
-            rate = pricing_api.find_rate_line(
-                contract.pk, "service", r["class_id"], wo["frequency_id"], r["rate_variant"])
+        links.write(r, wo, rule, rate)
+        written += 1
+    return written
+
+
+def _unpriced(round_id: int):
+    """(links, [(result, wo, rule)]) of the round's links with no asset line for (result, frequency)."""
+    links = _Links(round_id, returns_api.round_results(round_id))
+    billed = set(BillingLine.objects.filter(round_id=round_id, kind=BillingLine.Kind.ASSET).values_list(
+        "result_id", "frequency_id"))
+    return links, [(r, wo, rule) for r, wo, rule in links if (r["result_id"], wo["frequency_id"]) not in billed]
+
+
+def unpriced_links(round_id: int) -> list[dict]:
+    """Billable per-asset links of the round's approved Pass/Fail results with no asset line (4a5-1f brief 1.3)."""
+    out = []
+    for r, wo, rule in _unpriced(round_id)[1]:
+        variant = r["rate_variant"]
+        out.append({
+            "result_id": r["result_id"], "asset_ref": r["asset_ref"], "class_name": r["class_name"],
+            "frequency_code": wo["frequency_code"], "rate_variant": variant, "client_wo": rule["client_wo"],
+            "reason": f"No rate for {r['class_name']} {wo['frequency_code']}" + (f" ({variant})" if variant else "")})
+    return out
+
+
+def price_again(round_id: int, user=None) -> int:
+    """Write the line of every unpriced link that now has a rate, as approval would; returns the number written.
+    Existing lines are never touched; the (result, frequency) unique constraint is the last guard."""
+    links, missing = _unpriced(round_id)
+    written = 0
+    with transaction.atomic():
+        for r, wo, rule in missing:
+            rate = links.rate(r, wo)
             if rate is None:
                 continue
-            BillingLine.objects.create(
-                kind=BillingLine.Kind.ASSET, round_id=round_id, result_id=r["result_id"],
-                frequency_id=wo["frequency_id"], work_order_rule_id=wo["rule_id"], rate_line_id=rate["id"],
-                contract_number=contract.number, client_wo=rule["client_wo"], contractor_wo=rule["contractor_wo"],
-                asset_ref=r["asset_ref"], class_name=r["class_name"],
-                subsystem_name=codes.subsystem_name(r["group_id"]),
-                sor_code=rate["sor_code"], rate_description=rate["description"],
-                client_group_code=codes.group_code(r["group_id"]),
-                client_class_code=codes.by_class.get(r["class_id"], ""),
-                client_asset_id=str(assets[r["asset_id"]].value("client_asset_id") or ""),
-                frequency_code=wo["frequency_code"], rate_variant=r["rate_variant"],
-                qty=Decimal("1"), unit_price=rate["unit_price"], total=rate["unit_price"])
+            links.write(r, wo, rule, rate)
             written += 1
+        if written:
+            AuditEntry.objects.create(
+                user=user, action=AuditEntry.Action.UPDATE, model="billing.Round", object_id=str(round_id),
+                before=None, after={"note": f"Priced again: {written} line(s)"})
     return written
 
 
@@ -105,4 +164,3 @@ def write_lump_sums(round_id: int) -> int:
             qty=Decimal("1"), unit_price=amount, total=amount)
         written += 1
     return written
-

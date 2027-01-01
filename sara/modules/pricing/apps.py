@@ -16,10 +16,7 @@ class PricingConfig(AppConfig):
         ],
         "help_pages": ["rate-card", "labour-card"],
         "report_providers": [],
-        "exception_providers": [
-            {"kind": "unpriced", "actions": ["accept", "skip_row"],
-             "check": "sara.modules.pricing.exceptions.unpriced"},
-        ],
+        "exception_providers": [],
     }
 
     def ready(self):

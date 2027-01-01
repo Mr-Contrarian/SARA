@@ -7,6 +7,7 @@ must not change steps 1 to 3 except to add checks."""
 import io
 import re
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -135,7 +136,8 @@ def test_2_round(world):
 
 def _remove_one_12m_rate(world, wb):
     """Setup change (stage 4 brief 5.1, 13.1): delete the 12M service rate line of the one (class, variant) that exactly one
-    Pass or Fail row with work orders at step 4 uses, so step 4 raises exactly one `unpriced`. It runs here, not in test_1,
+    Pass or Fail row with work orders at step 4 uses, so exactly one link has no rate (4a5-1f: no review exception; the
+    billing step lists it and Price again bills it). It runs here, not in test_1,
     because the rows are only known once the round's workbook exists; the choice is found from the data."""
     sheet, refs = None, []
     for s_, ref in _sheet_rows(wb):
@@ -153,6 +155,7 @@ def _remove_one_12m_rate(world, wb):
     contract = world["contract"]
     assert pricing_api.delete_rate_line(contract, "service", cls, f12, variant) == 1
     world["unpriced_ref"] = unique[0]
+    world["unpriced_rate"] = (cls, f12, variant)
 
 
 def test_3_technician(world):
@@ -254,8 +257,8 @@ def test_4_import(world):
     found = sorted((e.kind, e.row.asset.asset_ref if e.row.asset_id else "new") for e in
                    ReturnException.objects.filter(return_ref_id=ret))
     assert found == sorted([("unknown_initials", refs[4]), ("no_result", refs[5]),
-                            ("new_location", refs[MOVED]), ("new_location", "new"),
-                            ("unpriced", world["unpriced_ref"])])  # stage 4: the 12M rate removed in test_2
+                            ("new_location", refs[MOVED]), ("new_location", "new")])
+    # 4a5-1f: the 12M rate removed in test_2 raises no review exception; billing lists it at step 8
     assert world["unpriced_ref"] == refs[1] and world["unpriced_ref"] not in {refs[4], refs[5]}
     locs = [e for e in ReturnException.objects.filter(return_ref_id=ret, kind="new_location")]
     bare = {e.message[len(f"{e.row.sheet} row {e.row.row_number}: "):] for e in locs}
@@ -322,7 +325,7 @@ def test_5_review(world):
         set(Asset.objects.filter(pk__in=copy_ids).values_list("asset_ref", flat=True)) - {*refs[:5], refs[6], refs[7]})
     assert refs[5] in {n["asset_ref"] for n in r["not_reported"]}  # changed_only: still not reported
     left = len(r["exceptions"])
-    assert left == 5 and r["summary"]["exceptions_left"] == left
+    assert left == 4 and r["summary"]["exceptions_left"] == left
     with pytest.raises(ValidationError, match=rf"Resolve every exception before approving \({left} left\)\."):
         returns_api.approve(ret, user)
     # 3b-3: fix once, then accept the routine rest
@@ -330,7 +333,7 @@ def test_5_review(world):
     assert len(new_loc) == 2 and returns_api.similar_count(new_loc[0]["id"]) == 1
     assert returns_api.resolve(new_loc[0]["id"], "accept", user, apply_to_similar=True) == 2
     counts = returns_api.accept_routine(ret, user)
-    assert counts == {"unknown_initials": 1, "no_result": 1}  # unpriced is not routine
+    assert counts == {"unknown_initials": 1, "no_result": 1}  # no unpriced exception at all (4a5-1f)
     world["approvals"] = []  # stage 4: record the events step 6 sends
     returns_events.return_approved.connect(lambda sender, **kw: world["approvals"].append(("return", kw)),
                                            weak=False, dispatch_uid="e2e-return")
@@ -341,7 +344,7 @@ def test_5_review(world):
             returns_api.resolve(e["id"], "accept", user)
     assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
     assert {(e["kind"], e["resolution"]) for e in returns_api.review(ret)["exceptions"]} == {
-        ("new_location", "accept"), ("unknown_initials", "accept"), ("no_result", "accept"), ("unpriced", "accept")}
+        ("new_location", "accept"), ("unknown_initials", "accept"), ("no_result", "accept")}
     assert returns_api.review(ret)["summary"]["exceptions_left"] == 0
     assert Asset.objects.get(asset_ref=refs[5]).values["serial"] != "CORRECTED-001"  # nothing written yet
 
@@ -400,7 +403,7 @@ def test_6_approve(world):
 def test_7_billing(world):
     """Stage 4. Approving a return writes one billing line per serviced frequency of each Pass or Fail result whose rule is
     billable and per asset, priced from the contract's rate lines by class, frequency and variant and frozen at approval; an
-    accepted unpriced item and a non-billable rule bill nothing; the round's lump sums bill once when the round is approved.
+    unpriced link (no rate, 4a5-1f: not a review exception) and a non-billable rule bill nothing; the round's lump sums bill once when the round is approved.
 
     Expected values are computed from the database rows. The scenario has one copy, so step 6 made the round approved and sent
     `round_approved` once (recorded in step 5); DEMO-S1 has no fixed rule, so there is no lump sum (section 10 covers it)."""
@@ -454,7 +457,7 @@ def test_7_billing(world):
 def test_8_reports(world):
     """Stage 4. The Assurance Report counts due, serviced, not tested and not reported per subsystem and groups by technician
     initials; the Defect Report shows the defect with its labour estimate in the internal view only and never the tech notes;
-    the Billing Report total equals the round's totals, lists the accepted unpriced item under exceptions and downloads as a CSV
+    the Billing Report total equals the round's totals, lists the no-rate link under exceptions, Price again bills it once its rate is back, and downloads as a CSV
     with one row per billing line; the Asset Register shows the moved asset at its typed room with its work orders per
     frequency (spec 10, brief 6 and 7)."""
     from sara.modules.reports import data
@@ -503,7 +506,17 @@ def test_8_reports(world):
     assert shown_totals == {"Subtotal": totals["subtotal"], "GST (added)" if totals["gst_setting"] == "exclusive" else
                             next(k for k in shown_totals if k.startswith("GST")): totals["gst"], "Total": totals["total"]}
     exceptions = bill["sections"][-1]["rows"]
-    assert [e[0] for e in exceptions if "without a rate" in e[2]] == [world["unpriced_ref"]]
+    assert [(e[0], e[1]) for e in exceptions if e[2].startswith("No rate for ")] == [(world["unpriced_ref"], "12M")]
+    # Price again: still no rate adds nothing; with the 12M rate back it adds exactly one line, and a second press none.
+    assert billing_api.price_again(rid) == 0
+    cls, f12, variant = world["unpriced_rate"]
+    pricing_api.set_rate_line(contract_id=world["contract"], kind="service", asset_class_id=cls, frequency_id=f12,
+                              variant=variant, unit_price=Decimal("7.00"))
+    n = BillingLine.objects.filter(round_id=rid).count()
+    assert billing_api.price_again(rid) == 1 and billing_api.price_again(rid) == 0
+    assert BillingLine.objects.filter(round_id=rid).count() == n + 1
+    assert BillingLine.objects.filter(round_id=rid, asset_ref=world["unpriced_ref"], frequency_code="12M").count() == 1
+    assert billing_api.unpriced_links(rid) == []
     body = billing_csv(billing_api.lines_for_round(rid)).decode("utf-8-sig")
     lines = body.splitlines()
     assert lines[0].split(",") == CSV_COLUMNS and len(lines) == BillingLine.objects.filter(round_id=rid).count() + 1
@@ -1030,7 +1043,7 @@ def test_11_register_import(world, client, update_golden, tmp_path):
     saved = fill(original, [{"sheet": sh, "ref": ref, "set": {"result": "Pass", **service}} for sh, ref in sheet_rows])
     ret = returns_api.stage_return(cid, saved, world["user"])
     open_kinds = {e["kind"] for e in returns_api.review(ret)["exceptions"] if not e["resolution"]}
-    assert open_kinds <= {"unpriced", "new_location"}, open_kinds  # classes without a rate line, typed rooms
+    assert open_kinds <= {"new_location"}, open_kinds  # typed rooms; classes without a rate line are billing's (4a5-1f)
     for e in returns_api.review(ret)["exceptions"]:
         if not e["resolution"]:
             returns_api.resolve(e["id"], "accept", world["user"])

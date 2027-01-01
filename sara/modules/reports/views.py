@@ -3,8 +3,9 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
+from django.contrib import messages
 from django.http import Http404, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
 import sara.modules.billing.api as billing_api
@@ -147,6 +148,8 @@ def defects(request):
 def billing(request):
     _provider("billing")
     rid = _int(request, "round")
+    if request.method == "POST":
+        return _price_again(request)
     if request.GET.get("export") == "csv" and rid:
         lines = billing_api.lines_for_round(rid)
         billing_api.mark_exported(rid)
@@ -156,8 +159,24 @@ def billing(request):
     filters = [dict(_choices(request, "round", data.rounds()), required=True, label="Round")]
     query = request.GET.copy()
     query["export"] = "csv"
+    unpriced = len(billing_api.unpriced_links(rid)) if rid else 0
+    can_price = unpriced and _can_price(request.user)
     return _page(request, "billing", "Billing Report", filters, lambda: data.billing(rid),
-                 extra={"csv_query": query.urlencode()})
+                 extra={"csv_query": query.urlencode(), "price_again": bool(can_price),
+                        "round_id": rid})
+
+
+def _price_again(request):
+    """Price again (4a5-1f brief 1.5): bill the links that have a rate now; never a second line."""
+    if not _can_price(request.user):
+        raise PermissionDenied
+    rid = int(request.POST.get("round") or 0)
+    if not Round.objects.filter(pk=rid).exists():
+        raise Http404
+    written = billing_api.price_again(rid, request.user)
+    left = len(billing_api.unpriced_links(rid))
+    messages.success(request, f"Priced again: {written} line(s) added; {left} still without a rate.")
+    return redirect(f"{request.path}?round={rid}")
 
 
 def _date(request, name):
@@ -183,3 +202,8 @@ def service_summary(request):
     return _page(request, "service_summary", "Service summary", filters, lambda: data.service_summary(
         client_id, contract_id=_int(request, "contract"), site_ids=site_ids, date_from=_date(request, "date_from"),
         date_to=_date(request, "date_to")))
+
+
+def _can_price(user) -> bool:
+    """Price again needs `returns.change_return` and `billing.view_billingline` (4a5-1f brief 1.5)."""
+    return user.has_perm("returns.change_return") and user.has_perm("billing.view_billingline")

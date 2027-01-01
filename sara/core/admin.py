@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
-from django.db.models import ProtectedError
+from django.db.models import Case, CharField, F, ProtectedError, Value, When
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.db.models import Q
@@ -281,10 +281,80 @@ class ContractAdmin(MakeInactiveMixin, admin.ModelAdmin):
         self.message_user(request, f"{count} contract(s) made inactive.")
 
 
+def _roots():
+    """{top-level group name: [ids of it and every group below it]}, one query."""
+    parent = dict(models.ClassGroup.objects.values_list("pk", "parent_id"))
+    names = dict(models.ClassGroup.objects.values_list("pk", "name"))
+    out = {}
+    for pk in parent:
+        top, seen = pk, {pk}
+        while parent[top] is not None and parent[top] not in seen:
+            top = parent[top]
+            seen.add(top)
+        out.setdefault(names[top], []).append(pk)
+    return out
+
+
+def subsystem_case(*paths):
+    """The top-level group name of a group id at any of these paths (e.g. `group_id`), for ordering and filtering."""
+    whens = []
+    for name, ids in _roots().items():
+        cond = Q()
+        for path in paths:
+            cond |= Q(**{f"{path}__in": ids})
+        whens.append(When(cond, then=Value(name)))
+    return Case(*whens, default=Value(""), output_field=CharField())
+
+
+class SubsystemFilter(admin.SimpleListFilter):
+    title = "subsystem"
+    parameter_name = "subsystem"
+    paths = ("class_group_id", "asset_class__group_id")
+
+    def lookups(self, request, model_admin):
+        return [(name, name) for name in sorted(_roots())]
+
+    def queryset(self, request, queryset):
+        if not self.value():
+            return queryset
+        ids = _roots().get(self.value(), [])
+        cond = Q()
+        for path in self.paths:
+            cond |= Q(**{f"{path}__in": ids})
+        return queryset.filter(cond)
+
+
 @admin.register(models.ClientClassCode)
 class ClientClassCodeAdmin(admin.ModelAdmin):
-    list_display = ("client", "class_group", "asset_class", "code", "barcode_required")
-    list_filter = ("client", "barcode_required")
+    list_display = ("client", "subsystem_name", "class_name", "code", "barcode_required")
+    list_filter = ("client", "barcode_required", SubsystemFilter)
+    search_fields = ("code", "asset_class__name", "class_group__name")
+
+    def get_queryset(self, request):
+        return (super().get_queryset(request).select_related("client", "class_group", "asset_class")
+                .annotate(_subsystem=subsystem_case("class_group_id", "asset_class__group_id")))
+
+    def get_ordering(self, request):
+        # The change list ignores a queryset's own order_by, so the default order lives here.
+        return ["client__code", subsystem_case("class_group_id", "asset_class__group_id").asc(),
+                F("asset_class__name").asc(nulls_first=True), "class_group__name", "code"]
+
+    @admin.display(description="Subsystem")
+    def subsystem_name(self, obj):
+        return obj._subsystem
+
+    @admin.display(description="Class", ordering="asset_class__name")
+    def class_name(self, obj):
+        return obj.asset_class.name if obj.asset_class_id else ""
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "asset_class":
+            kwargs["queryset"] = models.AssetClass.objects.select_related("group").annotate(
+                _subsystem=subsystem_case("group_id")).order_by("_subsystem", "name")
+        elif db_field.name == "class_group":
+            kwargs["queryset"] = models.ClassGroup.objects.annotate(
+                _subsystem=subsystem_case("id")).order_by("_subsystem", "name")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 @admin.register(models.Client)
@@ -366,8 +436,20 @@ class ManufacturerAliasInline(admin.TabularInline):
 @admin.register(models.AssetClass)
 class AssetClassAdmin(admin.ModelAdmin):
     inlines = [AssetClassAliasInline]
-    list_display = ("name", "group", "container", "requires_barcode", "billable", "rate_variant_required")
+    list_display = ("name", "subsystem_name", "group", "container", "requires_barcode", "billable",
+                    "rate_variant_required")
     list_filter = ("group",)
+    search_fields = ("name",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("group").annotate(_subsystem=subsystem_case("group_id"))
+
+    def get_ordering(self, request):
+        return [subsystem_case("group_id").asc(), "name"]
+
+    @admin.display(description="Subsystem")
+    def subsystem_name(self, obj):
+        return obj._subsystem
 
 
 class ValueListItemInline(admin.TabularInline):

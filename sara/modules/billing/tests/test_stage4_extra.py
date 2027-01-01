@@ -184,24 +184,22 @@ def _drop_rates(w):
 
 @pytest.mark.parametrize("changes", [{"billable": False},
                                      {"billing_mode": "fixed_per_round", "fixed_amount": Decimal("250.00")}])
-def test_unpriced_never_raised_for_non_billable_or_fixed_rules(w, changes):
+def test_no_unpriced_exception_for_non_billable_or_fixed_rules(w, changes):
     set_rules(w, **changes)
     _drop_rates(w)
     w.stage([(w.refs[0], dict(GOOD))])
     assert [e for e in w.exceptions() if e["kind"] == "unpriced"] == []
 
 
-def test_accepted_unpriced_writes_no_line_and_the_report_lists_it(w):
+def test_unpriced_writes_no_line_and_the_report_lists_it_as_no_rate(w):
+    """4a5-1f: a missing rate is no review exception; approval bills nothing for it and the report lists the link."""
     _drop_rates(w)
     w.stage([(w.refs[0], dict(GOOD))])
-    assert any(e["kind"] == "unpriced" for e in w.exceptions())
-    returns_api.accept_routine(w.ret, w.user)
-    assert any(e["kind"] == "unpriced" and not e["resolution"] for e in w.exceptions())
+    assert not any(e["kind"] == "unpriced" for e in w.exceptions())
     w.resolve_all()
     returns_api.approve(w.ret, w.user)
     assert not BillingLine.objects.exists()
-    page = billing_page(w.round_id)
-    assert "Accepted without a rate" in page
+    assert "No rate for " in billing_page(w.round_id)
 
 
 

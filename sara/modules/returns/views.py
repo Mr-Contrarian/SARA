@@ -113,6 +113,8 @@ def _history(ret):
 @require_perm(VIEW)
 def return_detail(request, return_id):
     ret = get_object_or_404(Return.objects.select_related("copy__round__site", "uploaded_by"), pk=return_id)
+    if ret.status == Return.Status.STAGED and request.user.has_perm(CHANGE):
+        api.refresh_if_stale(ret.pk, request.user)  # stale rows of retired kinds or wording go quietly
     data = api.review(ret.pk) if ret.status == Return.Status.STAGED else None
     if data is None:
         data = {"summary": {}, "exceptions": [], "new_assets": [], "changes": [], "results": [], "defects": [],

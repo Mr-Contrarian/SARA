@@ -368,7 +368,7 @@ Business Central (resource groups, work types, project-specific prices) handle i
    barcode resolves to a container in the register or on another row of the same return
    (otherwise an exception).
 3. Diff shown before anything is written: new assets, changed attributes, removals, results,
-   defects, exceptions (unmatched WO rule, unpriced, invalid rows, assets not reported).
+   defects, exceptions (unmatched WO rule, invalid rows, assets not reported).
 4. Coordinator fixes or accepts each exception, then approves. On approval: new assets get a
    system asset ref; RoundResults and Defects are created; asset history updated.
 5. A row deleted by the technician means "not reported", never "removed". Removal only via the
@@ -848,9 +848,13 @@ sections 7 to 9.
 - 2026-12-27 (Caleb): stage 3b-3 (field realities, 9.7) before stage 4. Send back gives the
   technician his own file annotated (not a separate list). Stage 4 decisions: Quote Builder moves
   to stage 4c; PDF output is the browser's print to PDF from a print stylesheet until stage 5
-  (no new package); an unpriced result is an exception resolved by accept (recorded, no billing
-  line, listed under the Billing Report's exceptions), skip row, or fixing the rate card and
-  re-checking the return before approval.
+  (no new package); an unpriced result is not a review exception (Caleb
+  2027-01-01): approval writes lines for priced links only; the Billing Report lists links with no rate
+  and `Price again` bills them once rates exist, never twice.
+
+- 2027-01-01 (Caleb): in a round with several frequencies, a frequency with no work order rule for an
+  asset is not due for that asset (no exception); the exception stays only when no frequency has a rule,
+  and when two rules clash.
 
 - 2026-12-27 (Caleb): add beside the list (11c.9) is a platform rule for stage 4b, across every
   setup and contract screen; no admin stopgap before then.

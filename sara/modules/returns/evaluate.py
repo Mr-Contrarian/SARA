@@ -49,6 +49,7 @@ KINDS = {
     "not_billable": ["accept"],
 }
 RANK = {k: i for i, k in enumerate(KINDS)}
+RETIRED_ACTIONS = ["skip_row", "accept"]  # all a stored exception of a kind no check raises any more offers
 _providers = None  # (entries, {kind: callable}) after first use
 
 
@@ -70,6 +71,18 @@ def providers():
             found.append(import_string(entry["check"]))
         _providers = found
     return _providers
+
+
+def rank(kind) -> int:
+    """Rank of a stored exception kind; a retired kind (none raises it any more) sorts after every known kind."""
+    providers()
+    return RANK.get(kind, len(RANK))
+
+
+def actions_for(kind) -> list[str]:
+    """What may be done to a stored exception: its kind's actions, or skip/accept for a retired kind."""
+    providers()
+    return list(KINDS[kind]) if kind in KINDS else list(RETIRED_ACTIONS)
 
 
 @dataclass
@@ -732,6 +745,16 @@ def _work_orders(ctx, ev, rres, add):
     else:
         targets = list(reversed(due))
     accepted = []
+    # 4a5-1f section 2: in a round of several frequencies (not supersede) a frequency with no rule is not due for
+    # this asset; the exception stays when no frequency has a rule (once per row) and when two rules clash.
+    skip_unmatched = not ctx.supersede and len(targets) > 1
+    none_covered = not any(matches[fq.pk] for fq in targets)
+    if skip_unmatched and none_covered:
+        msg = "no work order rule covers this asset for " + " or ".join(fq.code for fq in targets) + "."
+        add("no_work_order", msg)
+        if (rres.get(("no_work_order", msg)) or _Blank).resolution == "accept":
+            accepted = [fq.pk for fq in targets]
+        targets = []
     for fq in targets:
         ids = matches[fq.pk]
         if len(ids) == 1:
@@ -739,6 +762,8 @@ def _work_orders(ctx, ev, rres, add):
             if not billable.get(ids[0], True):
                 msg = f"the work order rule for {fq.code} is not billable."
                 add("not_billable", msg)
+        elif not ids and skip_unmatched:
+            continue  # not due for this asset
         else:
             msg = f"no single work order rule covers {fq.code}."
             add("no_work_order", msg)

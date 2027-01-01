@@ -16,9 +16,11 @@ A line keeps its own copy of the contract number, the client and contractor work
 
 A rule that is billable and billed as a fixed amount per round writes one lump-sum line, with the fixed amount, when the last copy of the round is approved, not before. The results linked to it are listed under it at 0.00 and get no asset lines. A fixed rule with no linked result bills nothing and is listed under the Billing Report's exceptions as "lump sum not billed: no results".
 
-## Unpriced items and re-check
+## Results with no rate
 
-If a result's work order has no rate line, Return Review raises an Unpriced exception on that row: "no rate for {class} {frequency}" with the variant in brackets when the asset has one. It is raised only for billable per-asset rules. Accept keeps the result and writes no line for that frequency; the Billing Report lists it. Skip row drops the row. Add the missing rate line, then choose Re-check in the Exceptions panel and the exception goes. Approval always checks again first, so a rate added after you accepted is billed. Accept routine exceptions never accepts it.
+A result that is Pass or Fail - defect raised and linked to a billable per-asset work order, but whose work order has no rate line for the asset's class, frequency and variant, is not a review exception: approval writes lines for the priced links only. The Billing Report's Exceptions section lists every such link with the asset reference, the frequency and the reason "No rate for {class} {frequency}", with the variant in brackets when the asset has one.
+
+Add the missing rate line on the contract, then open the Billing Report for the round and press Price again (Coordinator and Admin). Each listed link that now has a rate gets its line, written exactly as approval writes it, and a message says how many lines were added and how many are still without a rate. Lines that already exist are never touched, exported or not, and a result is never billed twice for the same frequency: pressing Price again a second time adds nothing. The button only shows while something is listed.
 
 ## GST
 

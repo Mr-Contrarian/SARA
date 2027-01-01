@@ -18,7 +18,7 @@ For one site, across every contract of its client: priority (the severity's rank
 
 ## Billing Report
 
-For one round (Coordinator and Admin): per work order, with its client and contractor numbers and frequency, the asset lines (asset reference, class, variant, unit price, total) and a subtotal; lump sums with the results linked to them listed underneath at 0.00; then the report subtotal, GST and total. While the round is not approved a banner says how many copies are not imported yet. An Exceptions section lists what was not billed and why: services accepted without a rate (unpriced), results linked to a rule that is not billable, results accepted without a work order, and fixed-amount rules with no results. See the billing page for how lines are written.
+For one round (Coordinator and Admin): per work order, with its client and contractor numbers and frequency, the asset lines (asset reference, class, variant, unit price, total) and a subtotal; lump sums with the results linked to them listed underneath at 0.00; then the report subtotal, GST and total. While the round is not approved a banner says how many copies are not imported yet. An Exceptions section lists what was not billed and why: results with no rate (see Billing, Results with no rate, and the Price again button), results linked to a rule that is not billable, results accepted without a work order, and fixed-amount rules with no results. See the billing page for how lines are written.
 
 ## Service summary
 
