@@ -10,6 +10,8 @@ class ReferenceImportConfig(AppConfig):
         "menu": [
             {"section": "setup", "label": "Import a classification sheet", "url": "reference_import:classification",
              "perm": "core.change_clientclasscode"},
+            {"section": "setup", "label": "Import task lists", "url": "reference_import:task_lists",
+             "perm": "class_library.add_tasklist"},
         ],
         "help_pages": ["reference-import"],
         "report_providers": [],
