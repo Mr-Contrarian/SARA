@@ -5,6 +5,7 @@ from . import views
 app_name = "rounds"
 urlpatterns = [
     path("", views.round_list, name="round_list"),
+    path("new/", views.plan, name="plan"),
     path("copy/<int:copy_id>/download/", views.download, name="download"),
     path("<int:round_id>/", views.round_detail, name="round_detail"),
     path("<int:round_id>/allocate/", views.allocate, name="allocate"),

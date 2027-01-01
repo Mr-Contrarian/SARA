@@ -1,0 +1,11 @@
+<p>Rows whose chosen column holds one of the values below are left out of the filled file. Billing and the service summary are never filtered.</p>
+<form method="post" action="{% url 'customer_reports:action' tpl.pk 'filter' %}" class="filter-form">{% csrf_token %}
+  <label>Column
+    <select name="filter_source"><option value=""{% if not filter_form.source %} selected{% endif %}>(no filter)</option>
+    {% for key, label in filter_sources %}<option value="{{ key }}"{% if key == filter_form.source %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% if panel_errors.filter.filter_source %}<span class="errorlist" role="alert">{{ panel_errors.filter.filter_source }}</span>{% endif %}
+  <label>Values to leave out (one per line; (blank) matches an empty cell)
+    <textarea name="filter_values" rows="4">{{ filter_form.text }}</textarea></label>
+  {% if panel_errors.filter.filter_values %}<span class="errorlist" role="alert">{{ panel_errors.filter.filter_values }}</span>{% endif %}
+  <button type="submit" class="btn btn-primary">Save</button>
+</form>

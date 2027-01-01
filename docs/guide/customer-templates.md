@@ -37,3 +37,7 @@ A Billing summary template is filled for one round and, like a billing template,
 ## Blank a customer's template and use value maps
 
 Before you upload, delete the example rows but keep the headings, formulas, dropdowns, table and formatting; do not save it as .xlsm. A value map is exact: write the SARA value on the left (for example active = In service) and any value not listed is written as SARA holds it. When a report spans several contracts, work orders or sites, a header cell mapped to that value reads Various; blank values do not count as different, and if every value is blank the cell stays empty.
+
+## Leave out rows
+
+Some customers do not want every asset on their handover or register. Leave out rows picks one column and a list of values; a row is left out when its cell equals one of the values (capitals and spaces do not matter). Write one value per line; write (blank) to leave out rows where the cell is empty. For example, choose Client class code and list NA and TBC to leave those assets off a round handover. The header cells (row count, Various, work orders) are worked out from the rows that are kept, and the fill report says how many rows were left out. Billing, billing summary and service summary templates are never filtered, so billing still counts every asset. Copy to client copies the filter.

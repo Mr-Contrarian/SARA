@@ -698,6 +698,13 @@ pass before any commit to a stage branch and before every merge to main.
    without blocking Save (the matched lines save); `Two numbers for <subsystem> <frequency>.`
    saves nothing. The round screen links `Import numbers` and `Import a completed workbook`
    (Coordinators and Admins). 1500 completed rows preview and stage in under 20 s.
+   4a5-1b. A customer template for an asset report (round handover, asset register, defects) can
+   leave out rows: one column source and a list of values, matched on trimmed text without regard
+   to case, `(blank)` for an empty cell; the header cells are worked out from the rows that are
+   kept and the fill report says how many rows were left out. Billing and service summary
+   templates take no filter. Rounds are planned on a Plan a round screen (site, contract, period
+   label, frequencies, planned dates) and can no longer be added in the admin. Brief:
+   docs/briefs/stage-4a5-1b.md. Accept: scenario step 13.
    4a5-2. Reference sheets in: a simple rate card import (class, frequency, unit price; SOR code
    optional, Caleb: SOR codes are not important); a task list import from a job plan sheet
    (subsystem, class, frequency, task number, task text, active flag) into site task lists; a

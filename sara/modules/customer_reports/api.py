@@ -5,7 +5,7 @@ import re
 
 from django.db import transaction
 
-from . import filler, rows
+from . import filler, rows, sources
 from .errors import FillRefused
 from .models import CustomerTemplate, TemplateFill
 
@@ -18,6 +18,14 @@ def file_name(template: CustomerTemplate, name_parts: tuple[str, str]) -> str:
     return re.sub(r"[ /]", "-", stem) + ".xlsx"
 
 
+def filter_text(template: CustomerTemplate) -> str:
+    """`<source label> is <v1>, <v2>`, or "" without a filter (4a5-1b brief 2.4)."""
+    if not template.filter_source:
+        return ""
+    label = sources.label_of(template.kind, template.filter_source)
+    return f"{label} is {', '.join(template.filter_values)}"
+
+
 def fill(template_id: int, scope: dict, user=None) -> tuple[bytes, dict]:
     """Fill the customer's template from the scope; returns (xlsx bytes, fill report).
 
@@ -28,11 +36,14 @@ def fill(template_id: int, scope: dict, user=None) -> tuple[bytes, dict]:
     template = CustomerTemplate.objects.select_related("client").filter(pk=template_id).first()
     if template is None:
         raise FillRefused("That template does not exist.")
-    data = rows.build(template.kind, scope)
+    leave_out = (template.filter_source, template.filter_values) if template.filter_source else None
+    data = rows.build(template.kind, scope, leave_out)
     if data.client_id != template.client_id:
         raise FillRefused("The template belongs to another client than the scope.")
     blob, report = filler.fill_template(template, data)
     report["file_name"] = file_name(template, data.name_parts)
+    report["left_out"] = data.left_out
+    report["filter"] = filter_text(template)
     with transaction.atomic():
         TemplateFill.objects.create(
             template=template, template_version=template.version, user=user if getattr(user, "pk", None) else None,

@@ -20,6 +20,7 @@ TEMPLATE_RECORD = RecordScreen(
               help_key="customer-templates.upload-and-choose-the-sheet"),
         Panel("columns", "Columns", "customer_reports/panels/columns.html", help_key="customer-templates.map-the-columns"),
         Panel("headers", "Header cells", "customer_reports/panels/headers.html", help_key="customer-templates.header-cells"),
+        Panel("filter", "Leave out rows", "customer_reports/panels/filter.html", help_key="customer-templates.leave-out-rows"),
         Panel("actions", "Replace, copy and preview", "customer_reports/panels/actions.html",
               help_key="customer-templates.replace-copy-and-preview"),
     ],
