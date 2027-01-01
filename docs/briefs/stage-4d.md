@@ -1,10 +1,11 @@
-# Stage 4d brief: setup packages (definitions and client setup, export and import)
+# Stage 4d brief (trimmed): setup packages (definitions and client setup, export and import)
 
 Agreed by Caleb: spec 13 stage 4d (2026-12-27, 2026-12-28); layer 2 "client setup" added
 2027-01-01; "build the package mechanism in 4d now; the shire pack as its own content stage after
-4d" (2027-01-01); a fresh install is "almost completely empty unless having options to opt into
-some pre defined value lists during install" (so bundled packages are offered unticked). Stage page:
-`projects/sara/stage-4d`. Base: branch `stage-4c-quotes` (not yet merged). Branch:
+4d" (2027-01-01). TRIMMED 2027-01-02 (Caleb: reorganise for the contractor-for-FM workflow; shire
+pack dropped): the fresh-empty install and bundled packages are NOT in this stage; seed migrations
+stay exactly as they are. Stage page: `projects/sara/stage-4d`. Base: branch
+`stage-4c-2-customer-quotes` (827fb50, not yet merged). Branch:
 `stage-4d-packages`. Spec: 5, 5a, 7a, 8, 8a, 11a (rules 2, 3, 7), 11c, 13 stage 4d.
 
 Loop link: a contractor moves its whole setup (definitions, then a client's contract setup) from
@@ -53,29 +54,7 @@ contract (11a), so they go in layer 2; record this as a choice.
    to it, roles and permissions) are not exported as editable definitions when the target already
    has them; they match by key and show as `same` or `clash` like any other.
 
-## 3. Fresh install and bundled packages
-
-1. The shipped data migrations (subsystems and classes, value lists, task list presets, severity
-   presets, frequencies, work types, anything else seeded for the demo) stop seeding a fresh
-   database. Keep in migrations only what code refers to by key (roles and permissions, ready-made
-   fields and their roles, anything a code path looks up by key; list them in the report). Existing
-   databases are not changed by this (their migrations have run); do not write a migration that
-   deletes data.
-2. The removed seed data becomes bundled packages shipped in the repo (`sara/modules/packages/
-   bundled/*.sarapack`, built by a management command from a JSON source so they are reviewable
-   in git): `Standard frequencies`, `Condition 1 to 5`, `Severity scale presets`, `Work types`,
-   `Security systems (demo)` (the current demo subsystems, classes, fields and task list
-   presets). Each states what it holds.
-3. First-run setup: while an install has no class groups, Home shows `Set up SARA` (Admin only):
-   the bundled packages listed with what each holds, all unticked, plus `Import a package file`;
-   choosing applies them through the same import rule. After that the same list stays at Setup >
-   Packages > Bundled.
-4. The demo generator, the scenario, the golden files and every test that relied on seeded data
-   load the bundled packages first. Golden files must not change; if one must, explain why in the
-   commit and keep the diff minimal (Caleb approves golden changes at merge).
-5. Accept (spec 13 4d): a fresh database after `migrate` has no subsystems and no classes.
-
-## 4. Layer 2: client setup
+## 3. Layer 2: client setup
 
 Export per client (Contracts > Clients > a client > Export setup). Sections: the client (code,
 name, notes); client class codes and their flags; sites (code, name, level names, site asset ref
@@ -84,7 +63,7 @@ levels); technicians; contracts (all fields, defect category list by key, its se
 levels, sheet templates and columns); work order rules (scope by site code, class group path,
 location path); rate lines and contract labour rates (by role path and work type name); customer
 templates with their workbook file, columns, header cells, value maps and row filters; saved import
-mappings (register import, completed import, task list import choices, classification columns).
+mappings (register import, completed import, task list import choices, classification columns, rate card and client asset ID import columns; customer templates of every kind including `quote`).
 Never: assets, rounds, workbook copies, returns, results, defects, quotes, billing lines, fills,
 audit, users, passwords (SARA stores none for devices; user passwords never leave).
 
@@ -97,23 +76,23 @@ audit, users, passwords (SARA stores none for devices; user passwords never leav
 3. A site's next asset ref on a new install starts at the prefix's 1, unless the install already
    holds assets at that site.
 
-## 5. Tests and scenario
+## 4. Tests and scenario
 
 1. Format: manifest checks, newer version refused, zip with an unlisted or `../` name refused,
    size limits, natural keys only (no ids in any JSON).
 2. Providers: each section exports, previews new, same and clash, and applies with both choices;
    dependency ordering; a failed row rolls the import back.
-3. Round trip (accept): export every layer 1 section from the demo install, import into a fresh
-   database, export again: the two files' JSON sections are identical. A clash is shown and left
-   alone unless chosen.
-4. Layer 2 round trip: export the scenario's client, import into a fresh database with the
-   bundled packages not loaded (the definitions come from the file); plan a round for the same
+3. Round trip (accept): export every layer 1 section from the demo install; in a second database
+   whose class tree, fields, value lists and task list presets are removed in test setup, import
+   it, export again: the two files' JSON sections are identical. Importing into the seeded demo
+   install shows everything `same`; a changed record shows as a clash and is left alone unless
+   chosen.
+4. Layer 2 round trip: export the scenario's client, import into a second database without that
+   client and with the classes it uses removed in test setup (the definitions come from the file); plan a round for the same
    site and frequencies: the generated workbook matches the source install's workbook (the golden
    normaliser, ignoring Meta ids and timestamps).
-5. Fresh install: no subsystems after migrate; first-run screen lists the bundled packages
-   unticked; applying `Standard frequencies` adds exactly those.
-6. Scenario step 20 (`test_20_definitions_package`) and step 21 (`test_21_client_setup_package`)
+5. Scenario step 20 (`test_20_definitions_package`) and step 21 (`test_21_client_setup_package`)
    as 3 and 4, through shell URLs.
-7. `make check` green (`-n auto`), coverage floors held, `lint-imports` (new `packages` contract),
+6. `make check` green (`-n auto`), coverage floors held, `lint-imports` (new `packages` contract),
    `check_help` (guide page: packages, first-run setup, client setup export), `makemigrations
    --check` clean.
