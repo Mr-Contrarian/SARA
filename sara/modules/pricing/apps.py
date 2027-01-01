@@ -17,6 +17,11 @@ class PricingConfig(AppConfig):
         "help_pages": ["rate-card", "labour-card"],
         "report_providers": [],
         "exception_providers": [],
+        "package_providers": [
+            "sara.modules.pricing.package_sections.LabourClasses",
+            "sara.modules.pricing.package_sections.LabourRoles",
+            "sara.modules.pricing.package_sections.WorkTypes",
+        ],
     }
 
     def ready(self):

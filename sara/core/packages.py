@@ -60,7 +60,14 @@ def choice_for(choices, key):
 
 
 # Dotted paths of the sections core owns (listed by sara.core.package_sections).
-CORE_PROVIDERS = []
+CORE_PROVIDERS = [
+    "sara.core.package_sections.ClassTree",
+    "sara.core.package_sections.Frequencies",
+    "sara.core.package_sections.ValueListGroups",
+    "sara.core.package_sections.ValueLists",
+    "sara.core.package_sections.Fields",
+    "sara.core.package_sections.SeverityPresets",
+]
 
 
 def scope_of(install):
