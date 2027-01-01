@@ -5,7 +5,8 @@
 <h1>{{ title }} {% help_icon help_key %}</h1>
 <form method="get" class="filter-form no-print">
   {% for f in filters %}
-  {% if f.type == "date" %}<label>{{ f.label }} <input type="date" name="{{ f.name }}" value="{{ f.value }}"></label>
+  {% if f.type == "text" %}<label>{{ f.label }} <input type="text" name="{{ f.name }}" value="{{ f.value }}"></label>
+  {% elif f.type == "date" %}<label>{{ f.label }} <input type="date" name="{{ f.name }}" value="{{ f.value }}"></label>
   {% elif f.multiple %}<label>{{ f.label }}
     <select name="{{ f.name }}" multiple>{% for value, label in f.choices %}<option value="{{ value }}"{% if value in f.values %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   {% else %}<label>{{ f.label }}

@@ -16,6 +16,7 @@ import sara.modules.billing.api as billing_api
 import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
+from sara.core import asset_filters as asset_filters_mod
 from sara.core.models import (
     Asset, ClassGroup, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, SeverityLevel, Site,
 )
@@ -51,7 +52,8 @@ def _section(heading, columns, rows, bold=()) -> dict:
 
 
 # -- Asset Register (6.3) -----------------------------------------------------------------------
-def asset_register(site_id: int, *, levels=(), group_id=None, status="", customer=False, on: date | None = None) -> dict:
+def asset_register(site_id: int, *, levels=(), group_id=None, status="", customer=False, on: date | None = None,
+                   asset_filters=None) -> dict:
     on = on or date.today()
     site = Site.objects.get(pk=site_id)
     qs = Asset.objects.filter(site_id=site_id).select_related("location", "asset_class__group")
@@ -62,7 +64,8 @@ def asset_register(site_id: int, *, levels=(), group_id=None, status="", custome
         qs = qs.filter(asset_class__group_id__in={group_id} | ClassGroup.objects.get(pk=group_id).descendant_ids())
     if status:
         qs = qs.filter(status=status)
-    assets = sorted(qs, key=lambda a: (a.location.path(), a.asset_class.name, a.asset_ref))
+    assets = sorted(asset_filters_mod.apply(qs, asset_filters or {}),
+                    key=lambda a: (a.location.path(), a.asset_class.name, a.asset_ref))
 
     roots = _roots()
     fields = list(Field.objects.filter(active=True).order_by("order", "key"))

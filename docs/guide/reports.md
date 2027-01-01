@@ -35,3 +35,7 @@ Use the browser's Print command on the report page, then choose Save as PDF. The
 ## Excel export
 
 Export to Excel gives a workbook with the same rows and columns as the page for the filters and view you have chosen. Money is stored as numbers and shown with two decimals.
+
+## Filter the asset register
+
+The Asset Register report also filters by class, barcode (has one or blank), make, model and a free Find box (asset ref, site asset ref, description or serial). Make, model and Find match part of the text and ignore capitals; the filters combine, so each one narrows the list further. The Excel export and the Customer template button carry the same filters, so the filled customer workbook has the same rows as the page.

@@ -9,6 +9,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 
 import sara.modules.billing.api as billing_api
+from sara.core import asset_filters
 from sara.core.models import ClassGroup, Field, Round
 from sara.core.roles import require_perm
 
@@ -102,9 +103,13 @@ def asset_register(request):
     filters.append(dict(_choices(request, "group", groups), label="Class group"))
     filters.append(dict(_choices(request, "status", [("active", "Active"), ("removed", "Removed"),
                                                      ("replaced", "Replaced")]), label="Status"))
+    filters.append(dict(_choices(request, "class", asset_filters.class_choices(_int(request, "group"))), label="Class"))
+    filters.append(dict(_choices(request, "barcode", asset_filters.BARCODE_CHOICES[1:]), label="Barcode"))
+    filters += [{"type": "text", "name": n, "label": label, "value": request.GET.get(n, "")}
+                for n, label in (("make", "Make"), ("model", "Model"), ("q", "Find"))]
     return _page(request, "asset_register", "Asset Register", filters, lambda: data.asset_register(
         site_id, levels=levels, group_id=_int(request, "group"), status=request.GET.get("status", ""),
-        customer=audience(request) == "customer"))
+        customer=audience(request) == "customer", asset_filters=asset_filters.parse(request.GET)))
 
 
 @require_perm("core.view_asset")

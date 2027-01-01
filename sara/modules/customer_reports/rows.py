@@ -15,6 +15,7 @@ import sara.modules.reports.api as reports_api
 import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
+from sara.core import asset_filters as asset_filters_mod
 from sara.core.models import (
     Asset, ClassGroup, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, Site,
 )
@@ -250,13 +251,14 @@ def round_handover(round_id: int, leave_out=None) -> Data:
 
 
 # -- asset register -------------------------------------------------------------------------------
-def asset_register(site_id: int, contract_id=None, leave_out=None) -> Data:
+def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters=None) -> Data:
     site = Site.objects.select_related("client").filter(pk=site_id).first()
     if site is None:
         raise ScopeError("That site does not exist.")
     contract = Contract.objects.filter(pk=contract_id).first() if contract_id else None
     assets = _sorted_assets(Asset.objects.filter(site_id=site_id).select_related(
         "location", "site", "asset_class__group"))
+    assets = asset_filters_mod.apply(assets, asset_filters or {})
     frequencies = list(Frequency.objects.values_list("pk", flat=True))
     wos = rules_api.asset_work_orders(
         site_id, _wo_items(assets), frequencies, date.today(), contract_id=contract_id)
@@ -455,7 +457,7 @@ def build(kind: str, scope: dict, leave_out=None) -> Data:
     if kind == kinds.ROUND_HANDOVER:
         return round_handover(scope.get("round_id"), leave_out)
     if kind == kinds.ASSET_REGISTER:
-        return asset_register(scope.get("site_id"), scope.get("contract_id"), leave_out)
+        return asset_register(scope.get("site_id"), scope.get("contract_id"), leave_out, scope.get("asset_filters"))
     if kind == kinds.DEFECTS:
         return defects(scope, leave_out)
     if kind == kinds.BILLING_SUMMARY:
