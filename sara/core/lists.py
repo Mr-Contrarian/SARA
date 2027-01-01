@@ -154,7 +154,18 @@ class ModelStore:
         return self.model(**self.defaults)
 
     def cell_form(self, obj, key, data=None):
-        return modelform_factory(self.model, fields=[key])(data, instance=obj, auto_id=f"c{obj.pk}_%s")
+        # A model clean() may name a field this one-field form lacks (a list type with no value list
+        # names value_list): Django would raise ValueError, so such errors go to the cell instead.
+        base = modelform_factory(self.model, fields=[key])
+
+        class CellForm(base):
+            def _update_errors(self, errors):
+                if hasattr(errors, "error_dict"):
+                    errors = ValidationError({(k if k in self.fields else "__all__"): v
+                                              for k, v in errors.error_dict.items()})
+                super()._update_errors(errors)
+
+        return CellForm(data, instance=obj, auto_id=f"c{obj.pk}_%s")
 
     def add_form(self, data=None):
         fields = list(self.screen.add_fields or self.screen.editable)

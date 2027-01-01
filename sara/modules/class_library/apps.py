@@ -9,9 +9,9 @@ class ClassLibraryConfig(AppConfig):
         "name": "Class Library",
         "menu": [
             {"section": "setup", "label": "Class tree", "url": "class_library:class_tree", "perm": "core.view_classgroup"},
-            {"section": "setup", "label": "Fields", "url": "admin:core_field_changelist", "perm": "core.view_field"},
-            {"section": "setup", "label": "Value lists", "url": "admin:core_valuelist_changelist", "perm": "core.view_valuelist"},
-            {"section": "setup", "label": "Frequencies", "url": "admin:core_frequency_changelist", "perm": "core.view_frequency"},
+            {"section": "setup", "label": "Fields", "url": "class_library:fields", "perm": "core.view_field"},
+            {"section": "setup", "label": "Value lists", "url": "class_library:value_lists", "perm": "core.view_valuelist"},
+            {"section": "setup", "label": "Frequencies", "url": "class_library:frequencies", "perm": "core.view_frequency"},
             {"section": "setup", "label": "Task lists", "url": "admin:class_library_tasklist_changelist", "perm": "class_library.view_tasklist"},
         ],
         "help_pages": ["class-library", "class-tree", "fields-and-value-lists", "containers"],

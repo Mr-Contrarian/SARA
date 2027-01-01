@@ -30,11 +30,20 @@
     var data = new FormData();
     data.append("_action", "cell"); data.append("pk", tr.dataset.pk); data.append("field", td.dataset.col);
     if (tr.dataset.kind) data.append("kind", tr.dataset.kind);
-    data.append(el.name, el.type === "checkbox" ? (el.checked ? "on" : "") : el.value);
-    if (el.type === "checkbox" && !el.checked) data.delete(el.name);
+    if (el.multiple) {
+      Array.prototype.forEach.call(el.selectedOptions, function (o) { data.append(el.name, o.value); });
+    } else if (el.type === "checkbox") {
+      if (el.checked) data.append(el.name, "on");
+    } else {
+      data.append(el.name, el.value);
+    }
     post(data).then(function (b) {
       if (b.ok) { cellError(td, ""); say("Saved."); }
-      else { cellError(td, (b.errors[td.dataset.col] || b.errors.__all__ || ["Not saved."]).join(" ")); say(""); }
+      else {
+        var all = [];
+        Object.keys(b.errors || {}).forEach(function (k) { all = all.concat(b.errors[k]); });
+        cellError(td, (all.length ? all : ["Not saved."]).join(" ")); say("");
+      }
     }).catch(function () { cellError(td, "Not saved: no connection."); });
   });
 
