@@ -4,6 +4,10 @@ from pathlib import Path
 
 import dj_database_url
 
+from sara import envfile
+
+envfile.load()  # SARA_ENV_FILE (stage 4a6): KEY=VALUE lines; real environment variables win
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-insecure-key-change-me")
@@ -86,6 +90,15 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = Path(os.environ.get("SARA_MEDIA_ROOT") or BASE_DIR / "media")
+
+# Windows laptop install (stage 4a6): one user on 127.0.0.1 with DEBUG=0 still serves static and media files
+# (`runserver 127.0.0.1:8100 --noreload --insecure`; login stays required for media).
+SARA_LOCAL = os.environ.get("SARA_LOCAL", "0") == "1"
+
+# Backups (stage 4a6 section 2). The folder defaults to `backups` beside the media folder.
+SARA_BACKUP_DIR = Path(os.environ.get("SARA_BACKUP_DIR") or MEDIA_ROOT.parent / "backups")
+SARA_BACKUP_KEEP = int(os.environ.get("SARA_BACKUP_KEEP") or 14)
+SARA_PG_BIN = os.environ.get("SARA_PG_BIN", "")  # folder with pg_dump, pg_restore, psql; empty = found on PATH
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

@@ -106,6 +106,17 @@ def help_mode_toggle(request):
     return redirect(_safe_next(request))
 
 
+@login_required
+def local_media(request, path):
+    """Stored files for the local single-user install (stage 4a6 1.3): only when SARA_LOCAL=1, login required."""
+    from django.conf import settings
+    from django.views.static import serve
+
+    if not settings.SARA_LOCAL:
+        raise Http404("Media files are not served by this install.")
+    return serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
 def permission_denied(request, exception=None):
     return render(request, "sara/403.html", status=403)
 

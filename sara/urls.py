@@ -1,7 +1,10 @@
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+
+from sara.core import views as core_views
 
 urlpatterns = [
+    re_path(r"^media/(?P<path>.*)$", core_views.local_media, name="local_media"),
     path("admin/", admin.site.urls),
     path("accounts/", include("django.contrib.auth.urls")),
     path("pricing/", include("sara.modules.pricing.urls")),
