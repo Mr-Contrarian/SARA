@@ -6,6 +6,7 @@ function runs at upload, after each resolution and again at approval, so they ca
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -49,6 +50,28 @@ KINDS = {
     "not_billable": ["accept"],
 }
 RANK = {k: i for i, k in enumerate(KINDS)}
+
+# kind -> (pattern the bare message must match, key); {col} is the exception's column key. Kinds not listed, or a
+# message that does not match, group by the bare message itself.
+_LOOK_ALIKE = {
+    "unknown_asset": (re.compile(r"^asset .+ is not on this copy\.$"), "is not on this copy"),
+    "duplicate_row": (re.compile(r"^asset .+ appears twice;"), "appears twice"),
+    "duplicate_value": (re.compile(r"^.+ is also on row .+\.$"), "{col}|duplicate"),
+    "read_only_changed": (re.compile(r"^.+ is read-only; the change to '.*' will not be applied\.$"),
+                          "{col}|read-only"),
+    "parent_unresolved": (re.compile(r"^parent barcode .+ is not a container on this site\.$"), "parent unresolved"),
+    "container_has_children": (re.compile(r"^\d+ active assets are inside this container\.$"),
+                               "container has children"),
+}
+
+
+def look_alike_key(kind: str, bare_message: str, column_key: str = "") -> str:
+    """What makes two exceptions look alike for `Also apply to n like this`: the message with its per-row part
+    (asset ref, barcode, count, the new value) dropped. Where the value is the decision the message stays whole."""
+    rule = _LOOK_ALIKE.get(kind)
+    if rule and rule[0].match(bare_message):
+        return rule[1].format(col=column_key)
+    return bare_message
 RETIRED_ACTIONS = ["skip_row", "accept"]  # all a stored exception of a kind no check raises any more offers
 _providers = None  # (entries, {kind: callable}) after first use
 

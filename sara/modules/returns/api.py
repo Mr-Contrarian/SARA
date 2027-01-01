@@ -239,10 +239,14 @@ def _bare(exc) -> str:
 
 def _similar(exc):
     """Other unresolved exceptions of the same return, kind and message (after the row prefix), rows not skipped."""
-    bare = _bare(exc)
+    key = _like(exc)
     return [e for e in ReturnException.objects.filter(
         return_ref_id=exc.return_ref_id, kind=exc.kind, resolution="", row__skipped=False
-    ).exclude(pk=exc.pk).select_related("row") if _bare(e) == bare]
+    ).exclude(pk=exc.pk).select_related("row") if _like(e) == key]
+
+
+def _like(exc):
+    return (exc.kind, ev_mod.look_alike_key(exc.kind, _bare(exc), exc.column_key))
 
 
 def _set(exc, action, picked_id, user):
@@ -283,7 +287,7 @@ def resolve(exception_id: int, action: str, user, picked_id: int | None = None,
     with acting_user(user), transaction.atomic():
         _set(exc, action, picked_id, user)
         done = 1
-        if apply_to_similar and action != "skip_row":
+        if apply_to_similar:
             valid, chosen = {}, []  # pick choices depend only on kind and sheet: ask once per pair
             for other in _similar(exc):
                 if action not in other.actions:
@@ -310,8 +314,8 @@ def similar_counts(return_id: int) -> dict[int, int]:
     groups = {}
     for e in rows:
         if e.pk in open_:
-            groups[(e.kind, _bare(e))] = groups.get((e.kind, _bare(e)), 0) + 1
-    return {e.pk: groups[(e.kind, _bare(e))] - 1 if e.pk in open_ else 0 for e in rows}
+            groups[_like(e)] = groups.get(_like(e), 0) + 1
+    return {e.pk: groups[_like(e)] - 1 if e.pk in open_ else 0 for e in rows}
 
 
 def similar_count(exception_id: int) -> int:

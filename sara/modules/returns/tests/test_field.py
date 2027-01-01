@@ -48,11 +48,10 @@ def test_apply_to_similar_scope(world):
     yy = [e for e in excs(ret, "unknown_initials") if "'YY'" in e.message]
     assert len(zz) == 2 and len(yy) == 1
     assert api.similar_count(zz[0].pk) == 1 and api.similar_count(yy[0].pk) == 0
-    # a different kind and a different message are untouched; skip_row is never applied to others
-    assert api.resolve(zz[0].pk, "skip_row", user, apply_to_similar=True) == 1
+    # a different kind and a different message are untouched; skip_row applies to look-alikes that allow it (4a5-1g)
+    assert api.resolve(zz[0].pk, "skip_row", user, apply_to_similar=True) == 2
     zz[1].refresh_from_db()
-    assert zz[1].resolution == ""
-    assert api.resolve(zz[1].pk, "accept", user, apply_to_similar=True) == 1
+    assert zz[1].resolution == "skip_row"
     assert api.resolve(yy[0].pk, "accept", user, apply_to_similar=True) == 1
 
 
