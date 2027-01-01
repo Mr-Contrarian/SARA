@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import setup_views, views
+from . import contract_views, setup_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -10,6 +10,16 @@ urlpatterns = [
     path("setup/severity-scales/<int:pk>/", setup_views.severity_levels, name="severity_levels"),
     path("setup/technicians/", setup_views.technicians, name="technicians"),
     path("setup/company/", setup_views.company, name="company_details"),
+    path("contracts/clients/", contract_views.clients, name="clients"),
+    path("contracts/class-codes/", contract_views.class_codes, name="class_codes"),
+    path("contracts/contracts/", contract_views.contracts, name="contracts"),
+    path("contracts/sites/", contract_views.sites, name="sites"),
+    path("contracts/locations/", contract_views.locations_list, name="locations"),
+    path("contracts/locations/<int:pk>/move/", contract_views.location_move, name="location_move"),
+    path("contracts/assets/", contract_views.assets, name="assets"),
+    path("contracts/assets/<int:pk>/", contract_views.asset_record, name="asset_record"),
+    path("contracts/assets/<int:pk>/move/", contract_views.asset_move, name="asset_move"),
+    path("contracts/assets/<int:pk>/status/<str:status>/", contract_views.asset_status, name="asset_status"),
     path("s/<slug:key>/", views.section_page, name="section"),
     path("prefs/", views.prefs, name="prefs"),
     path("prefs/columns/<str:screen_key>/", views.grid_columns, name="grid_columns"),

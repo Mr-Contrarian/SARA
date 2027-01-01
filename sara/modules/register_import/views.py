@@ -408,7 +408,7 @@ def run_detail(request, pk):
         request, run, "result", "register_import/result.html", counts=run.counts or {}, can_undo=can_undo,
         undo_refused=imported and not can_undo, refused_message=importer.REFUSED_UNDO,
         has_barcode_changes=bool(run.barcode_changes), has_skipped=bool(run.skipped_rows),
-        assets_url=reverse("admin:core_asset_changelist") + f"?site__id__exact={run.site_id}")
+        assets_url=reverse("assets") + f"?site={run.site_id}")
 
 
 def _download(blob, name):

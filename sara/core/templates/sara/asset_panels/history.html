@@ -1,0 +1,4 @@
+<table class="grid"><thead><tr><th>Round</th><th>Date</th><th>Result</th><th>Technician</th><th>Notes</th></tr></thead><tbody>
+{% for r in results %}<tr><td>{{ r.round }}</td><td>{{ r.date_serviced|default_if_none:"" }}</td><td>{{ r.result }}</td><td>{{ r.tech_initials }}</td><td>{{ r.tech_notes }}</td></tr>
+{% empty %}<tr><td colspan="5">No round results yet.</td></tr>{% endfor %}
+</tbody></table>
