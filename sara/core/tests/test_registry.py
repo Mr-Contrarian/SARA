@@ -24,4 +24,4 @@ def test_core_config_has_no_module_declaration():
 
 def test_providers_declared():
     assert [p["key"] for p in registry.report_providers()] == ["asset_register", "assurance", "defects", "billing", "service_summary"]
-    assert [p["kind"] for p in registry.exception_providers()] == ["unpriced"]
+    assert registry.exception_providers() == []  # unpriced is billing's since 4a5-1f; the interface stays

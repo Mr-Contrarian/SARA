@@ -7,7 +7,7 @@ Exception provider interface (stage 4 brief 3.1)
 A module adds checks to Return Review without Returns importing it. It lists entries in
 `sara_module["exception_providers"]`:
 
-    {"kind": "unpriced", "actions": ["accept", "skip_row"], "check": "sara.modules.pricing.exceptions.unpriced"}
+    {"kind": "example_kind", "actions": ["accept", "skip_row"], "check": "sara.modules.example.exceptions.example_check"}
 
 - `kind`: the exception kind name. Return Review merges it into its KINDS (kind -> allowed actions) and RANK
   (display order) at first use, never at import: after the built-in kinds, in registry order. A kind a provider

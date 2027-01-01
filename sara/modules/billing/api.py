@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from sara.core.models import Round
 
+from . import lines as _lines
 from .models import BillingLine
 
 CENT = Decimal("0.01")
@@ -71,3 +72,14 @@ def delete_site_lines(site_id: int) -> int:
     involved: the guard refuses UPDATE only."""
     count, _ = BillingLine.objects.filter(round__site_id=site_id).delete()
     return count
+
+
+def unpriced_links(round_id: int) -> list[dict]:
+    """Billable per-asset links of the round's approved Pass/Fail results with no billing line yet:
+    {result_id, asset_ref, class_name, frequency_code, rate_variant, client_wo, reason}."""
+    return _lines.unpriced_links(round_id)
+
+
+def price_again(round_id: int, user=None) -> int:
+    """Bill the unpriced links that now have a rate, once each; returns the number of lines written."""
+    return _lines.price_again(round_id, user)

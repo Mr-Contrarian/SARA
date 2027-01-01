@@ -6,7 +6,6 @@ A cell is a str, int, Decimal, date or None; the page and the Excel export rende
 rows and columns. Reports read core models and other modules' api.py only."""
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
@@ -242,8 +241,6 @@ def contracts_at_site(site_id: int) -> list[tuple[str, str]]:
 
 
 # -- Billing Report (6.6) -------------------------------------------------------------------------
-UNPRICED_FREQUENCY = re.compile(r"^no rate for .+? (\S+?)(?: \(.*\))?\.?$")
-
 
 def billing(round_id: int) -> dict:
     rnd = Round.objects.select_related("site", "contract").get(pk=round_id)
@@ -286,9 +283,8 @@ def billing(round_id: int) -> dict:
 
 def _billing_exceptions(rnd, lines, results) -> list[list]:
     rows = []
-    for e in returns_api.accepted_exceptions(rnd.pk, ["unpriced"]):
-        m = UNPRICED_FREQUENCY.match(e["reason"])
-        rows.append([e["asset_ref"], m.group(1) if m else "", f"Accepted without a rate: {e['reason']}"])
+    for u in billing_api.unpriced_links(rnd.pk):
+        rows.append([u["asset_ref"], u["frequency_code"], u["reason"]])
     ids = {w["rule_id"] for r in results for w in r["work_orders"]}
     info = rules_api.rule_info(ids)
     for r in results:
