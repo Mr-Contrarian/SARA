@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "sara.modules.register_import",
     "sara.modules.completed_import",
     "sara.modules.reference_import",
+    "sara.modules.packages",
     "sara.demo",
 ]
 

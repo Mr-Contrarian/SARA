@@ -39,7 +39,7 @@ logger = logging.getLogger("sara.shell")
 # Exception provider interface: see the module docstring.
 DEFAULT = {
     "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "data_sources": [], "exception_providers": [],
-    "asset_history": [], "move_impact": [],
+    "asset_history": [], "move_impact": [], "package_providers": [],
 }
 
 # The fixed section order and names of spec 11c rule 2.
@@ -118,6 +118,25 @@ def data_source(kind):
                 return {"build": import_string(entry["build"]), "list": import_string(lister) if lister else None,
                         "client": import_string(entry["client"]) if entry.get("client") else None}
     return None
+
+
+def package_providers():
+    """Setup package providers (see sara.core.packages): core's sections, then each module's in INSTALLED_APPS order.
+    A provider is a dotted path to a Provider subclass or instance; a section key is unique."""
+    from . import packages
+
+    paths = list(packages.CORE_PROVIDERS)
+    for m in modules():
+        paths.extend(m["package_providers"])
+    out, seen = [], set()
+    for path in paths:
+        obj = import_string(path) if isinstance(path, str) else path
+        provider = obj() if isinstance(obj, type) else obj
+        if provider.key in seen:
+            raise ValueError(f"Two package providers share the section key '{provider.key}'.")
+        seen.add(provider.key)
+        out.append(provider)
+    return out
 
 
 def report_providers():
