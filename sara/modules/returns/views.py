@@ -118,10 +118,11 @@ def return_detail(request, return_id):
         data = {"summary": {}, "exceptions": [], "new_assets": [], "changes": [], "results": [], "defects": [],
                 "removals": [], "not_reported": []}
     can_change = request.user.has_perm(CHANGE) and ret.status == Return.Status.STAGED
+    similar = api.similar_counts(ret.pk) if can_change else {}
     for e in data["exceptions"]:
         e["buttons"] = [{"action": a, "label": ACTION_LABELS[a]} for a in e["actions"] if a != "pick"]
         e["choices"] = api.pick_choices(e["id"]) if "pick" in e["actions"] else []
-        e["similar"] = api.similar_count(e["id"]) if can_change and not e["resolution"] else 0
+        e["similar"] = similar.get(e["id"], 0) if not e["resolution"] else 0
     routine = sum(api.routine_open(ret.pk).values()) if can_change else 0
     context = {"ret": ret, "data": data, "can_change": can_change, "history": _history(ret),
                "staged": ret.status == Return.Status.STAGED, "routine": routine,
