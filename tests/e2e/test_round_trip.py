@@ -1709,3 +1709,134 @@ def test_17_contracts_in_shell(world, client):
     assert copy is not None and copy.file, msgs
     assert client.get(f"/rounds/copy/{copy.pk}/download/").status_code == 200
     assert not any(u.startswith("/admin/") for u in seen)
+
+
+# Step 18 (stage 4c): a coordinator quotes the failed assets' defects.
+
+def test_18_quote(world, client):
+    """Stage 4c. From the scenario's open defects at DEMO-S1 (first contract), a coordinator builds a quote with a remedial line,
+    a labour line in an after-hours band and a part, leaves one needs_inspection defect off, issues it with a client reference,
+    and approves it; the quoted defects are approved.
+
+    By hand: remedial 150.00 x 2 = 300.00; labour: contract rate for the role, all bands, 100.00 x after-hours 1.5 = 150.00 an
+    hour, 2 hours (minimum 1) = 300.00; part: cost 40.00 + 10% = 44.00 x 3 = 132.00. Subtotal 732.00, GST (added) 73.20,
+    total 805.20."""
+    from django.contrib.auth.models import Group
+
+    from sara.core.models import ClassGroup
+    from sara.modules.pricing.models import ContractLabourRate, LabourClass, LabourRole, RateLine, WorkType
+    from sara.modules.quotes import outputs
+    from sara.modules.quotes.models import Quote
+
+    site = Site.objects.get(code="DEMO-S1")
+    contract = Contract.objects.get(number="DEMO-001")
+    contract.gst_setting, contract.parts_markup_pct, contract.require_client_ref = "exclusive", Decimal("10"), True
+    contract.save()
+    mine = list(Defect.objects.filter(status="open", round__contract=contract, asset__site=site, needs_inspection=False)
+                .order_by("pk"))
+    assert len(mine) >= 2
+    quoted, left = mine[0], mine[1]
+    inspect = Defect.objects.create(asset=quoted.asset, round=quoted.round, severity=quoted.severity,
+                                    description="Bracket may be loose", needs_inspection=True)
+    rl = RateLine.objects.update_or_create(contract=contract, kind="remedial", asset_class=quoted.asset.asset_class,
+                                           frequency=None, variant="", defaults=dict(
+                                           unit_price=Decimal("150.00"), description="Replace bracket"))[0]
+    role = LabourRole.objects.create(labour_class=LabourClass.objects.get_or_create(name="S18 Tech")[0], name="S18 Technician",
+                                     default_rate=Decimal("80"), min_charge_hours=Decimal("1"))
+    after = WorkType.objects.create(name="S18 After hours", multiplier=Decimal("1.5"))
+    ContractLabourRate.objects.create(contract=contract, role=role, work_type=None, explicit_rate=Decimal("100"))
+
+    user = get_user_model().objects.create_user("s18_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    seen = []
+
+    def post(url, data):
+        seen.append(url)
+        r = client.post(url, data)
+        assert r.status_code == 302, (url, data, r.content.decode()[-1500:])
+        return r
+
+    page = client.get(f"/quotes/new/?contract={contract.pk}&site={site.pk}").content.decode()
+    assert "To be quoted after inspection" in page and "Bracket may be loose" in page
+    assert f'name="defect" value="{inspect.pk}"' not in page  # it has no tick box
+    r = post("/quotes/new/", {"contract": contract.pk, "site": site.pk, "defect": [quoted.pk], "create": "1"})
+    quote = Quote.objects.get()
+    assert r["Location"] == f"/quotes/{quote.pk}/" and quote.status == "draft"
+    url = f"/quotes/{quote.pk}/"
+    post(url, {"_action": "add_defects", "defect": [inspect.pk]})  # refused with a message, nothing added
+    assert quote.quote_defects.count() == 1
+    post(url, {"_action": "add_line", "kind": "remedial", "defect": quoted.pk, "qty": "2", "rate_line": rl.pk})
+    post(url, {"_action": "add_line", "kind": "labour", "defect": quoted.pk, "role": role.pk, "work_type": after.pk,
+               "hours": "2"})
+    post(url, {"_action": "add_line", "kind": "part", "description": "Bracket", "cost": "40.00", "qty": "3"})
+    labour = quote.lines.get(kind="labour")
+    assert (labour.unit_price, labour.billed_hours, labour.line_total) == (Decimal("150.00"), Decimal("2.00"), Decimal("300.00"))
+    assert "all time bands" in labour.rate_rule
+    post(url, {"_action": "issue"})  # no client reference: refused
+    quote.refresh_from_db()
+    assert quote.status == "draft"
+    post(url, {"_action": "header", "client_ref": "PO-18", "notes": "internal"})
+    post(url, {"_action": "issue"})
+    quote.refresh_from_db(); quoted.refresh_from_db(); left.refresh_from_db(); inspect.refresh_from_db()
+    assert (quote.status, quoted.status, left.status, inspect.status) == ("issued", "quoted", "open", "open")
+    shown = client.get(url).content.decode()
+    assert "732.00" in shown and "73.20" in shown and "805.20" in shown
+    report = __import__("sara.modules.reports.data", fromlist=["data"]).defects(site.pk, status="quoted")
+    cols, rows = report["sections"][0]["columns"], report["sections"][0]["rows"]
+    assert [(r[cols.index("Quote")], r[cols.index("Quote status")]) for r in rows] == [(quote.number, "Issued")]
+    post(url, {"_action": "approve"})
+    quote.refresh_from_db(); quoted.refresh_from_db()
+    assert (quote.status, quoted.status) == ("approved", "approved")
+    pdf = client.get(f"/quotes/{quote.pk}/pdf/")
+    assert pdf["Content-Type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+    assert b"internal" not in outputs.pdf(quote)
+    assert not any(u.startswith("/admin/") for u in seen)
+
+
+# Step 19 (stage 4c): a rate card import prices what had no rate.
+
+def test_19_rate_card_import(world, client):
+    """Stage 4c. The round's 12M link is unpriced again (its rate line and billing line removed); a fictional rate card sheet
+    (service and remedial lines, one class text the system does not know, resolved once in the preview) is imported into the
+    contract, and Price again bills that one link at the imported price."""
+    from django.contrib.auth.models import Group
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from sara.modules.register_import.tests.xlsx import workbook
+
+    rid, contract = world["round_id"], Contract.objects.get(number="DEMO-001")
+    cls, f12, variant = world["unpriced_rate"]
+    asset_class = Asset.objects.get(asset_ref=world["unpriced_ref"]).asset_class
+    assert pricing_api.delete_rate_line(contract.pk, "service", cls, f12, variant) == 1
+    BillingLine.objects.filter(round_id=rid, asset_ref=world["unpriced_ref"], frequency_code="12M").delete()
+    assert [x["asset_ref"] for x in billing_api.unpriced_links(rid)] == [world["unpriced_ref"]]
+
+    head = ["Item", "Frequency", "Kind", "Variant", "Price", "Description", "SOR"]
+    rows = [head, ["Acme Unit Type Z", "12M", "", variant, "$7.50", "", ""],
+            [asset_class.name, "", "remedial", variant, "210", "Replace unit", "SOR-19"],
+            [asset_class.name, "6M", "", variant, "n/a", "", ""]]
+    user = get_user_model().objects.create_user("s19_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    r = client.post("/reference-import/rate-card/", {"contract": contract.pk,
+                                                    "file": SimpleUploadedFile("card.xlsx", workbook(rows))})
+    assert r.status_code == 302
+    url = r["Location"]
+    post = {"columns_posted": "1", "contract": contract.pk, "sheet": "Register", "heading_row": "1", "col_asset_class": "Item",
+            "col_frequency": "Frequency", "col_kind": "Kind", "col_variant": "Variant", "col_unit_price": "Price",
+            "col_description": "Description", "col_sor_code": "SOR"}
+    resolve = client.post(url, {**post, "action": "resolve"}).content.decode()
+    assert "Acme Unit Type Z" in resolve  # the unknown class text is asked about once
+    post.update(resolve_posted="1", cls_0=asset_class.pk, cls_1=asset_class.pk, cls_2=asset_class.pk,
+                freq_0=f12, freq_1=Frequency.objects.get(code="6M").pk)
+    preview = client.post(url, {**post, "action": "preview"}).content.decode()
+    assert "not a number" in preview
+    assert "2 new, 0 changed" in preview
+    r = client.post(url, {**post, "action": "apply"})
+    assert r.status_code == 302
+    assert pricing_api.find_rate(contract, "service", cls, f12, variant) == Decimal("7.50")
+    assert billing_api.price_again(rid) == 1 and billing_api.price_again(rid) == 0
+    line = BillingLine.objects.get(round_id=rid, asset_ref=world["unpriced_ref"], frequency_code="12M")
+    assert line.unit_price == Decimal("7.50")
+    assert billing_api.unpriced_links(rid) == []

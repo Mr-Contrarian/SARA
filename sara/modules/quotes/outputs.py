@@ -66,7 +66,7 @@ def _header_facts(quote):
 def pdf(quote) -> bytes:
     company, totals = CompanyDetails.load(), builder.quote_totals(quote)
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
+    doc = SimpleDocTemplate(buf, pagesize=A4, pageCompression=0, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
                             bottomMargin=15 * mm, title=f"Quote {quote.number}", author=company.name or "SARA")
     styles = getSampleStyleSheet()
     small, body = styles["BodyText"], styles["BodyText"]
