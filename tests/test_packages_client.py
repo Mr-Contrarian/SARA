@@ -152,3 +152,24 @@ def test_every_section_round_trips_after_its_rows_are_deleted(setup, settings, t
         assert after.sections[key] == rows, key
     assert after.sections["work_order_rules"][0]["scope"] == [before.sections["work_order_rules"][0]["scope"][0]]
     assert set(after.files) == set(before.files) and before.files
+
+
+def test_export_setup_button_on_the_clients_own_page_preselects_the_client(client):
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Group
+
+    from sara.core.tests.helpers import make_contract
+
+    user = get_user_model().objects.create_user("exp_admin")
+    user.groups.add(Group.objects.get(name="Admin"))
+    client.force_login(user)
+    contract = make_contract("EXP")
+    pk = contract.client_id
+    page = client.get(f"/contracts/clients/?panel={pk}").content.decode()
+    link = "/packages/export-client/?client=EXP"
+    assert f'href="{link}"' in page and "Export setup" in page
+    assert "Export setup" not in client.get("/contracts/clients/?panel=new").content.decode()
+    chooser = client.get(link).content.decode()
+    assert '<option value="EXP" selected>' in chooser
+    menu = client.get("/contracts/clients/").content.decode()
+    assert "Export client setup" in menu  # the menu entry stays

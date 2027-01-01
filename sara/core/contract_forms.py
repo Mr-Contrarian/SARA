@@ -1,7 +1,7 @@
 """Side-panel forms of the Contracts section (stage 4b-2 section 1)."""
 from django import forms
 from django.db.models import Q
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils.html import format_html
 
 from .admin import AssetForm
@@ -12,6 +12,22 @@ class ClientForm(forms.ModelForm):
     class Meta:
         model = Client
         fields = ("code", "name", "notes")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.extra_html = self._export_html()
+
+    def _export_html(self):
+        """Export setup on the client's own page: the setup packages screen with this client chosen. Only for a saved
+        client, and only when the packages module is installed (the screen itself checks who may use it)."""
+        if not self.instance.pk:
+            return ""
+        try:
+            url = reverse("packages:export_client")
+        except NoReverseMatch:
+            return ""
+        return format_html('<p><a class="btn" href="{}?client={}">Export setup</a> Save this client\'s setup as a '
+                           "package file to move to another install.</p>", url, self.instance.code)
 
 
 class ContractForm(forms.ModelForm):
