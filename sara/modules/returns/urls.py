@@ -13,5 +13,7 @@ urlpatterns = [
     path("<int:return_id>/recheck/", views.recheck, name="recheck"),
     path("<int:return_id>/send-back/", views.send_back, name="send_back"),
     path("<int:return_id>/marked/", views.download_marked, name="download_marked"),
+    path("<int:return_id>/row/<int:row_id>/correct/", views.correct, name="correct"),
+    path("<int:return_id>/row/<int:row_id>/no-access/", views.no_access, name="no_access"),
     path("exception/<int:exception_id>/resolve/", views.resolve, name="resolve"),
 ]

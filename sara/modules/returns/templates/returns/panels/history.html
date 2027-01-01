@@ -5,3 +5,9 @@
   {% empty %}<tr class="empty-row"><td colspan="4">No history yet.</td></tr>{% endfor %}
   </tbody>
 </table>
+{% if corrections %}<table class="grid" id="row-corrections">
+  <thead><tr><th>Time</th><th>User</th><th>Row correction</th></tr></thead>
+  <tbody>
+  {% for c in corrections %}<tr><td>{{ c.time }}</td><td>{{ c.user }}</td><td>{{ c.text }}</td></tr>{% endfor %}
+  </tbody>
+</table>{% endif %}

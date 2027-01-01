@@ -255,6 +255,72 @@ def _bad(ctx, key, value, col=""):
     return Finding("bad_value", f"{label}: '{value}' is not a valid {label}.", col)
 
 
+def _field_message(ctx, key, fld, text, msg):
+    """The bad_value text for a field value the cleaner refused (`msg` is the cleaner's own message)."""
+    label = ctx.label(key)
+    if msg.startswith(label) or msg.startswith(fld.label) or " is already used by " in msg:
+        return msg
+    return f"{label}: '{text}' is not a valid {label}."
+
+
+def refusals(ctx, row, given) -> list[str]:
+    """What the import's checks would refuse in `given` ({column key: new text}) for `row`, as the messages the import
+    raises (without the "sheet row n: " prefix). Same tests as `_row`: result, date, severity and every field value
+    through the cleaner. Blank values are never refused (a blank removes the value). Unknown manufacturers and
+    initials are exceptions with their own resolutions, not refusals (stage 4a5-1e 1.1)."""
+    out = []
+
+    def refuse(message):
+        if message not in out:
+            out.append(message)
+
+    is_new = row.kind == ReturnRow.Kind.NEW
+    for key, text in given.items():
+        text = (text or "").strip()
+        if not text:
+            continue
+        if key == "result":
+            found = RESULTS.get(text.lower(), "")
+            if not found or (is_new and found == REMOVED):
+                refuse(_bad(ctx, key, text).message)
+        elif key == "date_serviced":
+            if _parse_date(text) is None:
+                refuse(_bad(ctx, key, text).message)
+        elif key == "defect_severity":
+            if ctx.levels.get(text.lower()) is None:
+                refuse(_bad(ctx, key, text).message)
+    asset = row.asset if row.asset_id else None
+    ac = asset.asset_class if asset is not None else (_class_for(ctx, row, {})[0] if is_new else None)
+    if ac is None:
+        return out
+    for key, text in given.items():
+        fld = ctx.fields.get(key)
+        text = (text or "").strip()
+        if fld is None or not text or key in rounds_api.ENTRY_KEYS:
+            continue
+        if key == ctx.mfr_key and fld.role == Field.Role.MANUFACTURER:
+            continue
+        try:
+            ctx.cleaner.clean(ac, {key: text}, asset.pk if asset else None)
+        except ValidationError as e:
+            for msg in e.messages:
+                refuse(_field_message(ctx, key, fld, text, msg))
+    return out
+
+
+LABOUR_KEYS = ("defect_labour", "defect_needs_inspection")
+
+
+def fix_keys(kind, column_key, message) -> list[str]:
+    """The columns a coordinator may fill in to clear a missing_required or bad_value exception on the review page
+    (stage 4a5-1e 2.1 and 2.2). The labour finding names two columns (`_labour_or_inspection`)."""
+    if kind not in ("missing_required", "bad_value") or not column_key:
+        return []
+    if kind == "missing_required" and column_key == LABOUR_KEYS[0] and message.endswith("to Yes."):
+        return list(LABOUR_KEYS)
+    return [column_key]
+
+
 def evaluate(ret) -> list[RowEval]:
     providers()
     ctx = Ctx(ret)
@@ -489,11 +555,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
             except ValidationError as e:
                 if key in changed:
                     for msg in e.messages:
-                        label = ctx.label(key)
-                        add("bad_value", msg if msg.startswith(label) or msg.startswith(fld.label) or " is already used by " in msg
-                            else f"{label}: '{text}' is not a valid {label}.", col(key))
-                        if " is already used by " in msg:
-                            pass
+                        add("bad_value", _field_message(ctx, key, fld, text, msg), col(key))
                 value = None
                 if key not in changed and text:
                     values[key] = text  # unchanged cell: keep what was written as evidence

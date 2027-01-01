@@ -19,7 +19,7 @@ import sara.modules.work_order_rules.api as rules_api
 from sara.core import fields as core_fields
 from sara.core.audit import acting, acting_user, snapshot, write_created
 from sara.core.models import (
-    Asset, AuditEntry, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
+    Asset, AuditEntry, Field, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
 )
 
 from . import evaluate as ev_mod
@@ -359,6 +359,208 @@ def pick_choices(exception_id: int) -> list[dict]:
     return []
 
 
+# -- fix rows on the review page (stage 4a5-1e) ---------------------------------------------------
+NO_ACCESS = RoundResult.Result.NOT_TESTED_ACCESS
+NO_ACCESS_ONLY_FAIL = "Only a failed row can be changed to no access."
+DEFECT_KEYS = (
+    "defect_description", "defect_severity", "defect_material", "defect_labour", "defect_plant",
+    "defect_needs_inspection")
+
+
+def _cell(row, key) -> str:
+    return (row.cells.get(key) or "").strip()
+
+
+def _is_fail(row) -> bool:
+    return ev_mod.RESULTS.get(_cell(row, "result").lower(), "") == ev_mod.FAIL
+
+
+def _desc_key(row) -> str:
+    return _cell(row, "defect_description").lower()
+
+
+def _row_and_return(row_id):
+    row = ReturnRow.objects.select_related("asset__asset_class", "asset__location").get(pk=row_id)
+    return row, _staged(row.return_ref_id)
+
+
+def _targets(row, ret, exception_id, similar):
+    """The row itself, then the rows of the exception and of its look-alikes (`similar(exc)` gives those)."""
+    if exception_id is None:
+        return [row]
+    exc = ReturnException.objects.select_related("row__asset__asset_class", "row__asset__location").get(
+        pk=exception_id)
+    if exc.return_ref_id != ret.pk or exc.row_id is None:
+        raise ValidationError("That exception is not on this return.")
+    rows = {row.pk: row}
+    for r in [exc.row, *similar(exc)]:
+        rows.setdefault(r.pk, r)
+    return list(rows.values())
+
+
+def _similar_rows(exc):
+    return [e.row for e in _similar(exc)]
+
+
+def _write_cells(ret, user, changes):
+    """Store `changes` ([(row, {key: new text})]; empty removes the key), one audit entry per changed row holding only
+    the changed keys, then check once. Returns the number of rows changed."""
+    changed, entries = [], []
+    for row, new in changes:
+        before, after = {}, {}
+        for key, text in new.items():
+            old = row.cells.get(key) or ""
+            if old.strip() == text:
+                continue
+            before[key], after[key] = old, text
+            if text:
+                row.cells[key] = text
+            else:
+                row.cells.pop(key, None)
+        if after:
+            row.updated_at = timezone.now()  # auto_now only fires in save()
+            changed.append(row)
+            entries.append(AuditEntry(
+                user=user, action="update", model=row._meta.label, object_id=str(row.pk), before=before, after=after))
+    if changed:
+        ReturnRow.objects.bulk_update(changed, ["cells", "updated_at"], batch_size=500)
+        AuditEntry.objects.bulk_create(entries, batch_size=500)
+    _refresh(ret)
+    return len(changed)
+
+
+def correct_row(row_id: int, values: dict, user, apply_to_similar_of: int | None = None) -> int:
+    """Set the given columns of a staged row (stage 4a5-1e 1.1 and 1.2). Trimmed; an empty value removes the key.
+
+    With `apply_to_similar_of` (an exception id) the same values go to that exception's row and every look-alike
+    row in one pass. A value the import's checks would refuse is stored nowhere: nothing is saved. Returns the
+    number of rows changed."""
+    row, ret = _row_and_return(row_id)
+    keys = set(rounds_api.column_keys())
+    for key in values:
+        if key not in keys:
+            raise ValidationError(f"{key} is not a column of this return.")
+    new = {k: (v or "").strip() for k, v in values.items()}
+    with acting_user(user), transaction.atomic():
+        targets = _targets(row, ret, apply_to_similar_of, _similar_rows)
+        ctx = ev_mod.Ctx(ret)
+        problems = []
+        for r in targets:
+            for msg in ev_mod.refusals(ctx, r, new):
+                problems.append(f"{r.sheet} row {r.row_number}: {msg}")
+        if problems:
+            raise ValidationError(problems)
+        return _write_cells(ret, user, [(r, new) for r in targets])
+
+
+def _no_access_similar(exc):
+    """The other rows with an open exception of the same kind and the same defect description (case-blind,
+    trimmed) that are Fail rows and not skipped (1.3)."""
+    want = _desc_key(exc.row)
+    rows = {}
+    for e in ReturnException.objects.filter(
+            return_ref_id=exc.return_ref_id, kind=exc.kind, resolution="", row__skipped=False
+    ).exclude(row_id=exc.row_id).select_related("row__asset__asset_class", "row__asset__location"):
+        if e.row_id not in rows and _is_fail(e.row) and _desc_key(e.row) == want:
+            rows[e.row_id] = e.row
+    return list(rows.values())
+
+
+def _no_access_cells(row) -> dict:
+    notes = "; ".join(t for t in (_cell(row, "tech_notes"), _cell(row, "defect_description")) if t)
+    new = {"result": NO_ACCESS, "tech_notes": notes}
+    new.update({k: "" for k in DEFECT_KEYS if k in row.cells})
+    return new
+
+
+def mark_no_access(row_id: int, user, apply_to_similar_of: int | None = None) -> int:
+    """Change a failed row to `Not tested - no access`: its defect description joins the notes and the defect columns
+    are cleared (stage 4a5-1e 1.3). With `apply_to_similar_of` (an exception id) every Fail row with the same kind and
+    defect description goes too. Returns the number of rows changed."""
+    row, ret = _row_and_return(row_id)
+    if not _is_fail(row):
+        raise ValidationError(NO_ACCESS_ONLY_FAIL)
+    with acting_user(user), transaction.atomic():
+        targets = _targets(row, ret, apply_to_similar_of, _no_access_similar)
+        targets = [r for r in targets if r.pk == row.pk or _is_fail(r)]
+        return _write_cells(ret, user, [(r, _no_access_cells(r)) for r in targets])
+
+
+def no_access_counts(return_id: int) -> dict[int, int]:
+    """{exception id: how many OTHER Fail rows `mark_no_access` would also change}, for open exceptions on Fail
+    rows only. One query, grouped in memory."""
+    excs = [e for e in ReturnException.objects.filter(
+        return_ref_id=return_id, resolution="", row__skipped=False).select_related("row") if _is_fail(e.row)]
+    groups = {}
+    for e in excs:
+        groups.setdefault((e.kind, _desc_key(e.row)), set()).add(e.row_id)
+    return {e.pk: len(groups[(e.kind, _desc_key(e.row))]) - 1 for e in excs}
+
+
+def fix_inputs(return_id: int) -> dict[int, list[dict]]:
+    """{exception id: the inputs of its inline fix form} for the open `missing_required` and `bad_value` exceptions
+    whose column is a copy column (stage 4a5-1e 2.1 and 2.2). An input is {key, label, select: None | [values]}:
+    a select for Result, the contract's severity levels and a value-list field; a text input otherwise."""
+    ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
+    excs = list(ReturnException.objects.filter(
+        return_ref=ret, resolution="", row__skipped=False, kind__in=("missing_required", "bad_value")
+    ).exclude(column_key=""))
+    if not excs:
+        return {}
+    ctx = ev_mod.Ctx(ret)
+    keys = set(rounds_api.column_keys())
+    lists = {}  # value-list id -> its current values, asked once each
+
+    def options(key):
+        fld = ctx.fields.get(key)
+        if key == "result":
+            return result_values()
+        if key == "defect_severity":
+            return [s.name for s in sorted(ctx.levels.values(), key=lambda s: s.rank)]
+        if fld is not None and fld.type == Field.Type.LIST and fld.value_list_id:
+            if fld.value_list_id not in lists:
+                lists[fld.value_list_id] = list(fld.value_list.items.filter(retired_at__isnull=True)
+                                                .order_by("order", "id").values_list("value", flat=True))
+            return lists[fld.value_list_id]
+        return None
+
+    out = {}
+    for e in excs:
+        if e.column_key not in keys:
+            continue
+        out[e.pk] = [{"key": k, "label": ctx.label(k), "select": options(k)}
+                     for k in ev_mod.fix_keys(e.kind, e.column_key, e.message)]
+    return out
+
+
+def row_history(return_id: int, limit: int = 50) -> list[dict]:
+    """The row corrections of a return, newest first, as {at, user, text} with one text per changed key:
+    `Row <n>: <column label> '<old>' -> '<new>'` (`(blank)` for none). Only the entries `_write_cells` writes: their
+    before/after hold cell keys alone, not a full row snapshot."""
+    ret = Return.objects.select_related("copy__round__site").get(pk=return_id)
+    rows = {r.pk: r.row_number for r in ReturnRow.objects.filter(return_ref=ret)}
+    site = ret.copy.round.site
+    labels = {c["key"]: c["label"] for c in rounds_api.copy_info(ret.copy_id)["columns"] if c["label"]}
+    fields = dict(Field.objects.values_list("key", "label"))
+    entries = AuditEntry.objects.filter(
+        model="returns.ReturnRow", action="update", object_id__in=[str(pk) for pk in rows]
+    ).select_related("user").order_by("-at", "-id")
+    out = []
+    for e in entries:
+        if not e.after or "return_id" in e.after:
+            continue  # a snapshot written by a plain save (the skipped flag), not a correction
+        for key, new in e.after.items():
+            label = (labels.get(key) or (getattr(site, f"level{key[-1]}_name", "") if key.startswith("level") else "")
+                     or rounds_api.core_label(key) or fields.get(key) or key)
+            old = (e.before or {}).get(key) or ""
+            out.append({
+                "at": e.at, "user": e.user.get_username() if e.user else "system",
+                "text": f"Row {rows[int(e.object_id)]}: {label} '{old or '(blank)'}' -> '{new or '(blank)'}'"})
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
 def reject(return_id: int, user) -> None:
     ret = _staged(return_id)
     with acting_user(user), transaction.atomic():
@@ -480,6 +682,7 @@ def review(return_id: int) -> dict:
             rules[rule_id] = {**rules[rule_id], **nums}
     exceptions = [{
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
+        "row_id": e.row_id,
         "actions": e.actions, "resolution": e.resolution, "picked_id": e.picked_id,
     } for e in sorted(
         ret.exceptions.select_related("row"),

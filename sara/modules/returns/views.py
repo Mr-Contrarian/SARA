@@ -16,7 +16,7 @@ from sara.core.roles import require_perm
 from sara.core.templatetags.shell import badge
 
 from . import api
-from .models import Return, ReturnException
+from .models import Return, ReturnException, ReturnRow
 from .screens import RETURN_LIST, RETURN_RECORD, register_all
 
 register_all()
@@ -119,12 +119,19 @@ def return_detail(request, return_id):
                 "removals": [], "not_reported": []}
     can_change = request.user.has_perm(CHANGE) and ret.status == Return.Status.STAGED
     similar = api.similar_counts(ret.pk) if can_change else {}
+    fixes = api.fix_inputs(ret.pk) if can_change else {}
+    no_access_n = api.no_access_counts(ret.pk) if can_change else {}
     for e in data["exceptions"]:
+        e["fix"] = fixes.get(e["id"], [])
+        e["no_access"] = e["id"] in no_access_n
+        e["no_access_similar"] = no_access_n.get(e["id"], 0)
         e["buttons"] = [{"action": a, "label": ACTION_LABELS[a]} for a in e["actions"] if a != "pick"]
         e["choices"] = api.pick_choices(e["id"]) if "pick" in e["actions"] else []
         e["similar"] = similar.get(e["id"], 0) if not e["resolution"] else 0
     routine = sum(api.routine_open(ret.pk).values()) if can_change else 0
     context = {"ret": ret, "data": data, "can_change": can_change, "history": _history(ret),
+               "corrections": [{**c, "time": timezone.localtime(c["at"]).strftime("%Y-%m-%d %H:%M")}
+                               for c in api.row_history(ret.pk, HISTORY_LIMIT)],
                "staged": ret.status == Return.Status.STAGED, "routine": routine,
                "marked_name": api.sent_back_name(ret) if ret.sent_back_file else ""}
     actions = []
@@ -159,6 +166,45 @@ def resolve(request, exception_id):
         for m in _errors(err):
             messages.error(request, m)
     return redirect(reverse("returns:return_detail", args=[exc.return_ref_id]) + "#panel-exceptions")
+
+
+def _row_of(return_id, row_id):
+    return get_object_or_404(ReturnRow, pk=row_id, return_ref_id=return_id)
+
+
+def _similar_of(request):
+    """The exception id of an `Also apply to n like this` tick (its value), or None."""
+    raw = request.POST.get("apply_to_similar_of", "")
+    return int(raw) if request.POST.get("apply_to_similar") == "1" and raw.isdigit() else None
+
+
+@require_perm(CHANGE)
+@require_POST
+def correct(request, return_id, row_id):
+    row = _row_of(return_id, row_id)
+    values = {k[2:]: v for k, v in request.POST.items() if k.startswith("v_") and v.strip()}
+    try:
+        if not values:
+            raise ValidationError("Give a value to save.")
+        n = api.correct_row(row.pk, values, request.user, apply_to_similar_of=_similar_of(request))
+        messages.success(request, f"Saved: {n} row(s) changed.")
+    except ValidationError as err:
+        for m in _errors(err):
+            messages.error(request, m)
+    return redirect(reverse("returns:return_detail", args=[return_id]) + "#panel-exceptions")
+
+
+@require_perm(CHANGE)
+@require_POST
+def no_access(request, return_id, row_id):
+    row = _row_of(return_id, row_id)
+    try:
+        n = api.mark_no_access(row.pk, request.user, apply_to_similar_of=_similar_of(request))
+        messages.success(request, f"Changed to no access: {n} row(s).")
+    except ValidationError as err:
+        for m in _errors(err):
+            messages.error(request, m)
+    return redirect(reverse("returns:return_detail", args=[return_id]) + "#panel-exceptions")
 
 
 @require_perm(CHANGE)
