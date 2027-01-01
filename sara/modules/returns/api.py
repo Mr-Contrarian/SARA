@@ -17,9 +17,9 @@ from django.utils import timezone
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import fields as core_fields
-from sara.core.audit import acting, acting_user, write_created
+from sara.core.audit import acting, acting_user, snapshot, write_created
 from sara.core.models import (
-    Asset, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
+    Asset, AuditEntry, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
 )
 
 from . import evaluate as ev_mod
@@ -252,6 +252,24 @@ def _set(exc, action, picked_id, user):
     exc.save()
 
 
+def _set_many(excs, action, picked_id, user):
+    """Resolve many exceptions with one bulk_update and one block of audit entries: the same `update` entry per
+    exception that `save()` writes through the audit signals."""
+    before = [snapshot(e) for e in excs]
+    now = timezone.now()
+    for e in excs:
+        e.resolution = action
+        e.picked_id = picked_id if action == "pick" else None
+        e.resolved_by = user
+        e.resolved_at = now
+        e.updated_at = now  # auto_now only fires in save()
+    ReturnException.objects.bulk_update(
+        excs, ["resolution", "picked_id", "resolved_by", "resolved_at", "updated_at"], batch_size=500)
+    AuditEntry.objects.bulk_create([
+        AuditEntry(user=user, action="update", model=e._meta.label, object_id=str(e.pk), before=b, after=snapshot(e))
+        for e, b in zip(excs, before)], batch_size=500)
+
+
 def resolve(exception_id: int, action: str, user, picked_id: int | None = None,
             apply_to_similar: bool = False) -> int:
     """Resolve one exception; with apply_to_similar also its look-alikes. Returns how many were resolved."""
@@ -265,15 +283,34 @@ def resolve(exception_id: int, action: str, user, picked_id: int | None = None,
         _set(exc, action, picked_id, user)
         done = 1
         if apply_to_similar and action != "skip_row":
+            valid, chosen = {}, []  # pick choices depend only on kind and sheet: ask once per pair
             for other in _similar(exc):
                 if action not in other.actions:
                     continue
-                if action == "pick" and picked_id not in {c["id"] for c in pick_choices(other.pk)}:
-                    continue
-                _set(other, action, picked_id, user)
-                done += 1
+                if action == "pick":
+                    key = (other.kind, other.row.sheet if other.row_id else None)
+                    if key not in valid:
+                        valid[key] = {c["id"] for c in pick_choices(other.pk)}
+                    if picked_id not in valid[key]:
+                        continue
+                chosen.append(other)
+            if chosen:
+                _set_many(chosen, action, picked_id, user)
+            done += len(chosen)
         _refresh(ret)
     return done
+
+
+def similar_counts(return_id: int) -> dict[int, int]:
+    """{exception id: how many OTHER unresolved exceptions (rows not skipped) share its kind and bare message}.
+    Resolved exceptions and those on skipped rows get 0. One query, grouped in memory."""
+    rows = list(ReturnException.objects.filter(return_ref_id=return_id).select_related("row"))
+    open_ = {e.pk for e in rows if not e.resolution and not (e.row_id and e.row.skipped)}
+    groups = {}
+    for e in rows:
+        if e.pk in open_:
+            groups[(e.kind, _bare(e))] = groups.get((e.kind, _bare(e)), 0) + 1
+    return {e.pk: groups[(e.kind, _bare(e))] - 1 if e.pk in open_ else 0 for e in rows}
 
 
 def similar_count(exception_id: int) -> int:
