@@ -36,6 +36,7 @@ class ListScreen:
     can_delete: bool = False  # hard delete where nothing refers to the record
     display: dict = field(default_factory=dict)  # column key -> callable(obj) -> text, for non-attribute cells
     row_url: object = None  # callable(obj) -> url, the link of the first column
+    page_size: int = 0  # rows a page (0: one page); the list shows a total and Previous / Next, ?page=N
 
 
 @dataclass(frozen=True)

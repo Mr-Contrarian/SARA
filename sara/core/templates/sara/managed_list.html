@@ -59,6 +59,9 @@
   </tfoot>
   {% endif %}
 </table>
+{% if paging %}<nav class="paging" aria-label="Pages"><span class="muted">{{ paging.total }} row{{ paging.total|pluralize }}, page {{ paging.number }} of {{ paging.pages }}</span>
+  {% if paging.prev %}<a class="btn btn-small" href="{{ paging.prev }}">Previous</a>{% endif %}
+  {% if paging.next %}<a class="btn btn-small" href="{{ paging.next }}">Next</a>{% endif %}</nav>{% endif %}
 {% if panel_form %}
 <aside class="side-panel" id="side-panel" role="dialog" aria-label="{% if panel_pk == 'new' %}Add{% else %}Edit{% endif %} {{ screen.title }}">
   <form method="post" enctype="multipart/form-data">{% csrf_token %}

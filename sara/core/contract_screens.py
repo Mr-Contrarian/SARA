@@ -97,7 +97,7 @@ ASSETS = ListScreen(
              Column("model", "Model"), Column("barcode", "Barcode"), Column("status", "Status")],
     default_columns=["asset_ref", "description", "site", "location", "asset_class", "make", "model", "barcode",
                      "status"],
-    model="core.Asset", panel_form="sara.core.contract_forms.AssetAddForm",
+    model="core.Asset", panel_form="sara.core.contract_forms.AssetAddForm", page_size=100,
     display={
         "description": lambda o: o.value("description"),
         "site": lambda o: o.site.code,

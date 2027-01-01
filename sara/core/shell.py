@@ -45,7 +45,7 @@ def suggested_parents(user):
     from .models import Asset
 
     assets = Asset.objects.filter(status=Asset.Status.ACTIVE, parent__isnull=True).select_related("location")
-    n = sum(1 for a in assets if containers.suggest_parents(a))
+    n = containers.count_with_suggestion(assets)
     if not n:
         return []
     from django.urls import reverse

@@ -45,6 +45,40 @@ def suggest_parents(asset):
     return []
 
 
+def count_with_suggestion(assets):
+    """How many of `assets` have a suggested parent: the same rule as suggest_parents, in one pass (3 queries)."""
+    assets = list(assets)
+    if not assets:
+        return 0
+    children = {}
+    for pk, parent_id in Asset.objects.filter(parent__isnull=False).values_list("pk", "parent_id"):
+        children.setdefault(parent_id, []).append(pk)
+    containers = {}  # (site, location path) -> set of active container pks
+    for c in Asset.objects.filter(status=Asset.Status.ACTIVE, asset_class__container=True).select_related("location"):
+        containers.setdefault((c.site_id, c.location.path()), set()).add(c.pk)
+
+    def below(pk):
+        seen, frontier = set(), [pk]
+        while frontier:
+            kids = [k for p in frontier for k in children.get(p, ()) if k not in seen and k != pk]
+            seen.update(kids)
+            frontier = kids
+        return seen
+
+    n = 0
+    for asset in assets:
+        path = asset.location.path()
+        excluded = {asset.pk} | below(asset.pk)
+        for depth in range(len(path), 0, -1):
+            found = containers.get((asset.site_id, path[:depth]))
+            # suggest_parents looks for containers at exactly that path and stops at the deepest path that has any
+            found = {pk for pk in found or () if pk not in excluded}
+            if found:
+                n += 1
+                break
+    return n
+
+
 def accept_suggestions(asset_ids):
     """Set the parent on each listed asset that has none and exactly one suggestion. Returns the count set."""
     done = 0

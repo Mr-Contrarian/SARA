@@ -34,6 +34,11 @@ def field_for_role(role):
     return Field.objects.filter(active=True, role=role).first()
 
 
+def role_keys():
+    """{role: field key} of every active field that has a role, in one query (a list resolves its roles once)."""
+    return dict(Field.objects.filter(active=True).exclude(role="").values_list("role", "key"))
+
+
 def _is_blank(value):
     return value is None or (isinstance(value, str) and not value.strip())
 

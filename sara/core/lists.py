@@ -241,9 +241,27 @@ def _widget_label(form, key, label):
     form.fields[key].widget.attrs["aria-label"] = label
 
 
+def _page_of(request, screen, total):
+    """(first, last, info) of the page asked for (?page=N, 1-based, clamped); a screen with no page_size is one page."""
+    size = screen.page_size
+    if not size:
+        return 0, total, None
+    pages = max(1, -(-total // size))
+    try:
+        number = min(max(int(request.GET.get("page", 1)), 1), pages)
+    except ValueError:
+        number = 1
+    info = {"number": number, "pages": pages, "total": total, "size": size,
+            "prev": url_with(request, page=number - 1) if number > 1 else "",
+            "next": url_with(request, page=number + 1) if number < pages else ""}
+    return (number - 1) * size, min(number * size, total), info
+
+
 def _build_rows(request, screen, store, columns, cell_errors, can_change, can_delete):
     objs = store.objects()
     pks = [o.pk for o in objs]
+    first, last, paging = _page_of(request, screen, len(objs))
+    objs = objs[first:last]
     rows = []
     for i, obj in enumerate(objs):
         cells = []
@@ -267,7 +285,7 @@ def _build_rows(request, screen, store, columns, cell_errors, can_change, can_de
             "first": i == 0, "last": i == len(objs) - 1,
             "panel_url": url_with(request, panel=obj.pk) if screen.panel_form and can_change else "",
         })
-    return rows, pks
+    return rows, pks, paging
 
 
 def _add_row(screen, store, columns, form):
@@ -476,7 +494,7 @@ def _render(request, screen, store, state, crumbs, actions, filters_html, empty,
     columns = user_columns(user, screen)
     can_change = user.has_perm(store.perm("change"))
     can_add = bool(screen.can_add and user.has_perm(store.perm("add")))
-    rows, pks = _build_rows(request, screen, store, columns, state["cell_errors"], can_change,
+    rows, pks, paging = _build_rows(request, screen, store, columns, state["cell_errors"], can_change,
                             user.has_perm(store.perm("delete")))
     chosen = [c.key for c in columns]
     order = chosen + [c.key for c in screen.columns if c.key not in chosen]
@@ -489,7 +507,7 @@ def _render(request, screen, store, state, crumbs, actions, filters_html, empty,
     if screen.panel_form and user.has_perm(store.perm("add")) and screen.can_add is False:
         actions.append({"label": "Add", "url": url_with(request, panel="new"), "primary": True})
     context = {
-        "screen": screen, "columns": columns, "rows": rows, "chooser": chooser, "filters_html": filters_html,
+        "screen": screen, "columns": columns, "rows": rows, "paging": paging, "chooser": chooser, "filters_html": filters_html,
         "actions": actions, "empty": empty, "crumbs": crumbs or [], "crumb_here": title or screen.title,
         "title": title or screen.title, "can_change": can_change, "ordered": bool(screen.order_field and can_change),
         "add_row": _add_row(screen, store, columns, state["add_form"]) if can_add else None,

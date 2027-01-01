@@ -12,7 +12,7 @@ from django.utils.html import format_html
 from . import filterbar, lists, locations, screens
 from .contract_forms import AssetDetailsForm
 from .contract_screens import ASSETS, CLASS_CODES, CLIENTS, CONTRACTS, LOCATIONS, SITES, register_all
-from .fields import field_for_role
+from .fields import role_keys
 from .models import (Asset, AssetClass, AuditEntry, Client, ClientClassCode, ClassGroup, Contract, Defect, Location,
                      Site)
 from .roles import require_perm
@@ -279,17 +279,37 @@ except KeyError:
     screens.register(ASSET_RECORD)
 
 
-def _values(asset, role):
-    field = field_for_role(role)
-    return (asset.values or {}).get(field.key, "") if field else ""
+class AssetStore(lists.ModelStore):
+    """Asset rows with the field roles resolved once for the whole list (not once per cell)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.role_keys = role_keys()
+
+    def _tag(self, rows):
+        for asset in rows:
+            asset._role_keys = self.role_keys
+        return rows
+
+    def objects(self):
+        return self._tag(super().objects())
+
+
+def _distinct_values(key):
+    """The distinct non-empty values stored under one field key, sorted (one query)."""
+    if not key:
+        return []
+    rows = Asset.objects.values_list(f"values__{key}", flat=True).distinct()
+    return sorted({str(v) for v in rows if v not in (None, "")})
 
 
 @require_perm("core.view_asset")
 def assets(request):
     sites_ = list(Site.objects.select_related("client"))
     classes = list(AssetClass.objects.select_related("group"))
-    makes = sorted({str(_values(a, "manufacturer")) for a in Asset.objects.all()[:5000]} - {""})
-    models_ = sorted({str(_values(a, "model")) for a in Asset.objects.all()[:5000]} - {""})
+    keys = role_keys()
+    makes = _distinct_values(keys.get("manufacturer"))
+    models_ = _distinct_values(keys.get("model"))
     bar = filterbar.Bar(request, [
         filterbar.Select("site", "Site", [(s.pk, s.code) for s in sites_]),
         filterbar.Select("level1", "Level 1", []),
@@ -309,9 +329,8 @@ def assets(request):
     if bar.int("asset_class"):
         qs = qs.filter(asset_class_id=bar.int("asset_class"))
     for name, role in (("make", "manufacturer"), ("model", "model")):
-        field = field_for_role(role)
-        if bar[name] and field:
-            qs = qs.filter(**{f"values__{field.key}": bar[name]})
+        if bar[name] and keys.get(role):
+            qs = qs.filter(**{f"values__{keys[role]}": bar[name]})
     if bar["status"]:
         qs = qs.filter(status=bar["status"])
     if bar.text:
@@ -319,9 +338,8 @@ def assets(request):
             | Q(location__level2__icontains=bar.text) | Q(location__level3__icontains=bar.text) \
             | Q(location__level4__icontains=bar.text)
         for role in ("description", "barcode"):
-            field = field_for_role(role)
-            if field:
-                query |= Q(**{f"values__{field.key}__icontains": bar.text})
+            if keys.get(role):
+                query |= Q(**{f"values__{keys[role]}__icontains": bar.text})
         qs = qs.filter(query)
     defaults = {}
     if request.GET.get("panel") == "new":
@@ -330,7 +348,8 @@ def assets(request):
         if request.GET.get("site", "").isdigit():
             defaults["site_id"] = int(request.GET["site"])
     chooser = _add_chooser(sites_, classes) if request.user.has_perm("core.add_asset") else ""
-    return lists.serve(request, ASSETS, qs, defaults=defaults, filters_html=format_html("{}{}", bar.html(), chooser),
+    store = AssetStore(ASSETS, qs, defaults)
+    return lists.serve(request, ASSETS, store, filters_html=format_html("{}{}", bar.html(), chooser),
                        empty="No assets match.")
 
 

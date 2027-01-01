@@ -580,12 +580,17 @@ class Asset(Timestamped):
 
     def value(self, role):
         """The value of the active field with this role, or "" when unset."""
-        from .fields import field_for_role
+        keys = self.__dict__.get("_role_keys")  # set by a list that resolved the roles once (fields.role_keys)
+        if keys is None:
+            from .fields import field_for_role
 
-        field = field_for_role(role)
-        if field is None:
+            field = field_for_role(role)
+            key = field.key if field else None
+        else:
+            key = keys.get(role)
+        if key is None:
             return ""
-        v = (self.values or {}).get(field.key, "")
+        v = (self.values or {}).get(key, "")
         return "" if v is None else v
 
     def _chain_reaches_self(self, node):
