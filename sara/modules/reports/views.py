@@ -160,7 +160,7 @@ def billing(request):
     query = request.GET.copy()
     query["export"] = "csv"
     unpriced = len(billing_api.unpriced_links(rid)) if rid else 0
-    can_price = unpriced and request.user.has_perm("returns.change_return")
+    can_price = unpriced and _can_price(request.user)
     return _page(request, "billing", "Billing Report", filters, lambda: data.billing(rid),
                  extra={"csv_query": query.urlencode(), "price_again": bool(can_price),
                         "round_id": rid})
@@ -168,7 +168,7 @@ def billing(request):
 
 def _price_again(request):
     """Price again (4a5-1f brief 1.5): bill the links that have a rate now; never a second line."""
-    if not request.user.has_perm("returns.change_return"):
+    if not _can_price(request.user):
         raise PermissionDenied
     rid = int(request.POST.get("round") or 0)
     if not Round.objects.filter(pk=rid).exists():
@@ -202,3 +202,8 @@ def service_summary(request):
     return _page(request, "service_summary", "Service summary", filters, lambda: data.service_summary(
         client_id, contract_id=_int(request, "contract"), site_ids=site_ids, date_from=_date(request, "date_from"),
         date_to=_date(request, "date_to")))
+
+
+def _can_price(user) -> bool:
+    """Price again needs `returns.change_return` and `billing.view_billingline` (4a5-1f brief 1.5)."""
+    return user.has_perm("returns.change_return") and user.has_perm("billing.view_billingline")
