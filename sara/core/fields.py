@@ -99,6 +99,12 @@ def _first_other(held, asset_id):
     return None
 
 
+def is_unique(field) -> bool:
+    """A field whose value no two active assets of one client may share: the flag, and always the client asset ID
+    (stage 4c-2 brief 2.5; a refused duplicate names the other asset)."""
+    return bool(field.unique) or field.role == Field.Role.CLIENT_ASSET_ID
+
+
 class ValueCleaner:
     """`clean_values` with its lookups held for many assets (the register import cleans thousands of rows).
 
@@ -175,7 +181,7 @@ class ValueCleaner:
             )
             return clash.asset_ref if clash is not None else None
         if self._taken is None:
-            keys = [k for k, f in self.by_key.items() if f.unique]
+            keys = [k for k, f in self.by_key.items() if is_unique(f)]
             self._taken = {k: {} for k in keys}
             if keys:
                 rows = Asset.objects.filter(site__client_id=self.client_id, status=Asset.Status.ACTIVE).order_by(
@@ -253,7 +259,7 @@ class ValueCleaner:
                 if clash is not None:
                     problems.append(f"Site asset ref {value} is already on {clash}.")
                     continue
-            elif field.unique:
+            elif is_unique(field):
                 clash = self._clash(field, value, asset_id)
                 if clash is not None:
                     problems.append(f"{label} {value} is already used by {clash}")

@@ -77,3 +77,17 @@ class RateFrequencyMapping(Timestamped):
 
     def __str__(self):
         return self.source_text
+
+
+class AssetIdColumnMapping(Timestamped):
+    """Which file column feeds each field of the client asset ID import, remembered per client (stage 4c-2)."""
+
+    client = models.ForeignKey("core.Client", on_delete=models.CASCADE, related_name="asset_id_column_mappings")
+    target = models.CharField(max_length=30)
+    heading = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "target"], name="uniq_asset_id_column_mapping")]
+
+    def __str__(self):
+        return f"{self.target}: {self.heading}"

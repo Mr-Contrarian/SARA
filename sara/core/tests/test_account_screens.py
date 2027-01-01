@@ -2,6 +2,7 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.utils import timezone
 from django.urls import reverse
 
 from sara.core import registry
@@ -109,7 +110,7 @@ def test_audit_log_lists_newest_first_and_filters(client):
     assert "Manufacturer #7" in by_user and "Site #9" not in by_user
     text = client.get("/admin-area/audit/", {"q": "9"}).content.decode()
     assert "Site #9" in text and "Manufacturer #7" not in text
-    today = first.at.strftime("%Y-%m-%d")
+    today = timezone.localtime(first.at).strftime("%Y-%m-%d")  # the filter reads local dates (fails 00:00-08:00 AWST otherwise)
     assert "Site #9" in client.get("/admin-area/audit/", {"from": today, "to": today}).content.decode()
     assert "Site #9" not in client.get("/admin-area/audit/", {"from": "2999-01-01"}).content.decode()
     assert second.pk and "Site #9" in client.get("/admin-area/audit/", {"from": "junk"}).content.decode()
