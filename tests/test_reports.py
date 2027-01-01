@@ -53,7 +53,7 @@ def test_asset_register_one_row_per_asset_and_customer_view(w):
 def test_asset_register_last_serviced(w):
     approved(w, 1)
     rows = {r[0]: r for r in data.asset_register(w.site.pk)["sections"][0]["rows"]}
-    assert rows[w.refs[0]][5] == date.today()
+    assert rows[w.refs[0]][5] == GOOD["date_serviced"]  # the date the result carries (GOOD is built at import; a run across midnight Perth differs from today)
     assert rows[w.refs[1]][5] is None
 
 

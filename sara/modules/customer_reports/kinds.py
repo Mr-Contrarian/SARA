@@ -3,6 +3,7 @@ ROUND_HANDOVER = "round_handover"
 ASSET_REGISTER = "asset_register"
 DEFECTS = "defects"
 QUOTE = "quote"
+DEFAULT_DEFECT_STATUS = "open,quoted,approved"  # as the Defect Report: a quoted defect is still to do
 BILLING = "billing"
 BILLING_SUMMARY = "billing_summary"
 SERVICE_SUMMARY = "service_summary"

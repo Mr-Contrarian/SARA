@@ -181,7 +181,15 @@ def _path_of(location_id: int) -> str:
 PRIORITY_CHOICES = [("1", "1 only"), ("2", "1 to 2"), ("3", "1 to 3"), ("4", "1 to 4")]
 
 
-def _defect_items(site_id, *, contract_id=None, group_id=None, building="", status="open", max_rank=None) -> list:
+DEFAULT_STATUS = "open,quoted,approved"  # the Defect Report's default: a quoted or approved defect is still to do
+
+
+def _status_names(status) -> list:
+    return [s for s in str(status or "").split(",") if s]
+
+
+def _defect_items(site_id, *, contract_id=None, group_id=None, building="", status=DEFAULT_STATUS,
+                  max_rank=None) -> list:
     """The Defect Report's defects in its order (priority rank, location path, asset ref, id)."""
     qs = Defect.objects.filter(Q(asset__site_id=site_id) | Q(asset__isnull=True, location__site_id=site_id)).select_related(
         "asset__location", "asset__asset_class", "location", "severity", "round__site", "round__contract")
@@ -192,7 +200,7 @@ def _defect_items(site_id, *, contract_id=None, group_id=None, building="", stat
     if building:
         qs = qs.filter(Q(asset__location__level1=building) | Q(asset__isnull=True, location__level1=building))
     if status:
-        qs = qs.filter(status=status)
+        qs = qs.filter(status__in=_status_names(status))
     if max_rank:
         qs = qs.filter(severity__rank__lte=max_rank)
 
@@ -209,9 +217,9 @@ def defect_ids(site_id: int, **filters) -> list[int]:
 
 
 def defects(
-    site_id: int, *, contract_id=None, group_id=None, building="", status="open", max_rank=None, customer=False,
+    site_id: int, *, contract_id=None, group_id=None, building="", status=DEFAULT_STATUS, max_rank=None, customer=False,
 ) -> dict:
-    """Open defects at a site over every contract of its client, narrowed by the optional filters (6.1 to 6.4)."""
+    """Open, quoted and approved defects (by default) at a site over every contract of its client, narrowed by the optional filters (6.1 to 6.4)."""
     site = Site.objects.get(pk=site_id)
     items = _defect_items(site_id, contract_id=contract_id, group_id=group_id, building=building, status=status,
                           max_rank=max_rank)
@@ -235,7 +243,7 @@ def defects(
     heading = " | ".join([
         f"Contract: {contract}", f"Priority: {priority}",
         f"Class group: {ClassGroup.objects.get(pk=group_id).path() if group_id else 'All'}",
-        f"Building: {building or 'All'}", f"Status: {dict(Defect.Status.choices).get(status, 'All')}"])
+        f"Building: {building or 'All'}", f"Status: {', '.join(dict(Defect.Status.choices).get(s, s) for s in _status_names(status)) or 'All'}"])
     return _report("Defect Report", f"{site.code} {site.name}", sections=[_section(heading, columns, rows)])
 
 

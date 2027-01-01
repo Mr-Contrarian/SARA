@@ -121,3 +121,23 @@ def test_quote_sources_listed():
     assert "quote_number" in sources.header_keys(kinds.QUOTE)
     assert not sources.is_source(kinds.DEFECTS, "quote_sor_rate")
     assert QuoteLine.Kind.HIRE == "hire"
+
+
+def test_defect_report_default_includes_quoted_and_approved_and_shows_the_quote():
+    from sara.core.models import Defect
+    from sara.modules.reports import api as reports_api, data
+
+    contract, site, level = world()
+    d = defect(site, level)
+    other = defect(site, level)
+    q = builder.create_quote(contract, site, [d.pk])
+    builder.add_line(q, "part", defect_id=d.pk, description="x", qty="1", cost="1")
+    builder.issue(q)
+    d.refresh_from_db()
+    assert d.status == Defect.Status.QUOTED
+    Defect.objects.filter(pk=other.pk).update(status=Defect.Status.CLOSED)
+    sec = data.defects(site.pk)["sections"][0]
+    assert len(sec["rows"]) == 1 and q.number in sec["rows"][0]
+    assert reports_api.defect_ids(site.pk) == [d.pk]
+    assert reports_api.defect_ids(site.pk, status="closed") == [other.pk]
+    assert set(reports_api.defect_ids(site.pk, status="")) == {d.pk, other.pk}

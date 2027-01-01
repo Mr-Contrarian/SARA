@@ -46,7 +46,7 @@ def scope_from(kind: str, source) -> dict:
         scope["asset_filters"] = asset_filters.parse(source)
     if kind == kinds.DEFECTS:
         scope.update(group_id=_int(source, "group"), building=source.get("building", ""),
-                     status=source.get("status") or "open", max_rank=_int(source, "priority"))
+                     status=source.get("status") or kinds.DEFAULT_DEFECT_STATUS, max_rank=_int(source, "priority"))
     return scope
 
 

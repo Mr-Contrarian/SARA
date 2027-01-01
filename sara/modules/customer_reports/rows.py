@@ -274,7 +274,7 @@ def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters
 # -- defects --------------------------------------------------------------------------------------
 def defects(scope: dict, leave_out=None) -> Data:
     filters = {k: scope.get(k) for k in ("contract_id", "group_id", "building", "status", "max_rank") if k in scope}
-    filters.setdefault("status", "open")
+    filters.setdefault("status", kinds.DEFAULT_DEFECT_STATUS)
     filters["building"] = filters.get("building") or ""
     site = Site.objects.select_related("client").filter(pk=scope.get("site_id")).first()
     if site is None:
