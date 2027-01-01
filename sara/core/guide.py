@@ -13,7 +13,7 @@ GUIDE_PAGES = [
     "quote-builder", "billing", "reports", "customer-templates", "help-mode", "user-accounts",
     "class-tree", "fields-and-value-lists", "containers", "getting-around", "import-register", "completed-import",
     "reference-import", "technicians", "company-details",
-    "contracts-screens", "locations-and-assets",
+    "contracts-screens", "locations-and-assets", "manufacturers",
 ]
 H2 = re.compile(r"^##\s+(.+?)\s*$")
 

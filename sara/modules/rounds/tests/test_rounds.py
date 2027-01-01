@@ -272,8 +272,10 @@ def test_workbook_validations_and_lists(world):
         assert dv.errorTitle == "New location"
         assert dv.error == ("This location is not in SARA yet. Choose Yes to keep it; "
                             "the coordinator confirms new locations on import.")
+    make = [dv for dv in ws.data_validations.dataValidation if dv.formula1 == "SARA_Manufacturers"]
+    assert make and all(dv.errorStyle == "warning" and dv.showErrorMessage for dv in make)  # any typed make (4b-2)
     assert all(dv.showErrorMessage and dv.errorStyle == "stop"
-               for dv in ws.data_validations.dataValidation if dv not in (parent, tech, *levels))
+               for dv in ws.data_validations.dataValidation if dv not in (parent, tech, *levels, *make))
     help_lines = [r[0].value for r in wb["Help"].iter_rows()]
     at = help_lines.index("asset class and what you know about the asset, then set Result to New asset.")
     assert help_lines[at + 1] == ("A location not in the list: type it in and choose Yes. "

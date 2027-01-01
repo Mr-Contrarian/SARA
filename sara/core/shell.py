@@ -19,7 +19,7 @@ def _entry(section, label, url, perm):
 
 
 CORE_MENU = [
-    _entry("setup", "Manufacturers", "admin:core_manufacturer_changelist", "core.view_manufacturer"),
+    _entry("setup", "Manufacturers", "manufacturers", "core.view_manufacturer"),
     _entry("setup", "Severity scales", "severity_scales", "core.view_severityscale"),
     _entry("setup", "Technicians", "technicians", "core.view_technician"),
     _entry("setup", "Company details", "company_details", "core.view_companydetails"),

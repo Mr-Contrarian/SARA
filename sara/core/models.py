@@ -324,6 +324,8 @@ class ClientClassCode(Timestamped):
 
 class Manufacturer(Timestamped):
     name = models.CharField(max_length=150, unique=True)
+    needs_review = models.BooleanField(
+        default=False, help_text="Set when an import added this make; cleared by Mark reviewed.")
 
     class Meta:
         ordering = ["name"]

@@ -143,7 +143,7 @@ def run_import(run, user=None):
         last = ValueListItem.objects.filter(value_list_id=fld.value_list_id).aggregate(m=Max("order"))["m"] or 0
         ValueListItem.objects.create(value_list_id=fld.value_list_id, value=entry["value"], order=last + 1)
     for entry in plan.new_manufacturers:
-        Manufacturer.objects.get_or_create(name=entry["name"])
+        Manufacturer.objects.get_or_create(name=entry["name"], defaults={"needs_review": True})
     # codes (the client's own, new ones only)
     for entry in plan.new_codes:
         if entry["kind"] == "group":

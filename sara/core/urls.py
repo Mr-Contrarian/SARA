@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import contract_views, setup_views, views
+from . import contract_views, manufacturer_views, setup_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -10,6 +10,9 @@ urlpatterns = [
     path("setup/severity-scales/<int:pk>/", setup_views.severity_levels, name="severity_levels"),
     path("setup/technicians/", setup_views.technicians, name="technicians"),
     path("setup/company/", setup_views.company, name="company_details"),
+    path("setup/manufacturers/", manufacturer_views.manufacturer_list, name="manufacturers"),
+    path("setup/manufacturers/<int:pk>/rename/", manufacturer_views.manufacturer_rename, name="manufacturer_rename"),
+    path("setup/manufacturers/<int:pk>/merge/", manufacturer_views.manufacturer_merge, name="manufacturer_merge"),
     path("contracts/clients/", contract_views.clients, name="clients"),
     path("contracts/class-codes/", contract_views.class_codes, name="class_codes"),
     path("contracts/contracts/", contract_views.contracts, name="contracts"),

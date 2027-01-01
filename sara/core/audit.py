@@ -45,6 +45,24 @@ def acting_user(user):
         acting.reset(token)
 
 
+quiet = contextvars.ContextVar("sara_audit_quiet", default=False)
+
+
+@contextlib.contextmanager
+def single_entry():
+    """No automatic entries inside the block: the caller writes the one entry that describes the whole action."""
+    token = quiet.set(True)
+    try:
+        yield
+    finally:
+        quiet.reset(token)
+
+
+def write_entry(action, instance, before, after):
+    """One explicit entry for `instance` (used with `single_entry`)."""
+    _write(action, instance, before, after)
+
+
 def _current_user():
     user = acting.get()
     if user is not None and getattr(user, "is_authenticated", False):
@@ -87,6 +105,8 @@ def write_created(instances, user=None):
 
 
 def _in_scope(sender):
+    if quiet.get():
+        return False
     # Historical models inside migrations are different classes and are skipped on purpose.
     return sender in audited_models()
 
