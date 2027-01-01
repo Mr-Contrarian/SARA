@@ -497,6 +497,42 @@ def no_access_counts(return_id: int) -> dict[int, int]:
     return {e.pk: len(groups[(e.kind, _desc_key(e.row))]) - 1 for e in excs}
 
 
+def fix_inputs(return_id: int) -> dict[int, list[dict]]:
+    """{exception id: the inputs of its inline fix form} for the open `missing_required` and `bad_value` exceptions
+    whose column is a copy column (stage 4a5-1e 2.1 and 2.2). An input is {key, label, select: None | [values]}:
+    a select for Result, the contract's severity levels and a value-list field; a text input otherwise."""
+    ret = Return.objects.select_related("copy__round__site", "copy__round__contract").get(pk=return_id)
+    excs = list(ReturnException.objects.filter(
+        return_ref=ret, resolution="", row__skipped=False, kind__in=("missing_required", "bad_value")
+    ).exclude(column_key=""))
+    if not excs:
+        return {}
+    ctx = ev_mod.Ctx(ret)
+    keys = set(rounds_api.column_keys())
+    lists = {}  # value-list id -> its current values, asked once each
+
+    def options(key):
+        fld = ctx.fields.get(key)
+        if key == "result":
+            return result_values()
+        if key == "defect_severity":
+            return [s.name for s in sorted(ctx.levels.values(), key=lambda s: s.rank)]
+        if fld is not None and fld.type == Field.Type.LIST and fld.value_list_id:
+            if fld.value_list_id not in lists:
+                lists[fld.value_list_id] = list(fld.value_list.items.filter(retired_at__isnull=True)
+                                                .order_by("order", "id").values_list("value", flat=True))
+            return lists[fld.value_list_id]
+        return None
+
+    out = {}
+    for e in excs:
+        if e.column_key not in keys:
+            continue
+        out[e.pk] = [{"key": k, "label": ctx.label(k), "select": options(k)}
+                     for k in ev_mod.fix_keys(e.kind, e.column_key, e.message)]
+    return out
+
+
 def row_history(return_id: int, limit: int = 50) -> list[dict]:
     """The row corrections of a return, newest first, as {at, user, text} with one text per changed key:
     `Row <n>: <column label> '<old>' -> '<new>'` (`(blank)` for none). Only the entries `_write_cells` writes: their
@@ -646,6 +682,7 @@ def review(return_id: int) -> dict:
             rules[rule_id] = {**rules[rule_id], **nums}
     exceptions = [{
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
+        "row_id": e.row_id,
         "actions": e.actions, "resolution": e.resolution, "picked_id": e.picked_id,
     } for e in sorted(
         ret.exceptions.select_related("row"),

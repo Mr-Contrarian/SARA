@@ -12,6 +12,13 @@
           <select name="picked_id" aria-label="Choice">{% for c in e.choices %}<option value="{{ c.id }}"{% if c.id == e.picked_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
           {% if e.similar %}<label><input type="checkbox" name="apply_to_similar" value="1"> Also apply to {{ e.similar }} like this</label> {% endif %}
           <button type="submit" class="btn">Use choice</button></form>{% endif %}
+        {% if e.fix %}<form method="post" action="{% url 'returns:correct' ret.pk e.row_id %}" class="inline-form fix-form">{% csrf_token %}<input type="hidden" name="apply_to_similar_of" value="{{ e.id }}">
+          {% for f in e.fix %}<label>{{ f.label }} {% if f.select %}<select name="v_{{ f.key }}"><option value=""></option>{% for o in f.select %}<option value="{{ o }}">{{ o }}</option>{% endfor %}</select>{% else %}<input type="text" name="v_{{ f.key }}">{% endif %}</label> {% endfor %}
+          {% if e.similar %}<label><input type="checkbox" name="apply_to_similar" value="1"> Also apply to {{ e.similar }} like this</label> {% endif %}
+          <button type="submit" class="btn">Save value</button></form>{% endif %}
+        {% if e.no_access %}<form method="post" action="{% url 'returns:no_access' ret.pk e.row_id %}" class="inline-form">{% csrf_token %}<input type="hidden" name="apply_to_similar_of" value="{{ e.id }}">
+          {% if e.no_access_similar %}<label><input type="checkbox" name="apply_to_similar" value="1"> Also apply to {{ e.no_access_similar }} like this</label> {% endif %}
+          <button type="submit" class="btn">Change to no access</button></form>{% endif %}
       </td>{% endif %}
     </tr>
   {% empty %}
