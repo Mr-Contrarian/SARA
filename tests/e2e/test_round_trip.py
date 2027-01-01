@@ -1325,3 +1325,85 @@ def test_13_plan_and_filter(world, client):
     refs_of_class = {r.asset.asset_ref for r in results if r.asset.asset_class_id == cls.pk}
     billed = {line.get("asset_ref") for line in billing_api.lines_for_round(rid)}
     assert refs_of_class & billed, "billing lost the filtered class"  # the new asset is not billed, the rest are
+
+
+def test_14_fix_rows_on_review(world, client):
+    """Stage 4a5-1e. A coordinator fixes staged rows on the review page and approves: three Fail rows that only say
+    'No access to cell' become Not tested - no access in one step, a real defect gets its labour, a severity that is not on
+    the contract's scale is picked from the scale.
+
+    By hand: six rows are reported on a new round. Rows 1 to 3 fail with 'No access to cell' and no labour; row 4 fails
+    with 'Bracket cracked' and no labour; row 5 fails with labour and severity 'Enormous'; row 6 passes. Before the fixes
+    the return has open missing_required (rows 1 to 4) and bad_value (row 5) exceptions. After them the handover lists
+    rows 1 to 3 as Not tested - no access (3 rows), and the open defects of the round are rows 4 and 5 only (2)."""
+    from django.urls import reverse
+
+    from sara.modules.customer_reports import rows as customer_rows
+
+    site = Site.objects.get(code="DEMO-S1")
+    contract = Contract.objects.get(number="DEMO-001")
+    coordinator = get_user_model().objects.get(username="cr_coordinator")
+    client.force_login(coordinator)
+    valid = contract.severity_scale.levels.order_by("rank").first().name
+
+    rid = rounds_api.plan_round(site.pk, contract.pk, "Step 14", ["6M"], date(2027, 6, 1), date(2027, 6, 30))
+    (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
+    original = rounds_api.generate(cid)
+    rows = _sheet_rows(load_workbook(io.BytesIO(original)))
+    assert len(rows) >= 6
+    service = {"tech_initials": "DT1", "date_serviced": date.today()}
+    fail = {"result": "Fail - defect raised", **service}
+    sets = [
+        {**fail, "defect_description": "No access to cell", "defect_severity": valid},
+        {**fail, "defect_description": "No access to cell", "defect_severity": valid},
+        {**fail, "defect_description": "No access to cell", "defect_severity": valid},
+        {**fail, "defect_description": "Bracket cracked", "defect_severity": valid},
+        {**fail, "defect_description": "Lens cracked", "defect_severity": "Enormous", "defect_labour": "1 hour"},
+        {"result": "Pass", **service},
+    ]
+    saved = fill(original, [{"sheet": sheet, "ref": ref, "set": s} for (sheet, ref), s in zip(rows[:6], sets)])
+    ret = returns_api.stage_return(cid, saved, coordinator)
+    refs = [ref for _, ref in rows[:6]]
+
+    def row_of(index):
+        from sara.modules.returns.models import ReturnRow
+        return ReturnRow.objects.get(return_ref_id=ret, asset__asset_ref=refs[index])
+
+    def open_on(index, kind):
+        return ReturnException.objects.filter(return_ref_id=ret, row=row_of(index), kind=kind, resolution="")
+
+    assert all(open_on(i, "missing_required").exists() for i in range(4)) and open_on(4, "bad_value").exists()
+    assert not open_on(5, "missing_required").exists()
+
+    # (a) the three no-access rows in one step
+    first = open_on(0, "missing_required").get()
+    resp = client.post(reverse("returns:no_access", args=[ret, row_of(0).pk]),
+                       {"apply_to_similar": "1", "apply_to_similar_of": first.pk}, follow=True)
+    assert "Changed to no access: 3 row(s)." in [str(m) for m in resp.context["messages"]]
+    assert [row_of(i).cells["result"] for i in range(3)] == ["Not tested - no access"] * 3
+    assert not any(open_on(i, k).exists() for i in range(3) for k in ("missing_required", "bad_value"))
+
+    # (b) labour on the real defect; (c) a valid severity
+    resp = client.post(reverse("returns:correct", args=[ret, row_of(3).pk]), {"v_defect_labour": "2 hours"}, follow=True)
+    assert "Saved: 1 row(s) changed." in [str(m) for m in resp.context["messages"]]
+    resp = client.post(reverse("returns:correct", args=[ret, row_of(4).pk]), {"v_defect_severity": valid}, follow=True)
+    assert "Saved: 1 row(s) changed." in [str(m) for m in resp.context["messages"]]
+    assert not ReturnException.objects.filter(return_ref_id=ret, resolution="", kind__in=(
+        "missing_required", "bad_value")).exists()
+    history = client.get(reverse("returns:return_detail", args=[ret])).content.decode()
+    assert f"Row {row_of(3).row_number}: Labour required" in history and "Not tested - no access" in history
+
+    # the rest of the return is not part of this step: resolve whatever else is open, then approve
+    for e in ReturnException.objects.filter(return_ref_id=ret, resolution=""):
+        action = "accept" if "accept" in e.actions else e.actions[0]
+        returns_api.resolve(e.pk, action, coordinator)
+    returns_api.approve(ret, coordinator)
+
+    handover = customer_rows.round_handover(rid).rows
+    by_ref = {r["asset_ref"]: r["result"] for r in handover}
+    assert [by_ref[refs[i]] for i in range(3)] == ["Not tested - no access"] * 3
+    assert by_ref[refs[3]] == by_ref[refs[4]] == "Fail - defect raised"
+    defects = Defect.objects.filter(round_id=rid)
+    assert sorted(d.asset.asset_ref for d in defects) == sorted([refs[3], refs[4]]) and defects.count() == 2
+    report = customer_rows.defects({"site_id": site.pk}).rows
+    assert sorted(r["asset_ref"] for r in report if r["round_period"] == "Step 14") == sorted([refs[3], refs[4]])
