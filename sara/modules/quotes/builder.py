@@ -169,7 +169,9 @@ def require_draft(quote: Quote):
 def add_defects(quote: Quote, defect_ids) -> int:
     """Add the defects; every one must be addable (nothing is added if one is refused)."""
     require_draft(quote)
-    found = list(Defect.objects.filter(pk__in=list(defect_ids)).select_related("asset", "location", "round"))
+    wanted = list(dict.fromkeys(int(i) for i in defect_ids))
+    by_pk = {d.pk: d for d in Defect.objects.filter(pk__in=wanted).select_related("asset", "location", "round")}
+    found = [by_pk[i] for i in wanted if i in by_pk]  # the quote keeps the order it was given (the customer rows follow it)
     for d in found:
         why = why_not_addable(quote, d)
         if why:

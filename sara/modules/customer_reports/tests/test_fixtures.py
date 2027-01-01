@@ -89,7 +89,7 @@ def test_defects_table_formulas_and_shared_formula():
 def test_build_script_is_deterministic(tmp_path):
     module = builder()
     module.main(tmp_path)
-    for name in ("customer_handover_template.xlsx", "customer_defects_template.xlsx"):
+    for name in ("customer_handover_template.xlsx", "customer_defects_template.xlsx", "customer_quote_template.xlsx"):
         assert (tmp_path / name).read_bytes() == (FIXTURES / name).read_bytes()
 
 
