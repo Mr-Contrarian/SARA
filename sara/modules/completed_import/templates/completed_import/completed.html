@@ -12,6 +12,7 @@
   <input type="hidden" name="form" value="map">
   <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
   <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <button type="submit" name="action" value="reload" class="btn">Read sheet</button>
   <label>Site asset ref column <select name="site_ref_heading"><option value=""></option>{% for h in headings %}<option{% if h == site_ref_heading %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label>
   <label>Date serviced <input type="date" name="service_date" value="{{ service_date }}"></label>
   <label>Initials for rows with none <input type="text" name="default_initials" value="{{ default_initials }}"></label>
