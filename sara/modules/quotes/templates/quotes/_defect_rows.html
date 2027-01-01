@@ -1,0 +1,6 @@
+<table class="grid"><thead><tr>{% if pick %}<th></th>{% endif %}<th>Asset</th><th>Location</th><th>Description</th><th>Severity</th><th>Category</th><th>Material</th><th>Labour</th><th>Plant</th><th></th></tr></thead><tbody>
+{% for d, why in rows %}<tr>{% if pick %}<td><input type="checkbox" name="defect" value="{{ d.pk }}" aria-label="Add defect {{ d.pk }}"{% if why %} disabled{% endif %}></td>{% endif %}
+<td>{{ d.asset.asset_ref|default:"" }}</td><td>{% if d.asset %}{{ d.asset.location }}{% else %}{{ d.location }}{% endif %}</td><td>{{ d.description }}</td><td>{{ d.severity }}</td><td>{{ d.category }}</td>
+<td>{{ d.material_required }}</td><td>{{ d.labour_required }}</td><td>{{ d.plant_required }}</td><td>{{ why }}</td></tr>
+{% empty %}<tr><td colspan="10">No open defects match.</td></tr>{% endfor %}
+</tbody></table>

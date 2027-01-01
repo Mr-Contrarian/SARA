@@ -1,0 +1,8 @@
+<p>Contract {{ quote.contract.number }} {{ quote.contract.name }}, {{ quote.contract.client.name }}. Site {{ quote.site.name|default:"-" }}. Issued {{ quote.issued_on|default:"not yet" }}. Valid until {{ quote.valid_until|default:"set when issued" }}.</p>
+{% if draft %}
+<form method="post">{% csrf_token %}<input type="hidden" name="_action" value="header">
+  <p><label>Client reference <input name="client_ref" maxlength="100" value="{{ quote.client_ref }}"></label>{% if quote.contract.require_client_ref %} (needed to issue){% endif %}</p>
+  <p><label>Notes <textarea name="notes" rows="3" cols="60">{{ quote.notes }}</textarea></label></p>
+  <button type="submit" class="btn btn-primary">Save</button>
+</form>
+{% else %}<p>Client reference: {{ quote.client_ref|default:"-" }}</p>{% if quote.notes %}<p>Notes: {{ quote.notes }}</p>{% endif %}{% endif %}

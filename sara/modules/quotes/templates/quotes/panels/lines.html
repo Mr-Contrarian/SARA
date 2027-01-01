@@ -1,0 +1,21 @@
+{% for s in sections %}<h3>{{ s.heading }}</h3>{% include "quotes/_lines_table.html" with lines=s.lines %}{% endfor %}
+<h3>General</h3>{% include "quotes/_lines_table.html" with lines=general %}
+{% if draft %}
+<h3>Add a line</h3>
+<form method="post" class="add-row">{% csrf_token %}<input type="hidden" name="_action" value="add_line">
+  <label>Defect <select name="defect"><option value="">General</option>{% for s in sections %}<option value="{{ s.qd.defect_id }}">{{ s.heading|truncatechars:70 }}</option>{% endfor %}</select></label>
+  <label>Kind <select name="kind">{% for v, l in kinds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+  <fieldset><legend>Remedial</legend>
+    <label>Rate line <select name="rate_line"><option value="">Choose...</option>{% for r in rate_lines %}<option value="{{ r.id }}">{{ r.class_name }}{% if r.variant %} ({{ r.variant }}){% endif %} {{ r.unit_price }}</option>{% endfor %}</select></label></fieldset>
+  <fieldset><legend>Labour</legend>
+    <label>Role <select name="role"><option value="">Choose...</option>{% for r in roles %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}</select></label>
+    <label>Work type <select name="work_type"><option value="">Choose...</option>{% for w in work_types %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></label>
+    <label>Hours <input name="hours" size="6"></label></fieldset>
+  <fieldset><legend>Part</legend>
+    <label>Cost <input name="cost" size="8"></label></fieldset>
+  <label>Description <input name="description" maxlength="300"></label>
+  <label>Qty <input name="qty" size="5" value="1"></label>
+  <button type="submit" class="btn btn-primary">Add line</button>
+</form>
+<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="reprice"><button type="submit" class="btn">Reprice</button></form>
+{% endif %}

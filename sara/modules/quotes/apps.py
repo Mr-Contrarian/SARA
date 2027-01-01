@@ -7,7 +7,7 @@ class QuotesConfig(AppConfig):
     verbose_name = "Quote Builder"
     sara_module = {
         "name": "Quote Builder",
-        "menu": [],  # Quote Builder screens come in stage 4c; no menu entry points at /admin/ until then
+        "menu": [{"section": "quotes", "label": "Quotes", "url": "quotes:quotes", "perm": "quotes.view_quote"}],
         "help_pages": ["quote-builder"],
         "report_providers": [],
         "exception_providers": [],

@@ -22,7 +22,7 @@ from sara.modules.billing.models import BillingLine
 from sara.modules.class_library.models import TaskList
 from sara.modules.customer_reports.models import CustomerTemplate
 from sara.modules.customer_reports.tests.helpers import tiny_workbook
-from sara.modules.quotes.models import Quote, QuoteLine
+from sara.modules.quotes.models import Quote, QuoteDefect, QuoteLine
 from sara.modules.returns.models import Return, ResultWorkOrder, ReturnRow, RoundResult
 from sara.modules.rounds.models import CopyAsset, WorkbookCopy
 from sara.modules.work_order_rules.models import RoundWorkOrder, WorkOrderRule
@@ -219,6 +219,18 @@ def b_quoteline_defect():
     return defect, QuoteLine.objects.create(quote=quote, kind="remedial", defect=defect, unit_price=1), []
 
 
+def b_quote_site():
+    site = make_site()
+    return site, Quote.objects.create(contract=contract_for(site), site=site, number="Q1"), [contract_for(site)]
+
+
+def b_quotedefect_defect():
+    asset = make_asset()
+    defect = _defect(asset=asset, site=asset.site)
+    quote = Quote.objects.create(contract=contract_for(asset.site), number="Q1")
+    return defect, QuoteDefect.objects.create(quote=quote, defect=defect), []
+
+
 def b_returnrow_asset():
     asset = make_asset()
     _copy, ret = _return(_round(asset.site))
@@ -318,6 +330,8 @@ BUILDERS = {
     "returns.RoundResult.source_return": b_result_return,
     "quotes.Quote.contract": b_quote_contract,
     "quotes.QuoteLine.defect": b_quoteline_defect,
+    "quotes.Quote.site": b_quote_site,
+    "quotes.QuoteDefect.defect": b_quotedefect_defect,
     "customer_reports.CustomerTemplate.client": b_customer_template_client,
     "register_import.ImportRun.site": b_import_run_site,
     "billing.BillingLine.round": b_billing_round,

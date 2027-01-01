@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.db.models import Q
 
 import sara.modules.billing.api as billing_api
+import sara.modules.quotes.api as quotes_api
 import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
@@ -216,14 +217,16 @@ def defects(
                           max_rank=max_rank)
     where = _where
     columns = ["Priority", "Severity", "Contract", "Description", "Asset", "Location", "Status", "Needs inspection",
-               "Round", "Raised"]
+               "Round", "Raised", "Quote", "Quote status"]
+    quoted = quotes_api.defect_quotes([d.pk for d in items])
     if not customer:
         columns += ["Material required", "Labour required", "Plant required"]
     rows = []
     for d in items:
         row = [d.severity.rank, d.severity.name, d.round.contract.name if d.round_id else "-", d.description,
                d.asset.asset_ref if d.asset_id else "", _path(where(d)), d.get_status_display(),
-               "Yes" if d.needs_inspection else "No", f"{d.round}" if d.round_id else "", d.created_at.date()]
+               "Yes" if d.needs_inspection else "No", f"{d.round}" if d.round_id else "", d.created_at.date(),
+               *quoted.get(d.pk, ("", ""))]
         if not customer:
             row += [d.material_required, d.labour_required, d.plant_required]
         rows.append(row)
