@@ -1,0 +1,73 @@
+{% extends "sara/base.html" %}{% load help static %}
+{% block title %}{{ screen.title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad managed-list" data-list="{{ screen.key }}">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<div class="page-head">
+  <h1>{{ screen.title }} {% help_icon screen.help_key %}</h1>
+  {% include "sara/_actions.html" %}
+</div>
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p class="list-note muted" role="status" id="list-note" hidden></p>
+{% if filters_html %}<div class="filters">{{ filters_html }}</div>{% endif %}
+{% include "sara/_chooser.html" %}
+{% if add_row %}<form method="post" id="add-form" data-add>{% csrf_token %}<input type="hidden" name="_action" value="add"></form>{% endif %}
+<table class="grid" data-screen="{{ screen.key }}"{% if ordered %} data-ordered{% endif %}>
+  <thead><tr>
+    {% if ordered %}<th class="handle-col"><span class="sr-only">Order</span></th>{% endif %}
+    {% for c in columns %}<th data-col="{{ c.key }}"{% if c.numeric %} class="num"{% endif %}>{{ c.label }}</th>{% endfor %}
+    <th class="row-actions-col"><span class="sr-only">Actions</span></th>
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr data-pk="{{ row.pk }}"{% if row.retired %} class="retired"{% endif %}>
+      {% if ordered %}<td class="handle-col"><span class="drag-handle" draggable="true" title="Drag to reorder" aria-hidden="true">&#8942;&#8942;</span></td>{% endif %}
+      {% for cell in row.cells %}
+      <td{% if cell.column.numeric %} class="num"{% endif %} data-col="{{ cell.column.key }}">
+        {% if cell.form %}{{ cell.form }}{% elif forloop.first and row.panel_url %}<a href="{{ row.panel_url }}">{{ cell.value }}</a>{% elif forloop.first and row.url %}<a href="{{ row.url }}">{{ cell.value }}</a>{% else %}{{ cell.value }}{% endif %}
+        {% if row.retired and forloop.first %}<span class="tag">retired</span>{% endif %}
+        <span class="cell-error" role="alert">{{ cell.error }}</span>
+      </td>
+      {% endfor %}
+      <td class="row-actions">
+        {% if row.can_order %}
+          <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="move"><input type="hidden" name="pk" value="{{ row.pk }}"><input type="hidden" name="dir" value="up"><button type="submit" class="btn btn-small" aria-label="Move up"{% if row.first %} disabled{% endif %}>&#9650;</button></form>
+          <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="move"><input type="hidden" name="pk" value="{{ row.pk }}"><input type="hidden" name="dir" value="down"><button type="submit" class="btn btn-small" aria-label="Move down"{% if row.last %} disabled{% endif %}>&#9660;</button></form>
+        {% endif %}
+        {% if row.can_retire %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="{{ row.retire_action }}"><input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" class="btn btn-small">{{ row.retire_label }}</button></form>{% endif %}
+        {% if row.can_delete %}<form method="post" class="inline-form" data-confirm="Delete {{ row.obj }}? This cannot be undone.">{% csrf_token %}<input type="hidden" name="_action" value="delete"><input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" class="btn btn-small btn-danger">Delete</button></form>{% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr class="empty-row"><td colspan="{{ colspan }}">{{ empty }}</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if add_row %}
+  <tfoot>
+    <tr class="add-row">
+      {% if ordered %}<td class="handle-col"></td>{% endif %}
+      {% for cell in add_row.cells %}<td data-col="{{ cell.column.key }}">{% if cell.bound %}{{ cell.bound }}{% endif %}<span class="cell-error" role="alert">{{ cell.error }}</span></td>{% endfor %}
+      <td class="row-actions"><button type="submit" form="add-form" class="btn btn-primary btn-small">Add</button></td>
+    </tr>
+    {% if add_row.extra or add_row.general %}
+    <tr class="add-row add-extra"><td colspan="{{ colspan|add:1 }}">
+      {% for e in add_row.extra %}<label>{{ e.label }} {{ e.bound }}</label> <span class="cell-error" role="alert">{{ e.error }}</span>{% endfor %}
+      <span class="cell-error" role="alert">{{ add_row.general }}</span>
+    </td></tr>
+    {% endif %}
+  </tfoot>
+  {% endif %}
+</table>
+{% if panel_form %}
+<aside class="side-panel" id="side-panel" role="dialog" aria-label="{% if panel_pk == 'new' %}Add{% else %}Edit{% endif %} {{ screen.title }}">
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    <input type="hidden" name="_action" value="panel"><input type="hidden" name="pk" value="{{ panel_pk }}">
+    <h2>{% if panel_pk == 'new' %}Add{% else %}Edit{% endif %}</h2>
+    {{ panel_form.as_p }}
+    <div class="panel-buttons"><button type="submit" class="btn btn-primary">Save</button> <a class="btn" href="{{ panel_close }}">Cancel</a></div>
+  </form>
+</aside>
+{% endif %}
+</div>
+<script src="{% static 'core/lists.js' %}" defer></script>
+{% endblock %}

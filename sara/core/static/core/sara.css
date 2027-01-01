@@ -120,3 +120,19 @@ table.grid tbody tr[data-href]:hover { background: var(--accent-soft); cursor: p
   .report-table thead { display: table-header-group; }
   .report-table tr { page-break-inside: avoid; }
 }
+
+/* managed lists */
+.managed-list .cell-error { color: var(--danger, #b00020); font-size: .8rem; display: block; }
+.managed-list .cell-error:empty { display: none; }
+.managed-list td input[type=text], .managed-list td input[type=number], .managed-list td select { width: 100%; box-sizing: border-box; }
+.managed-list tr.retired td { color: var(--muted); }
+.managed-list tr.dragging { opacity: .5; }
+.managed-list .drag-handle { cursor: grab; color: var(--muted); user-select: none; }
+.managed-list .handle-col { width: 1.5rem; }
+.managed-list .row-actions { white-space: nowrap; text-align: right; }
+.managed-list .inline-form { display: inline; }
+.managed-list .btn-small { padding: .15em .5em; font-size: .85rem; }
+.managed-list .btn-danger { color: var(--danger, #b00020); }
+.managed-list tr.add-row td { background: var(--grey-soft); }
+.side-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(28rem, 100%); background: var(--surface); border-left: 1px solid var(--line); padding: 1rem; overflow: auto; box-shadow: -4px 0 12px rgba(0,0,0,.15); z-index: 20; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
