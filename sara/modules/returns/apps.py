@@ -14,4 +14,5 @@ class ReturnsConfig(AppConfig):
         "help_pages": ["return-review"],
         "report_providers": [],
         "exception_providers": [],
+        "asset_history": ["sara.modules.returns.api.asset_history"],
     }

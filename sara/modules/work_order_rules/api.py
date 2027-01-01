@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from sara.core.locations import covers
-from sara.core.models import AssetClass, ClassGroup, Location, Site
+from sara.core.models import Asset, AssetClass, ClassGroup, Location, Site
 
 from .models import RoundWorkOrder, WorkOrderRule
 from .overlap import ranges_intersect, scopes_intersect  # noqa: F401  (re-exported)
@@ -116,6 +116,41 @@ def _matching(site_id, asset_class_id, frequency_id, location, on, contract_id=N
     return [
         r.pk for r in rules
         if not r.scope_locations.all() or any(covers(n, location) for n in r.scope_locations.all())
+    ]
+
+
+def move_impact(asset_ids, location_id: int) -> list[dict]:
+    """Rules valid today whose coverage of these assets changes when they move to the location (core move impact).
+
+    Returns [{"label", "count", "details"}]: one item for rules that stop covering some of the assets and one for
+    rules that start covering some. A rule with no scope covers its whole site, so it never changes."""
+    target = Location.objects.get(pk=location_id)
+    moved = list(Asset.objects.filter(pk__in=asset_ids).select_related("location", "asset_class__group"))
+    rules = list(_valid_on(WorkOrderRule.objects.filter(site_id=target.site_id), date.today())
+                 .select_related("class_group", "frequency").prefetch_related("scope_locations"))
+    groups = {}
+    stop: dict[int, int] = {}
+    start: dict[int, int] = {}
+    for a in moved:
+        ids = groups.setdefault(a.asset_class_id, _group_ids(a.asset_class_id))
+        for r in rules:
+            nodes = list(r.scope_locations.all())
+            if not nodes or r.class_group_id not in ids:
+                continue
+            before = any(covers(n, a.location) for n in nodes)
+            after = any(covers(n, target) for n in nodes)
+            if before and not after:
+                stop[r.pk] = stop.get(r.pk, 0) + 1
+            elif after and not before:
+                start[r.pk] = start.get(r.pk, 0) + 1
+    by_id = {r.pk: r for r in rules}
+
+    def lines(counts):
+        return [f"{by_id[pk].describe()}: {n} asset(s)" for pk, n in sorted(counts.items())]
+
+    return [
+        {"label": "Work order rules that stop covering assets that move", "count": len(stop), "details": lines(stop)},
+        {"label": "Work order rules that start covering assets that move", "count": len(start), "details": lines(start)},
     ]
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 import sara.modules.rounds.api as rounds_api
@@ -927,6 +927,15 @@ def result_work_orders(round_id: int) -> list[dict]:
 
 
 # -- read functions for Billing and the reports (stage 4 brief 2.4) -------------------------------
+def asset_history(asset_id: int) -> list[dict]:
+    """The asset's round results for its record, newest first (up to 100):
+    {round, date, result, technician, notes, order}. `date` is the date serviced (None when unknown)."""
+    rows = RoundResult.objects.filter(asset_id=asset_id).select_related("round").order_by(
+        F("date_serviced").desc(nulls_last=True), "-round_id")[:100]
+    return [{"round": str(r.round), "date": r.date_serviced, "result": r.result, "technician": r.tech_initials,
+             "notes": r.tech_notes, "order": r.round_id} for r in rows]
+
+
 def _result_dicts(results) -> list[dict]:
     results = results.select_related("asset__asset_class__group", "asset__location").prefetch_related(
         "work_orders__frequency")

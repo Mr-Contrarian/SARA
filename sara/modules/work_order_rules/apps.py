@@ -13,6 +13,7 @@ class WorkOrderRulesConfig(AppConfig):
         "help_pages": ["work-order-rules"],
         "report_providers": [],
         "exception_providers": [],
+        "move_impact": ["sara.modules.work_order_rules.api.move_impact"],
     }
 
     def ready(self):

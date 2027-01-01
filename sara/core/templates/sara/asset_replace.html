@@ -1,0 +1,16 @@
+{% extends "sara/base.html" %}
+{% block title %}{{ title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<div class="page-head"><h1>{{ title }}</h1></div>
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">The asset stays in the register as Replaced, pointing at the asset that replaces it. Nothing is deleted.</p>
+<form method="post" action="{% url 'asset_status' asset.pk 'replaced' %}">{% csrf_token %}
+  <label>Replaced by <select name="replaced_by_ref" required><option value="">Choose an asset on {{ asset.site.code }}</option>
+    {% for o in others %}<option value="{{ o.asset_ref }}">{{ o }}</option>{% endfor %}
+  </select></label>
+  <button type="submit" class="btn btn-primary">Confirm replace</button>
+</form>
+</div>
+{% endblock %}

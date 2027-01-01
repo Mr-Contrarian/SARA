@@ -22,6 +22,7 @@ urlpatterns = [
     path("contracts/assets/", contract_views.assets, name="assets"),
     path("contracts/assets/<int:pk>/", contract_views.asset_record, name="asset_record"),
     path("contracts/assets/<int:pk>/move/", contract_views.asset_move, name="asset_move"),
+    path("contracts/assets/<int:pk>/replace/", contract_views.asset_replace, name="asset_replace"),
     path("contracts/assets/<int:pk>/status/<str:status>/", contract_views.asset_status, name="asset_status"),
     path("admin-area/users/", account_views.users, name="users"),
     path("admin-area/users/<int:pk>/password/", account_views.user_password, name="user_password"),

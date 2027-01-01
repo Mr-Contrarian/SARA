@@ -1,5 +1,4 @@
 """Contracts-section screens owned by core on the shell (stage 4b-2 section 1)."""
-from django.apps import apps
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -9,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
 
-from . import filterbar, lists, locations, screens
+from . import filterbar, lists, locations, registry, screens
 from .contract_forms import AssetDetailsForm
 from .contract_screens import ASSETS, CLASS_CODES, CLIENTS, CONTRACTS, LOCATIONS, SITES, register_all
 from .fields import role_keys
@@ -370,11 +369,8 @@ def format_html_join_options(items):
 
 
 def _results_for(asset):
-    try:
-        model = apps.get_model("returns", "RoundResult")
-    except LookupError:
-        return []
-    return list(model.objects.filter(asset=asset).select_related("round").order_by("-date_serviced", "-round_id")[:100])
+    """The asset's round results, newest first, from the modules that declare an asset_history provider."""
+    return registry.asset_history(asset.pk)
 
 
 @require_perm("core.view_asset")
@@ -397,6 +393,7 @@ def asset_record(request, pk):
     if can_change and asset.status == Asset.Status.ACTIVE:
         actions = [
             {"label": "Move to...", "url": reverse("asset_move", args=[asset.pk]), "method": "get"},
+            {"label": "Replace", "url": reverse("asset_replace", args=[asset.pk]), "method": "get"},
             {"label": "Retire", "url": reverse("asset_status", args=[asset.pk, "removed"]), "method": "post"},
         ]
     context = {"asset": asset, "form": form, "results": results, "defects": defects, "audit": audit,
@@ -450,13 +447,27 @@ def asset_move(request, pk):
     if target is not None:
         impact = [{"label": "Assets that move (this one and what it contains)", "count": 1 + len(contents)},
                   {"label": "Open defects on this asset", "count": Defect.objects.filter(
-                      asset=asset).exclude(status=Defect.Status.CLOSED).count()
-                      if hasattr(Defect.Status, "CLOSED") else Defect.objects.filter(asset=asset).count()}]
+                      asset=asset).exclude(status=Defect.Status.CLOSED).count()}]
+        impact += registry.move_impact([asset.pk] + [a.pk for a in contents], target.pk)
     return render(request, "sara/asset_move.html", {
         "asset": asset, "candidates": candidates, "target": target, "impact": impact,
         "title": f"Move {asset.asset_ref}", "crumbs": [("Assets", reverse("assets")),
                                                        (asset.asset_ref, reverse("asset_record", args=[pk]))],
         "crumb_here": "Move to..."})
+
+
+@require_perm("core.change_asset")
+def asset_replace(request, pk):
+    """Choose the asset that replaces this one; the form posts to asset_status (the status rules decide)."""
+    asset = get_object_or_404(Asset.objects.select_related("site"), pk=pk)
+    if asset.status != Asset.Status.ACTIVE:
+        messages.error(request, "Only an active asset can be replaced.")
+        return redirect("asset_record", pk=pk)
+    others = Asset.objects.filter(site_id=asset.site_id, status=Asset.Status.ACTIVE).exclude(pk=pk)
+    return render(request, "sara/asset_replace.html", {
+        "asset": asset, "others": others, "title": f"Replace {asset.asset_ref}",
+        "crumbs": [("Assets", reverse("assets")), (asset.asset_ref, reverse("asset_record", args=[pk]))],
+        "crumb_here": "Replace"})
 
 
 def _contents(asset):

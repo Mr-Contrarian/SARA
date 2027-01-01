@@ -13,7 +13,7 @@
 </form>
 {% if target %}
 <h2>Impact</h2>
-<ul class="impact">{% for i in impact %}<li>{{ i.label }}: <strong>{{ i.count }}</strong></li>{% endfor %}</ul>
+<ul class="impact">{% for i in impact %}<li>{{ i.label }}: <strong>{{ i.count }}</strong>{% if i.details %}<ul>{% for d in i.details %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ul>
 <form method="post">{% csrf_token %}<input type="hidden" name="to" value="{{ target.pk }}"><button type="submit" class="btn btn-primary">Confirm move</button></form>
 {% endif %}
 </div>

@@ -39,6 +39,7 @@ logger = logging.getLogger("sara.shell")
 # Exception provider interface: see the module docstring.
 DEFAULT = {
     "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "exception_providers": [],
+    "asset_history": [], "move_impact": [],
 }
 
 # The fixed section order and names of spec 11c rule 2.
@@ -76,6 +77,32 @@ def help_key_for(entry):
 
 def exception_providers():
     return [p for m in modules() for p in m["exception_providers"]]
+
+
+def asset_history(asset_id):
+    """The asset's history for its record, newest first: each `sara_module["asset_history"]` provider (a dotted path,
+    called `provider(asset_id)`) returns dicts {"round", "date", "result", "technician", "notes"}. A failing one is skipped."""
+    rows = []
+    for m in modules():
+        for path in m["asset_history"]:
+            try:
+                rows.extend(import_string(path)(asset_id))
+            except Exception:
+                logger.exception("Asset history provider %s failed", path)
+    return sorted(rows, key=lambda r: (r.get("date") is not None, r.get("date"), r.get("order", 0)), reverse=True)
+
+
+def move_impact(asset_ids, location_id):
+    """What moving these assets to the location changes outside core: each `sara_module["move_impact"]` provider
+    (`provider(asset_ids, location_id)`) returns [{"label", "count", "details": [text]}]. A failing one is skipped."""
+    items = []
+    for m in modules():
+        for path in m["move_impact"]:
+            try:
+                items.extend(import_string(path)(list(asset_ids), location_id))
+            except Exception:
+                logger.exception("Move impact provider %s failed", path)
+    return items
 
 
 def report_providers():
