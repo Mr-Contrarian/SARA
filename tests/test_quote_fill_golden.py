@@ -3,6 +3,7 @@ filled from a quote with labour, part, remedial and hire lines on two defects; c
 import datetime
 import io
 import json
+import re
 import pathlib
 from decimal import Decimal
 
@@ -92,7 +93,10 @@ def test_quote_fill_on_customer_template_matches_golden(update_golden):
     for coord, token in TOKENISED.items():
         assert coord in cells
         cells[coord] = token
-    text = json.dumps({"cells": cells, "notes": sorted(report["notes"]), "rows_written": report["rows_written"]},
+    for coord, v in cells.items():  # the location path starts with a generated level name
+        if isinstance(v, str) and coord[0] == "G" and coord[1:] in ("9", "10"):
+            cells[coord] = "<location>"
+    text = json.dumps({"cells": cells, "notes": sorted(re.sub(r"\(A\d+\)", "(<asset>)", n) for n in report["notes"]), "rows_written": report["rows_written"]},
                       indent=1, sort_keys=True) + "\n"
     if update_golden:
         GOLDEN.write_text(text, encoding="utf-8")

@@ -309,17 +309,17 @@ def descriptions(rows, header):
     return {r[i] for r in rows}
 
 
-def test_defect_report_defaults_to_open_with_no_status_in_the_query(client):
+def test_defect_report_defaults_to_open_quoted_approved_with_no_status_in_the_query(client):
     w = Defects()
     w.login(client)
     plain = client.get("/reports/defects/")
-    assert plain.status_code == 200 and ("status", "open") in parse(plain).selected
+    assert plain.status_code == 200 and ("status", "open,quoted,approved") in parse(plain).selected
     for url in (f"/reports/defects/?site={w.site.pk}", f"/reports/defects/?view=customer&site={w.site.pk}"):
         page = client.get(url)
         head, rows = page_rows(page)
         shown = descriptions(rows, head)
         assert shown == {"D1 alpha fire b1", "D2 bravo cctv b2", "D3 alpha cctv b1", "D4 bravo fire b2"}
-        assert "D5 alpha closed" not in shown and ("status", "open") in parse(page).selected
+        assert "D5 alpha closed" not in shown and ("status", "open,quoted,approved") in parse(page).selected
         assert descriptions(*reversed(xlsx_rows(client.get(url + "&export=xlsx")))) == shown
     # the Status filter chosen explicitly: Closed lists the closed one only; All (the empty choice) lists everything
     head, rows = page_rows(client.get(f"/reports/defects/?site={w.site.pk}&status=closed"))

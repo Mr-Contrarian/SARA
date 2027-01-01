@@ -18,9 +18,9 @@
   "D9": "Lens cracked",
   "E8": "Make",
   "F8": "Model",
-  "G10": "Site S63-B1",
+  "G10": "<location>",
   "G8": "Location",
-  "G9": "Site S63-B1",
+  "G9": "<location>",
   "H10": "Bracket loose",
   "H8": "Fault",
   "H9": "Lens cracked",
@@ -64,8 +64,8 @@
   "X9": "=QuoteTable[[#This Row],[SOR Rate Applied]]+QuoteTable[[#This Row],[Total Labour]]+QuoteTable[[#This Row],[Total Material]]+QuoteTable[[#This Row],[Equipment Hire]]"
  },
  "notes": [
-  "Row 1 (A000015): labour lines have different rates; the hours-weighted rate is shown",
-  "Row 1 (A000015): several part lines; quantity 1 and the summed price are shown"
+  "Row 1 (<asset>): labour lines have different rates; the hours-weighted rate is shown",
+  "Row 1 (<asset>): several part lines; quantity 1 and the summed price are shown"
  ],
  "rows_written": 2
 }
