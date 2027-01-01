@@ -175,3 +175,27 @@ def test_screen_end_to_end_and_permission(client):
     resp = client.post(url, {**post, "action": "apply"})
     assert resp.status_code == 302 and stored(a) == "N1"
     assert "1 set" in client.get(resp["Location"]).content.decode()
+
+
+def test_apply_audits_each_asset_and_changes_nothing_else():
+    from sara.core.models import AuditEntry
+
+    site = make_site()
+    a1 = asset(site, barcode="B1")
+    a2 = asset(site, ref="R2")
+    untouched = asset(site, barcode="B9")
+    before = {a.pk: (a.status, a.location_id, a.asset_class_id, a.asset_ref) for a in (a1, a2)}
+    AuditEntry.objects.all().delete()
+    p = preview_of([["N1", "B1", None], ["N2", None, "R2"]], site.client, site)
+    ai.apply(p, site.client.pk, set())
+    entries = AuditEntry.objects.filter(model="core.Asset")
+    assert sorted(e.object_id for e in entries) == sorted([str(a1.pk), str(a2.pk)])
+    key = keys()["client_asset_id"]
+    for e in entries:
+        assert e.action == "update" and e.after["values"][key] in ("N1", "N2") and key not in (e.before["values"] or {})
+        changed = {k for k in e.after if e.after[k] != e.before.get(k) and k != "updated_at"}
+        assert changed == {"values"}, changed
+    for a in (a1, a2):
+        a.refresh_from_db()
+        assert (a.status, a.location_id, a.asset_class_id, a.asset_ref) == before[a.pk]
+    assert not AuditEntry.objects.filter(model="core.Asset", object_id=str(untouched.pk)).exists()

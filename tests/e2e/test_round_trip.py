@@ -1840,3 +1840,124 @@ def test_19_rate_card_import(world, client):
     line = BillingLine.objects.get(round_id=rid, asset_ref=world["unpriced_ref"], frequency_code="12M")
     assert line.unit_price == Decimal("7.50")
     assert billing_api.unpriced_links(rid) == []
+
+
+# Step 22 (stage 4c-2): a quote is filled onto the customer's own quote template.
+
+def test_22_quote_on_customer_template(world, client, update_golden):
+    """Stage 4c-2. The step 18 quote (approved, one defect: remedial 150.00 x 2, labour 2 h at 150.00, part 3 x 44.00) is
+    filled onto a fictional customer quote template through the fill screen. Per defect row: SOR rate applied 300.00 (the
+    remedial line total, 150.00 x 2), labour hours 2 at 150.00 an hour. The part was added to the whole quote, so the defect
+    row has no material cost. The three formula columns are carried down
+    and the table covers the header row and the one row; SARA does not write them."""
+    from django.contrib.auth.models import Group
+
+    from sara.modules.customer_reports.models import TemplateColumn, TemplateHeaderCell
+    from sara.modules.quotes.models import Quote
+
+    quote = Quote.objects.get()
+    site = quote.site
+    tpl = _upload(site.client, "S22 quote", "quote", "customer_quote_template.xlsx", "Quote", 9)
+    for cell, key in (("B3", "quote_client_ref"), ("B4", "quote_issued_on"), ("B5", "contract_number"), ("B6", "site_name")):
+        TemplateHeaderCell.objects.create(template=tpl, cell=cell, source_key=key)
+    for letter, key, kind in (("B", "asset_ref", "text"), ("H", "description", "text"), ("N", "quote_sor_rate", "number"),
+                              ("O", "quote_labour_hours", "number"), ("P", "quote_labour_rate", "number"),
+                              ("Q", "quote_material_qty", "number"), ("R", "quote_material_unit_cost", "number"),
+                              ("U", "quote_when", "text")):
+        TemplateColumn.objects.create(template=tpl, letter=letter, source_key=key, output_type=kind)
+    user = get_user_model().objects.create_user("s22_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    resp = client.post("/customer-reports/fill/", {"kind": "quote", "quote": quote.pk, "template": tpl.pk})
+    assert resp.status_code == 200 and resp["Content-Type"].endswith("spreadsheetml.sheet")
+    sheet = _normalised_sheet(resp.content, "Quote", last_row=10)
+    cells = sheet["cells"]
+    assert cells["B3"] == "PO-18" and cells["B5"] == "DEMO-001"
+    assert (cells["N9"], cells["O9"], cells["P9"]) == (300, 2, 150)  # SOR rate applied is the remedial line total (150 x 2)
+    assert not any(c.startswith("A") and int(c[1:]) > 8 for c in cells)  # the customer's own ID column is not ours to fill
+    assert all(cells[f"{c}9"].startswith("=") for c in "VWX") and "V10" not in cells  # formulas stay, one row written
+    parts, _order = _parts(resp.content)
+    assert 'ref="A8:X9"' in parts["xl/tables/table1.xml"].decode()
+    _golden(update_golden, "customer_quote_s22_fill.json", sheet)
+
+
+# Step 23 (stage 4c-2): the customer's FM company returns the asset register with its own IDs.
+
+def test_23_client_asset_ids_returned(world, client):
+    """Stage 4c-2. The asset register export of DEMO-S1 is 'returned' with a Client asset ID added to three rows: two matched
+    by barcode and one by site asset ref (the file has no Site column; the site is chosen on the screen). After the import
+    the register shows the IDs, nothing else on those assets has changed, and the handover fill carries them."""
+    from django.contrib.auth.models import Group
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from openpyxl import Workbook
+
+    from sara.core.fields import field_for_role
+
+    site = Site.objects.get(code="DEMO-S1")
+    from sara.core.models import Field
+
+    for role, label in (("barcode", "Barcode"), ("site_ref", "Site asset ref"), ("client_asset_id", "Client asset ID")):
+        if field_for_role(role) is None:
+            Field.objects.create(label=label, type="text", role=role, audience="customer")
+    barcode_key, ref_key = field_for_role("barcode").key, field_for_role("site_ref").key
+    id_key = field_for_role("client_asset_id").key
+    assets = list(Asset.objects.filter(site=site, status="active").order_by("asset_ref")[:3])
+    for n, a in enumerate(assets):
+        a.values = {**{k: v for k, v in (a.values or {}).items() if k != id_key},
+                    (ref_key if n == 2 else barcode_key): f"S23-{n}"}
+        a.save()
+    snapshot = {a.pk: (a.asset_class_id, a.location_id, a.status, {k: v for k, v in a.values.items() if k != id_key})
+                for a in assets}
+
+    user = get_user_model().objects.create_user("s23_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    export = client.get(f"/reports/asset-register/?site={site.pk}&export=xlsx")
+    assert export.status_code == 200
+    src = load_workbook(io.BytesIO(export.content)).worksheets[0]
+    heads = next(([c.value for c in row] for row in src.iter_rows(max_row=8) if "Asset ref" in [c.value for c in row]), [])
+    assert "Asset ref" in heads and "Client asset ID" in heads  # the customer copy of the export carries the ID column
+    out = Workbook()
+    ws = out.active
+    ws.title = "Register"
+    ws.append(["Barcode", "Site asset ref", "Client asset ID"])
+    ws.append(["S23-0", None, "FM-100"])
+    ws.append(["S23-1", None, "FM-101"])
+    ws.append([None, "S23-2", "FM-102"])
+    ws.append(["S23-NOPE", None, "FM-103"])
+    buf = io.BytesIO()
+    out.save(buf)
+
+    r = client.post("/reference-import/asset-ids/", {"client": site.client.pk, "site": site.pk,
+                                                     "file": SimpleUploadedFile("returned.xlsx", buf.getvalue())})
+    assert r.status_code == 302
+    url = r["Location"]
+    post = {"columns_posted": "1", "client": site.client.pk, "site": site.pk, "sheet": "Register", "heading_row": "1",
+            "col_client_asset_id": "Client asset ID", "col_barcode": "Barcode", "col_site_ref": "Site asset ref"}
+    page = client.post(url, {**post, "action": "preview"}).content.decode()
+    assert "Will set" in page and "Not found" in page
+    resp = client.post(url, {**post, "action": "apply"})
+    assert resp.status_code == 302 and "3 set" in client.get(resp["Location"]).content.decode()
+    for n, a in enumerate(assets):
+        a.refresh_from_db()
+        assert a.values[id_key] == f"FM-10{n}"
+        before = snapshot[a.pk]
+        assert (a.asset_class_id, a.location_id, a.status, {k: v for k, v in a.values.items() if k != id_key}) == before
+    assert AuditEntry.objects.filter(model="core.Asset", object_id=str(assets[0].pk), action="update").exists()
+
+    # the handover fill carries the IDs: a column mapped to the client asset ID
+    from sara.modules.customer_reports.models import TemplateColumn
+
+    rid = world["round_id"]
+    tpl = _upload(site.client, "S23 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=tpl, letter="A", source_key="asset_ref")
+    TemplateColumn.objects.create(template=tpl, letter="C", source_key="client_asset_id")
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200
+    sheet = load_workbook(io.BytesIO(resp.content))["Asset Data"]
+    carried = {sheet.cell(row=r, column=1).value: sheet.cell(row=r, column=3).value for r in range(11, 40)
+               if sheet.cell(row=r, column=1).value}
+    for n, a in enumerate(assets):
+        if a.asset_ref in carried:
+            assert carried[a.asset_ref] == f"FM-10{n}"
+    assert any(str(v).startswith("FM-10") for v in carried.values())
