@@ -12,6 +12,7 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 import sara.modules.rounds.api as rounds_api
@@ -683,10 +684,11 @@ def review(return_id: int) -> dict:
     exceptions = [{
         "id": e.pk, "kind": e.kind, "sheet": e.row.sheet, "row": e.row.row_number, "message": e.message,
         "row_id": e.row_id,
-        "actions": e.actions, "resolution": e.resolution, "picked_id": e.picked_id,
+        "actions": e.actions if e.kind in ev_mod.KINDS else ev_mod.actions_for(e.kind),
+        "resolution": e.resolution, "picked_id": e.picked_id,
     } for e in sorted(
         ret.exceptions.select_related("row"),
-        key=lambda e: (order.get(e.row.sheet, 99), e.row.row_number, ev_mod.RANK[e.kind], e.pk))]
+        key=lambda e: (order.get(e.row.sheet, 99), e.row.row_number, ev_mod.rank(e.kind), e.pk))]
     new_assets, changes, results, defects, removals, changed = [], [], [], [], [], set()
     reported = set()
     for ev in sorted(evals, key=lambda v: (order.get(v.row.sheet, 99), v.row.row_number)):
@@ -937,6 +939,29 @@ def approved_results(return_id: int) -> list[dict]:
 def round_results(round_id: int) -> list[dict]:
     """The same for every result of the round."""
     return _result_dicts(RoundResult.objects.filter(round_id=round_id))
+
+
+_OLD_NO_WO = r": no single work order rule covers [^ ]+\.$"
+
+
+def _stale_exists(ret) -> bool:
+    """One query: does the return hold an exception no check raises any more (a retired kind), or a no-work-order
+    one in the old wording (a round of several frequencies no longer raises that for a frequency with no rule)?"""
+    ev_mod.providers()
+    q = ~Q(kind__in=list(ev_mod.KINDS))
+    if ret.copy.round.frequencies.count() > 1:
+        q |= Q(kind="no_work_order", message__regex=_OLD_NO_WO)
+    return ret.exceptions.filter(q).exists()
+
+
+def refresh_if_stale(return_id: int, user) -> bool:
+    """On a staged return, run the normal check when stale exceptions are stored. True when it ran."""
+    ret = Return.objects.select_related("copy__round").get(pk=return_id)
+    if ret.status != Return.Status.STAGED or not _stale_exists(ret):
+        return False
+    with transaction.atomic(), acting_user(user):
+        _refresh(ret)
+    return True
 
 
 def recheck(return_id: int, user) -> int:

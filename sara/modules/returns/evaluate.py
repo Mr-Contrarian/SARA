@@ -49,6 +49,7 @@ KINDS = {
     "not_billable": ["accept"],
 }
 RANK = {k: i for i, k in enumerate(KINDS)}
+RETIRED_ACTIONS = ["skip_row", "accept"]  # all a stored exception of a kind no check raises any more offers
 _providers = None  # (entries, {kind: callable}) after first use
 
 
@@ -70,6 +71,18 @@ def providers():
             found.append(import_string(entry["check"]))
         _providers = found
     return _providers
+
+
+def rank(kind) -> int:
+    """Rank of a stored exception kind; a retired kind (none raises it any more) sorts after every known kind."""
+    providers()
+    return RANK.get(kind, len(RANK))
+
+
+def actions_for(kind) -> list[str]:
+    """What may be done to a stored exception: its kind's actions, or skip/accept for a retired kind."""
+    providers()
+    return list(KINDS[kind]) if kind in KINDS else list(RETIRED_ACTIONS)
 
 
 @dataclass
