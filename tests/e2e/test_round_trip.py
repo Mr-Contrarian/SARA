@@ -1267,3 +1267,61 @@ def _fx_upload(path):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     return SimpleUploadedFile(path.name, path.read_bytes())
+
+
+def test_13_plan_and_filter(world, client):
+    """Stage 4a5-1b. A Coordinator plans a round on the Plan a round screen, then a customer handover template leaves
+    out the rows of one class through the editor panel; the billing summary still counts them.
+
+    By hand: the step 4 round (world["round_id"]) has 8 results. The class of its first result gets client class code
+    NA; the handover then holds the results of the other classes only, and the fill report's left_out is the number of
+    results of that class."""
+    from sara.core.models import ClientClassCode
+    from sara.modules.customer_reports.models import CustomerTemplate, TemplateColumn
+
+    site = Site.objects.get(code="DEMO-S1")
+    contract = Contract.objects.get(pk=world["contract"])
+    coordinator = get_user_model().objects.get(username="cr_coordinator")
+    client.force_login(coordinator)
+
+    # ---- plan a round on the screen ----
+    before = set(Round.objects.values_list("pk", flat=True))
+    resp = client.post("/rounds/new/", {"site": site.pk, "contract": contract.pk, "period_label": "Step 13",
+                                        "frequencies": ["6M"], "planned_start": "2027-02-01",
+                                        "planned_end": "2027-02-28"}, follow=True)
+    planned = Round.objects.exclude(pk__in=before).get()
+    assert resp.redirect_chain[-1][0] == f"/rounds/{planned.pk}/" and planned.period_label == "Step 13"
+    numbers = planned.round_work_orders.count() if hasattr(planned, "round_work_orders") else None
+    from sara.modules.work_order_rules import api as wo_api
+    count = len(wo_api.round_numbers(planned.pk))
+    assert f"Round planned: {count} work order numbers set." in resp.content.decode()
+    if numbers is not None:
+        assert numbers == count
+
+    # ---- the filter ----
+    rid = world["round_id"]
+    results = list(RoundResult.objects.filter(round_id=rid).select_related("asset__asset_class"))
+    cls = results[0].asset.asset_class
+    ClientClassCode.objects.update_or_create(client=site.client, asset_class=cls, defaults={"code": "NA"})
+    dropped = sum(1 for r in results if r.asset.asset_class_id == cls.pk)
+    assert 0 < dropped < len(results)
+    tpl = _upload(site.client, "S13 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=tpl, letter="A", source_key="asset_ref")
+    TemplateColumn.objects.create(template=tpl, letter="D", source_key="class")
+    assert client.post(f"/customer-reports/{tpl.pk}/filter/", {"filter_source": "client_class_code",
+                                                                "filter_values": "na"}).status_code == 302
+    tpl = CustomerTemplate.objects.get(pk=tpl.pk)
+    assert tpl.filter_source == "client_class_code" and tpl.filter_values == ["na"]
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200
+    ws = load_workbook(io.BytesIO(resp.content))["Asset Data"]
+    shown = [ws.cell(row=r, column=4).value for r in range(11, 11 + len(results))]
+    kept = [v for v in shown if v]
+    assert len(kept) == len(results) - dropped and cls.name not in kept
+    page = client.get("/customer-reports/fill/?report=last").content.decode()
+    assert f"{dropped} row{'s' if dropped != 1 else ''} left out: Client class code is na." in page
+
+    # billing still counts the class
+    refs_of_class = {r.asset.asset_ref for r in results if r.asset.asset_class_id == cls.pk}
+    billed = {line.get("asset_ref") for line in billing_api.lines_for_round(rid)}
+    assert refs_of_class & billed, "billing lost the filtered class"  # the new asset is not billed, the rest are
