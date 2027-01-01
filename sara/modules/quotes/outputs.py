@@ -41,7 +41,13 @@ def defect_heading(defect) -> str:
     asset = defect.asset.asset_ref if defect.asset_id else ""
     loc = defect.asset.location if defect.asset_id else defect.location
     where = " / ".join(loc.path()) if loc else ""
-    return " - ".join(p for p in (asset, where, defect.description.strip()) if p)
+    ids = []  # the client asset ID, the site asset ref and the barcode, where set (stage 4c-2 brief 1.6)
+    if defect.asset_id:
+        for label, role in (("Client ID", "client_asset_id"), ("Site ref", "site_ref"), ("Barcode", "barcode")):
+            value = str(defect.asset.value(role)).strip()
+            if value:
+                ids.append(f"{label} {value}")
+    return " - ".join(p for p in (asset, *ids, where, defect.description.strip()) if p)
 
 
 def line_text(ln) -> str:

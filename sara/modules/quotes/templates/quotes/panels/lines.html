@@ -11,7 +11,7 @@
     <label>Role <select name="role"><option value="">Choose...</option>{% for r in roles %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}</select></label>
     <label>Work type <select name="work_type"><option value="">Choose...</option>{% for w in work_types %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></label>
     <label>Hours <input name="hours" size="6"></label></fieldset>
-  <fieldset><legend>Part</legend>
+  <fieldset><legend>Part or hire (cost per unit; hire takes the markup only when the contract says so)</legend>
     <label>Cost <input name="cost" size="8"></label></fieldset>
   <label>Description <input name="description" maxlength="300"></label>
   <label>Qty <input name="qty" size="5" value="1"></label>

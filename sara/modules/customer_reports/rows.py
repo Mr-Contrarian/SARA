@@ -16,6 +16,7 @@ import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import asset_filters as asset_filters_mod
+from sara.core import registry
 from sara.core.models import (
     Asset, ClassGroup, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, Site,
 )
@@ -279,6 +280,33 @@ def defects(scope: dict, leave_out=None) -> Data:
     if site is None:
         raise ScopeError("That site does not exist.")
     ids = reports_api.defect_ids(site.pk, **filters)
+    return _defect_data(site, ids, filters, leave_out)
+
+
+def quote_defects(scope: dict, leave_out=None) -> Data:
+    """The defects of one quote with the quote's costs (spec 10: the quote comes from the registered data source)."""
+    source = registry.data_source(kinds.QUOTE)
+    if source is None:
+        raise ScopeError("Quotes are not installed.")
+    try:
+        found = source["build"](scope.get("quote_id"), bool(scope.get("preview")))
+    except ValueError as exc:
+        raise ScopeError(str(exc)) from exc
+    site = Site.objects.select_related("client").filter(pk=found["site_id"]).first()
+    if site is None:
+        raise ScopeError("That quote has no site.")
+    ids = [d["defect_id"] for d in found["defects"]]
+    extra = {d["defect_id"]: d for d in found["defects"]}
+    data = _defect_data(site, ids, {"contract_id": found["contract_id"]}, leave_out, extra=extra)
+    data.header.update(found["header"])
+    data.name_parts = (found["header"]["quote_number"], "DRAFT" if found["draft"] else site.code)
+    for i, row in enumerate(data.rows, start=1):
+        for note in row.get("_quote_notes", []):
+            data.notes.append(f"Row {i} ({row.get('asset_ref') or 'defect ' + str(row['defect_id'])}): {note}")
+    return data
+
+
+def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
     found = {d.pk: d for d in Defect.objects.filter(pk__in=ids).select_related(
         "asset__location", "asset__site", "asset__asset_class__group", "location__site", "severity",
         "round__contract")}
@@ -308,6 +336,8 @@ def defects(scope: dict, leave_out=None) -> Data:
             wo_text = ", ".join(wo_list)
         else:
             wo_list = []
+        row.update({k: v for k, v in (extra or {}).get(pk, {}).items() if k != "_notes"})
+        row["_quote_notes"] = (extra or {}).get(pk, {}).get("_notes", [])
         row.update({
             "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name, "defect_category": d.category,
             "severity_rank": d.severity.rank, "defect_status": d.status,
@@ -460,6 +490,8 @@ def build(kind: str, scope: dict, leave_out=None) -> Data:
         return asset_register(scope.get("site_id"), scope.get("contract_id"), leave_out, scope.get("asset_filters"))
     if kind == kinds.DEFECTS:
         return defects(scope, leave_out)
+    if kind == kinds.QUOTE:
+        return quote_defects(scope, leave_out)
     if kind == kinds.BILLING_SUMMARY:
         return billing_summary(scope.get("round_id"))
     if kind == kinds.SERVICE_SUMMARY:

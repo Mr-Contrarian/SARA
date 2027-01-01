@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, Sum
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 
 import sara.modules.pricing.api as pricing
 from sara.core import filterbar, lists, screens
@@ -96,6 +96,8 @@ def _do(request, quote):
             messages.success(request, f"{n} defect(s) added.")
         elif act == "remove_defect":
             builder.remove_defect(quote, int(post.get("defect", 0)))
+        elif act == "when_completed":
+            builder.set_when_completed(quote, int(post.get("defect", 0)), post.get("when_completed", ""))
         elif act == "add_line":
             builder.add_line(quote, post.get("kind", ""), defect_id=_int(post.get("defect")), qty=post.get("qty") or "1",
                              rate_line_id=_int(post.get("rate_line")), role_id=_int(post.get("role")),
@@ -155,6 +157,15 @@ def quote_record(request, pk):
         ctx["addable"] = [d for d, why in addable if not why]
     actions = [{"label": "PDF", "url": reverse("quotes:quote_pdf", args=[quote.pk]), "method": "get"},
                {"label": "Excel", "url": reverse("quotes:quote_xlsx", args=[quote.pk]), "method": "get"}]
+    if request.user.has_perm("customer_reports.change_customertemplate"):
+        try:  # the customer's own defect template, filled with this quote's costs (spec 10)
+            fill_url = reverse("customer_reports:fill")
+        except NoReverseMatch:
+            fill_url = ""
+        if fill_url:
+            preview = "&preview=1" if quote.status == Quote.Status.DRAFT else ""
+            actions.append({"label": "Fill customer template" + (" (Preview)" if preview else ""),
+                            "url": f"{fill_url}?kind=quote&quote={quote.pk}{preview}", "method": "get"})
     if can_change:
         url = request.path
         if quote.status == Quote.Status.DRAFT:

@@ -33,6 +33,7 @@ class QuoteLine(Timestamped):
         REMEDIAL = "remedial", "Remedial"
         LABOUR = "labour", "Labour"
         PART = "part", "Part"
+        HIRE = "hire", "Hire (equipment or plant)"
 
     quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
     kind = models.CharField(max_length=20, choices=Kind.choices)
@@ -69,6 +70,7 @@ class QuoteDefect(Timestamped):
 
     quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="quote_defects")
     defect = models.ForeignKey("core.Defect", on_delete=models.PROTECT, related_name="+")
+    when_completed = models.CharField(max_length=200, blank=True)  # "when can work be completed"
 
     class Meta:
         ordering = ["quote_id", "id"]

@@ -38,7 +38,7 @@ logger = logging.getLogger("sara.shell")
 
 # Exception provider interface: see the module docstring.
 DEFAULT = {
-    "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "exception_providers": [],
+    "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "data_sources": [], "exception_providers": [],
     "asset_history": [], "move_impact": [],
 }
 
@@ -103,6 +103,21 @@ def move_impact(asset_ids, location_id):
             except Exception:
                 logger.exception("Move impact provider %s failed", path)
     return items
+
+
+def data_source(kind):
+    """The report data source a module registered for a template kind (spec 10, 11a rule 7), or None.
+
+    `sara_module["data_sources"]` entries: {"kind": "quote", "build": "dotted.path", "list": "dotted.path"}; the
+    dotted paths are resolved here with import_string, so the consumer never imports the providing module. Returns
+    {"build": callable, "list": callable or None}."""
+    for m in modules():
+        for entry in m["data_sources"]:
+            if entry["kind"] == kind:
+                lister = entry.get("list")
+                return {"build": import_string(entry["build"]), "list": import_string(lister) if lister else None,
+                        "client": import_string(entry["client"]) if entry.get("client") else None}
+    return None
 
 
 def report_providers():

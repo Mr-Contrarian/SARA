@@ -50,6 +50,7 @@ class Contract(Timestamped):
     end_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     parts_markup_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    markup_on_hire = models.BooleanField(default=False, db_default=False, help_text="Apply the parts markup to equipment hire lines of a quote.")
     gst_setting = models.CharField(max_length=20, choices=Gst.choices, default=Gst.EXCLUSIVE)
     multi_frequency_rule = models.CharField(
         max_length=20, choices=MultiFrequencyRule.choices, default=MultiFrequencyRule.EACH

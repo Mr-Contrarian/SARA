@@ -18,7 +18,7 @@ class ContractForm(forms.ModelForm):
     class Meta:
         model = Contract
         fields = ("client", "number", "name", "status", "gst_setting", "require_client_ref",
-                  "defect_category_list")
+                  "markup_on_hire", "defect_category_list")
 
     severity_scale = forms.ModelChoiceField(
         SeverityScale.objects.none(), required=False, label="Severity scale",
@@ -28,6 +28,7 @@ class ContractForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["require_client_ref"].label = "Require client reference to issue"
         self.fields["defect_category_list"].label = "Defect category list"
+        self.fields["markup_on_hire"].label = "Apply the parts markup to equipment hire"
         current = getattr(self.instance, "severity_scale", None) if self.instance.pk else None
         free = Q(contract__isnull=True, is_preset=False)
         self.fields["severity_scale"].queryset = SeverityScale.objects.filter(free | Q(pk=current.pk) if current else free)

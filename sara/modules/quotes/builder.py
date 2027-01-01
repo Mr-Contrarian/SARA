@@ -247,6 +247,19 @@ def price_part(contract: Contract, cost: Decimal, qty: Decimal) -> dict:
     return {"cost": cost, "markup_pct": markup, "unit_price": unit, "line_total": money(cost * (1 + markup / 100) * qty)}
 
 
+def price_hire(contract: Contract, cost: Decimal, qty: Decimal) -> dict:
+    """Equipment or plant hire: cost x qty; the parts markup applies only when the contract says so (markup_on_hire)."""
+    markup = contract.parts_markup_pct if contract.markup_on_hire else Decimal("0")
+    unit = money(cost * (1 + markup / 100))
+    return {"cost": cost, "markup_pct": markup, "unit_price": unit, "line_total": money(cost * (1 + markup / 100) * qty)}
+
+
+def set_when_completed(quote: Quote, defect_id, text: str):
+    require_draft(quote)
+    if not quote.quote_defects.filter(defect_id=defect_id).update(when_completed=(text or "").strip()[:200]):
+        raise QuoteError("That defect is not on this quote.")
+
+
 @transaction.atomic
 def add_line(quote: Quote, kind: str, *, defect_id=None, qty="1", rate_line_id=None, role_id=None, work_type_id=None,
              hours=None, description="", cost=None) -> QuoteLine:
@@ -273,6 +286,13 @@ def add_line(quote: Quote, kind: str, *, defect_id=None, qty="1", rate_line_id=N
         line.qty = _positive(qty, "Quantity")
         line.description = description.strip()[:300]
         for k, v in price_part(quote.contract, _not_negative(cost, "Cost"), line.qty).items():
+            setattr(line, k, v)
+    elif kind == QuoteLine.Kind.HIRE:
+        if not description.strip():
+            raise QuoteError("A hire line needs a description.")
+        line.qty = _positive(qty, "Quantity")
+        line.description = description.strip()[:300]
+        for k, v in price_hire(quote.contract, _not_negative(cost, "Cost"), line.qty).items():
             setattr(line, k, v)
     else:
         raise QuoteError("Choose a kind of line.")
@@ -303,6 +323,8 @@ def reprice(quote: Quote) -> list[tuple[QuoteLine, Decimal, Decimal]]:
                 priced = price_labour(quote.contract_id, line.labour_role_id, line.work_type_id, line.hours)
             elif line.kind == QuoteLine.Kind.PART and line.cost is not None:
                 priced = price_part(quote.contract, line.cost, line.qty)
+            elif line.kind == QuoteLine.Kind.HIRE and line.cost is not None:
+                priced = price_hire(quote.contract, line.cost, line.qty)
             else:
                 continue
         except QuoteError:
