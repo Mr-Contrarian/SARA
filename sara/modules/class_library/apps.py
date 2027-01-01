@@ -17,7 +17,8 @@ class ClassLibraryConfig(AppConfig):
         "help_pages": ["class-library", "class-tree", "fields-and-value-lists", "containers"],
         "report_providers": [],
         "exception_providers": [],
-        "package_providers": ["sara.modules.class_library.package_sections.TaskListPresets"],
+        "package_providers": ["sara.modules.class_library.package_sections.TaskListPresets",
+                              "sara.modules.class_library.package_sections.SiteTaskLists"],
     }
 
     def ready(self):

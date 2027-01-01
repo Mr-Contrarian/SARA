@@ -22,13 +22,14 @@ class ReferenceMappings(Provider):
             out.append({"kind": "task_import", "subsystem": m.source_subsystem, "type": m.source_type,
                         "classes": sorted(class_path(c, paths) for c in m.classes.all())})
         for m in TaskFrequencyMapping.objects.filter(client=client).select_related("frequency"):
-            out.append({"kind": "task_frequency", "text": m.source_text, "frequency": m.frequency.code})
+            out.append({"kind": "task_frequency", "text": m.source_text,
+                        "frequency": m.frequency.code if m.frequency_id else ""})  # blank = leave the text out
         for m in RateColumnMapping.objects.filter(client=client):
             out.append({"kind": "rate_column", "target": m.target, "heading": m.heading})
         for m in RateClassMapping.objects.filter(client=client).select_related("asset_class"):
             out.append({"kind": "rate_class", "text": m.source_text, "class": class_path(m.asset_class, paths)})
         for m in RateFrequencyMapping.objects.filter(client=client).select_related("frequency"):
-            out.append({"kind": "rate_frequency", "text": m.source_text, "frequency": m.frequency.code})
+            out.append({"kind": "rate_frequency", "text": m.source_text, "frequency": m.frequency.code if m.frequency_id else ""})
         for m in AssetIdColumnMapping.objects.filter(client=client):
             out.append({"kind": "asset_id_column", "target": m.target, "heading": m.heading})
         return sorted(out, key=lambda r: self.row_key(r))
@@ -45,7 +46,7 @@ class ReferenceMappings(Provider):
             m.classes.set([find_class(p) for p in row["classes"]])
         elif kind == "task_frequency":
             upsert(TaskFrequencyMapping, {"client": client, "source_text": row["text"]},
-                   {"frequency": find_frequency(row["frequency"])})
+                   {"frequency": find_frequency(row["frequency"]) if row["frequency"] else None})
         elif kind == "rate_column":
             upsert(RateColumnMapping, {"client": client, "target": row["target"]}, {"heading": row["heading"]})
         elif kind == "rate_class":
