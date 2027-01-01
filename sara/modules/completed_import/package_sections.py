@@ -25,6 +25,10 @@ class CompletedMappings(Provider):
                                      key=lambda v: (v["column_key"], v["source"]))})
         return out
 
+    def normal(self, row):
+        return {**row, "columns": sorted(row["columns"], key=lambda c: (c["heading"], c["target"])),
+                "value_maps": sorted(row["value_maps"], key=lambda v: (v["column_key"], v["source"]))}
+
     def row_key(self, row):
         return row["name"]
 

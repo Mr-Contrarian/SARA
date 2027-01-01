@@ -114,8 +114,14 @@ class Provider:
         raise NotImplementedError
 
     # -- generic part ----------------------------------------------------------------------------------------------
+    def normal(self, row):
+        """The row in its one canonical form: list order that carries no meaning is sorted. Preview and apply compare
+        the file's rows and this install's export only through it, so a file written by another version, or by hand,
+        compares by meaning and not by accident of order. Order that means something (tasks) is left alone."""
+        return row
+
     def current(self, install=None):
-        return {self.row_key(r): r for r in self.export(scope_of(install))}
+        return {self.row_key(r): self.normal(r) for r in self.export(scope_of(install))}
 
     def _file_rows(self, rows):
         seen = {}
@@ -123,7 +129,7 @@ class Provider:
             key = self.row_key(row)
             if key in seen:
                 raise PackageError(f"{self.label}: '{key}' appears twice in the file.")
-            seen[key] = json.loads(canon(row))
+            seen[key] = self.normal(json.loads(canon(row)))
         return seen
 
     def preview(self, rows, install=None):
