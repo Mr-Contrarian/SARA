@@ -309,7 +309,7 @@ def defects(scope: dict, leave_out=None) -> Data:
         else:
             wo_list = []
         row.update({
-            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name,
+            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name, "defect_category": d.category,
             "severity_rank": d.severity.rank, "defect_status": d.status,
             "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
             "material_required": d.material_required, "plant_required": d.plant_required,

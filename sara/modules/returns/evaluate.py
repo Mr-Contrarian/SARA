@@ -208,6 +208,9 @@ class Ctx:
         self.freqs = list(self.round.frequencies.order_by("months"))
         self.supersede = self.contract.multi_frequency_rule == self.contract.MultiFrequencyRule.SUPERSEDE
         self.levels = {s.name.lower(): s for s in SeverityLevel.objects.filter(scale__contract=self.contract)}
+        # the contract's defect categories, {lower-case: value}; empty when the contract has no list (stage 4a5-2 4)
+        self.categories = {v.lower(): v for v in self.contract.defect_category_list.current_items()} \
+            if self.contract.defect_category_list_id else {}
         self.techs = {t.initials.lower(): t for t in Technician.objects.all()}
         self.locations = {
             (l.level1, l.level2, l.level3, l.level4): l for l in Location.objects.filter(site=self.site)}
@@ -325,6 +328,8 @@ def refusals(ctx, row, given) -> list[str]:
         elif key == "defect_severity":
             if ctx.levels.get(text.lower()) is None:
                 refuse(_bad(ctx, key, text).message)
+        elif key == "defect_category" and ctx.categories and text.lower() not in ctx.categories:
+            refuse(_bad(ctx, key, text).message)
     asset = row.asset if row.asset_id else None
     ac = asset.asset_class if asset is not None else (_class_for(ctx, row, {})[0] if is_new else None)
     if ac is None:
@@ -670,6 +675,13 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         if severity is None:
             add("bad_value", f"{ctx.label('defect_severity')}: '{sev_text}' is not a valid "
                 f"{ctx.label('defect_severity')}.", col("defect_severity"))
+    category = ""
+    cat_text = _text(cells, "defect_category")
+    if cat_text and ctx.categories:  # a contract without a list keeps no category
+        category = ctx.categories.get(cat_text.lower(), "")
+        if not category:
+            add("bad_value", f"{ctx.label('defect_category')}: '{cat_text}' is not a valid "
+                f"{ctx.label('defect_category')}.", col("defect_category"))
     if initials:
         parts = [p.strip() for p in initials.split("/") if p.strip()]
         known = [ctx.techs[p.lower()] for p in parts if p.lower() in ctx.techs]
@@ -677,7 +689,8 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
         if len(known) != len(parts) or not parts:
             add("unknown_initials", f"initials '{initials}' are not all technicians.", col("tech_initials"))
     defect_text = any(_text(cells, k) for k in (
-        "defect_description", "defect_severity", "defect_material", "defect_labour", "defect_plant"))
+        "defect_description", "defect_severity", "defect_category", "defect_material", "defect_labour",
+        "defect_plant"))
     if result and result != FAIL and defect_text:
         msg = f"a defect is described but the result is {result}."
         add("defect_on_pass", msg, col("defect_description"))
@@ -693,7 +706,7 @@ def _row(ctx, row, rres, keys, new_containers, seen_unique, done):
     if raise_defect and severity is not None and _text(cells, "defect_description"):
         ev.defect = {
             "description": _text(cells, "defect_description"), "severity_id": severity.pk,
-            "material": _text(cells, "defect_material"), "labour": _text(cells, "defect_labour"),
+            "category": category, "material": _text(cells, "defect_material"), "labour": _text(cells, "defect_labour"),
             "plant": _text(cells, "defect_plant"),
             "needs_inspection": _text(cells, "defect_needs_inspection").lower() == "yes",
         }

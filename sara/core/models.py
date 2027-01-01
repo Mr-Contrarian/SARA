@@ -55,6 +55,9 @@ class Contract(Timestamped):
         max_length=20, choices=MultiFrequencyRule.choices, default=MultiFrequencyRule.EACH
     )
     require_client_ref = models.BooleanField(default=True)
+    defect_category_list = models.ForeignKey(
+        "ValueList", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        help_text="The value list this contract's defects pick a category from. Blank: no defect category.")
 
     class Meta:
         ordering = ["client__code", "number", "name"]
@@ -750,6 +753,7 @@ class Defect(Timestamped):
     round = models.ForeignKey(Round, null=True, blank=True, on_delete=models.PROTECT, related_name="defects")
     description = models.TextField()
     severity = models.ForeignKey(SeverityLevel, on_delete=models.PROTECT, related_name="defects")
+    category = models.CharField(max_length=200, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
     needs_inspection = models.BooleanField(default=False)
     material_required = models.TextField(blank=True)

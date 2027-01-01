@@ -17,6 +17,7 @@ CORE_COLUMNS = [
     ("result", "Result"),
     ("defect_description", "Defect description"),
     ("defect_severity", "Defect severity"),
+    ("defect_category", "Defect category"),
     ("defect_needs_inspection", "Needs inspection"),
     ("tech_initials", "Tech initials"),
     ("date_serviced", "Date serviced"),
@@ -30,14 +31,14 @@ CORE_LABELS = dict(CORE_COLUMNS)
 LEVEL_KEYS = ("level1", "level2", "level3", "level4")
 # The columns a technician fills in (the checksum leaves them out).
 ROUND_ENTRY_KEYS = (
-    "result", "defect_description", "defect_severity", "defect_needs_inspection", "tech_initials",
+    "result", "defect_description", "defect_severity", "defect_category", "defect_needs_inspection", "tech_initials",
     "date_serviced", "tech_notes", "defect_material", "defect_labour", "defect_plant",
 )
 # Keys a template can never hide. A key with no TemplateField row in a template counts as hidden.
 LOCKED_KEYS = ("level1", "subsystem", "asset_class", "result")
 # Columns the technician must be able to type in, so they can never be read-only.
 NEVER_READ_ONLY = (
-    "subsystem", "result", "defect_description", "defect_severity", "defect_needs_inspection", "tech_initials",
+    "subsystem", "result", "defect_description", "defect_severity", "defect_category", "defect_needs_inspection", "tech_initials",
     "date_serviced", "tech_notes", "defect_material", "defect_labour", "defect_plant",
 )
 
@@ -66,6 +67,22 @@ class SheetTemplate(Timestamped):
 
     def __str__(self):
         return f"{self.name} v{self.version}"
+
+    def shown_fields(self, contract=None):
+        """The template's columns in order, hidden ones left out. `defect_category` follows the contract: dropped when
+        the contract has no defect category list, and shown after severity (unsaved row) when it has one and the
+        template has no row for it (a template made before the column existed)."""
+        rows = list(self.fields.order_by("order", "id"))
+        has_list = bool((contract or self.contract).defect_category_list_id)
+        rows = [f for f in rows if f.key != "defect_category" or (has_list and not f.hidden)]
+        if has_list and not any(f.key == "defect_category" for f in rows) \
+                and not self.fields.filter(key="defect_category", hidden=True).exists():
+            extra = TemplateField(template=self, key="defect_category", label="")
+            at = next((i + 1 for i, f in enumerate(rows) if f.key == "defect_severity"), None)
+            if at is None:
+                at = next((i + 1 for i, f in enumerate(rows) if f.key == "defect_description"), len(rows))
+            rows.insert(at, extra)
+        return [f for f in rows if not f.hidden]
 
     def missing_locked_keys(self):
         """Locked keys that are absent or hidden in this (saved) template, in column order."""

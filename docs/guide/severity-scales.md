@@ -15,3 +15,14 @@ Start from the preset closest to what the contract says, copy it, and give the c
 5. Colour: an optional hex code, such as #c0392b, used to colour the level in reports.
 
 Worked example: the fictional Demo Contract copies "Priority 1-4 with response times" and names the copy "Demo Contract priorities". The coordinator keeps Priority 1 at 4 hours and Priority 2 at 24 hours, and changes Priority 3 from 72 to 48 hours because the contract says so. Priority 4 stays at 168 hours with a green colour. The workbook dropdown now offers those four names in that order.
+
+## Defect categories
+
+A contract can ask technicians to give each defect a category as well as a severity, for example Equipment Reliability, Statutory Compliance, Non-Conformance, Safety Related or Recommendations. SARA creates no category list by itself; a contract without one has no category column anywhere.
+
+To switch it on:
+
+1. In Setup, open Value lists and add a list (for example key `defect_categories`, name Defect categories) holding the categories, one item each, in the order you want them offered.
+2. Open the contract in the admin and pick that list in Defect category list. Save.
+
+From the next copy on, the round workbook has a Defect category column after the severity, with the list as its dropdown. A completed workbook import offers Defect category as a round result column to map. On the return review a category that is not on the list is a bad value, and the fix form on the exception offers the list to pick from; a blank category is allowed. The category shows on the defect panel, in the defect admin and as a Defect category source in customer report templates. A contract with no list ignores any category in a return.

@@ -368,7 +368,7 @@ def pick_choices(exception_id: int) -> list[dict]:
 NO_ACCESS = RoundResult.Result.NOT_TESTED_ACCESS
 NO_ACCESS_ONLY_FAIL = "Only a failed row can be changed to no access."
 DEFECT_KEYS = (
-    "defect_description", "defect_severity", "defect_material", "defect_labour", "defect_plant",
+    "defect_description", "defect_severity", "defect_category", "defect_material", "defect_labour", "defect_plant",
     "defect_needs_inspection")
 
 
@@ -522,6 +522,8 @@ def fix_inputs(return_id: int) -> dict[int, list[dict]]:
             return result_values()
         if key == "defect_severity":
             return [s.name for s in sorted(ctx.levels.values(), key=lambda s: s.rank)]
+        if key == "defect_category" and ctx.categories:
+            return list(ctx.categories.values())
         if fld is not None and fld.type == Field.Type.LIST and fld.value_list_id:
             if fld.value_list_id not in lists:
                 lists[fld.value_list_id] = list(fld.value_list.items.filter(retired_at__isnull=True)
@@ -748,6 +750,7 @@ def review(return_id: int) -> dict:
             defects.append({
                 **where, "asset_ref": ref, "description": ev.defect["description"],
                 "severity": SeverityLevel.objects.get(pk=ev.defect["severity_id"]).name,
+                "category": ev.defect["category"],
                 "material": ev.defect["material"], "labour": ev.defect["labour"], "plant": ev.defect["plant"],
                 "needs_inspection": ev.defect["needs_inspection"]})
         if ev.result == ev_mod.REMOVED and ev.asset is not None:
@@ -884,7 +887,7 @@ def _apply(ret, evals, user):
         if e.defect:
             Defect.objects.create(
                 asset=e.asset, location_id=e.asset.location_id, round=rnd, description=e.defect["description"],
-                severity_id=e.defect["severity_id"], material_required=e.defect["material"],
+                severity_id=e.defect["severity_id"], category=e.defect["category"], material_required=e.defect["material"],
                 labour_required=e.defect["labour"], plant_required=e.defect["plant"],
                 needs_inspection=e.defect["needs_inspection"])
             counts["defects"] += 1

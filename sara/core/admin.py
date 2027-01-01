@@ -510,10 +510,10 @@ class RoundAdmin(ProtectedDeleteMixin, admin.ModelAdmin):
 
 @admin.register(models.Defect)
 class DefectAdmin(admin.ModelAdmin):
-    list_display = ("id", "description", "severity", "status", "needs_inspection")
+    list_display = ("id", "description", "severity", "category", "status", "needs_inspection")
     list_filter = ("status", "needs_inspection")
     fieldsets = (
-        (None, {"fields": ("asset", "location", "round", "description", "severity", "status", "needs_inspection")}),
+        (None, {"fields": ("asset", "location", "round", "description", "severity", "category", "status", "needs_inspection")}),
         ("Technician's estimate (internal)", {"fields": ("material_required", "labour_required", "plant_required")}),
     )
 
