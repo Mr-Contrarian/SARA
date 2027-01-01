@@ -75,6 +75,22 @@ def _context(request, source, error="", report=None):
 
 
 @require_perm(CHANGE)
+def missing(request):
+    """The last fill's missing-required-details list as a CSV (4a5-2 brief 1.4)."""
+    import csv
+
+    fill_row = TemplateFill.objects.filter(pk=request.session.get(SESSION_KEY)).first()
+    items = (fill_row.report or {}).get("missing", []) if fill_row else []
+    resp = HttpResponse(content_type="text/csv")
+    resp["Content-Disposition"] = 'attachment; filename="missing-required-details.csv"'
+    out = csv.writer(resp)
+    out.writerow(["Asset ref", "Site asset ref", "Class", "Missing"])
+    for m in items:
+        out.writerow([m["asset_ref"], m["site_ref"], m["class"], m["missing"]])
+    return resp
+
+
+@require_perm(CHANGE)
 def fill(request):
     if request.method == "POST":
         kind = request.POST.get("kind", "")

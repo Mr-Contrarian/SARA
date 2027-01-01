@@ -289,6 +289,10 @@ class ClientClassCode(Timestamped):
     code = models.CharField(max_length=60)
     barcode_required = models.BooleanField(
         default=False, help_text="Assets of this class (or group) must carry a barcode (register import, brief 12).")
+    make_required = models.BooleanField(default=False, help_text="Assets of this class (or group) must have a make.")
+    model_required = models.BooleanField(default=False, help_text="Assets of this class (or group) must have a model.")
+    serial_required = models.BooleanField(default=False, help_text="Assets of this class (or group) must have a serial.")
+    is_group = models.BooleanField(default=False, help_text="The client's classification marks this code as a group.")
 
     class Meta:
         ordering = ["client__code", "code"]

@@ -326,8 +326,10 @@ class SubsystemFilter(admin.SimpleListFilter):
 
 @admin.register(models.ClientClassCode)
 class ClientClassCodeAdmin(admin.ModelAdmin):
-    list_display = ("client", "subsystem_name", "class_name", "code", "barcode_required")
-    list_filter = ("client", "barcode_required", SubsystemFilter)
+    list_display = ("client", "subsystem_name", "class_name", "code", "barcode_required",
+                    "make_required", "model_required", "serial_required", "is_group")
+    list_filter = ("client", "barcode_required", "make_required", "model_required", "serial_required", "is_group",
+                   SubsystemFilter)
     search_fields = ("code", "asset_class__name", "class_group__name")
 
     def get_queryset(self, request):

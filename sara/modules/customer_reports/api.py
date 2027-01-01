@@ -43,6 +43,8 @@ def fill(template_id: int, scope: dict, user=None) -> tuple[bytes, dict]:
     blob, report = filler.fill_template(template, data)
     report["file_name"] = file_name(template, data.name_parts)
     report["left_out"] = data.left_out
+    if data.missing:
+        report["missing"] = data.missing
     report["filter"] = filter_text(template)
     with transaction.atomic():
         TemplateFill.objects.create(

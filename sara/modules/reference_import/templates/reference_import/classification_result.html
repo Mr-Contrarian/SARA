@@ -1,0 +1,10 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Classification sheet imported - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Result" %}
+<h1>Classification sheet imported {% help_icon "reference-import.import-a-classification-sheet" %}</h1>
+<p>{{ result.client }}: {{ result.changed }} code{{ result.changed|pluralize }} changed, {{ result.unchanged }} already right, {{ result.not_in_file }} in SARA but not in the file, {{ result.not_in_sara }} in the file but not in SARA (not used by any class yet).</p>
+<p><a class="btn" href="{% url 'reference_import:classification' %}">Import another</a></p>
+</div>
+{% endblock %}

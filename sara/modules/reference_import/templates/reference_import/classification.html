@@ -1,0 +1,51 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Import a classification sheet - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Import a classification sheet" %}
+<h1>Import a classification sheet {% help_icon "reference-import.import-a-classification-sheet" %}</h1>
+<p>{{ file_name }}</p>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+{% for e in errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+<form method="get" class="filter-form">
+  <input type="hidden" name="t" value="{{ token }}">
+  <label>Client <select name="client"><option value="">Choose...</option>
+    {% for c in clients %}<option value="{{ c.pk }}"{% if client and c.pk == client.pk %} selected{% endif %}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></label>
+  <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <button type="submit" class="btn">Read</button>
+</form>
+{% if headings %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="columns_posted" value="1">
+  <input type="hidden" name="client" value="{{ client.pk|default:'' }}">
+  <input type="hidden" name="sheet" value="{{ sheet }}">
+  <input type="hidden" name="heading_row" value="{{ heading_row }}">
+  <table class="grid">
+    <thead><tr><th>SARA needs</th><th>File column</th></tr></thead>
+    <tbody>{% for t in targets %}
+      <tr><td>{{ t.label }}</td>
+        <td><select name="col_{{ t.key }}" aria-label="{{ t.label }}"><option value="">Not in the file</option>
+          {% for h in headings %}<option value="{{ h }}"{% if h == t.value %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <button type="submit" name="action" value="preview" class="btn">Preview</button>
+  {% if preview %}<button type="submit" name="action" value="apply" class="btn btn-primary">Apply {{ preview.changing|length }} change{{ preview.changing|length|pluralize }}</button>{% endif %}
+</form>
+{% endif %}
+{% if preview %}
+<section id="preview">
+  <h2>Codes in the file and in SARA</h2>
+  <p>{{ preview.matched|length }} matched by code; {{ preview.changing|length }} change.</p>
+  {% if preview.matched %}<table class="grid"><thead><tr><th>Code</th><th>In the file</th><th>In SARA</th><th>Changes</th></tr></thead><tbody>
+  {% for m in preview.matched %}<tr><td>{{ m.row.code }}</td><td>{{ m.row.subsystem }}{% if m.row.asset_type %} / {{ m.row.asset_type }}{% endif %}</td><td>{{ m.sara_name }}</td><td>{{ m.change_text|default:"no change" }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  <h2>Codes in SARA not in the file</h2>
+  {% if preview.not_in_file %}<ul>{% for r in preview.not_in_file %}<li>{{ r.code }} ({% if r.asset_class_id %}{{ r.asset_class.group.name }} / {{ r.asset_class.name }}{% else %}{{ r.class_group.name }}{% endif %})</li>{% endfor %}</ul>{% else %}<p>None.</p>{% endif %}
+  <h2>Codes in the file not in SARA</h2>
+  {% if preview.not_in_sara %}<ul>{% for r in preview.not_in_sara %}<li>{{ r.code }} {{ r.subsystem }}{% if r.asset_type %} / {{ r.asset_type }}{% endif %}: not used by any class yet</li>{% endfor %}</ul>{% else %}<p>None.</p>{% endif %}
+  {% if preview.duplicates %}<p>{{ preview.duplicates|length }} repeated code{{ preview.duplicates|length|pluralize }} in the file: the first row of each counts.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

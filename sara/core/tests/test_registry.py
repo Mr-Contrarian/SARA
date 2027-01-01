@@ -8,7 +8,7 @@ pytestmark = pytest.mark.django_db
 
 def test_registry_lists_modules_in_installed_apps_order():
     labels = [m["label"] for m in registry.modules()]
-    assert labels == ["class_library", "work_order_rules", "rounds", "returns", "pricing", "quotes", "billing", "reports", "customer_reports", "register_import", "completed_import"]
+    assert labels == ["class_library", "work_order_rules", "rounds", "returns", "pricing", "quotes", "billing", "reports", "customer_reports", "register_import", "completed_import", "reference_import"]
 
 
 def test_every_module_declares_the_full_shape():
