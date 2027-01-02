@@ -2422,3 +2422,88 @@ def test_30_held_rows(world, client, tmp_path):
     assert Manufacturer.objects.filter(name__istartswith="zentrix").count() == 1
     assert client.post(f"/register-import/{run_id}/undo/").status_code in (200, 302)  # refused: rows were assigned
     assert Asset.objects.filter(site=site).count() == 4
+
+
+def test_31_capture_flags(world, client):
+    """Stage 4a12. Only Barcode is flagged, and 'only where the client class code requires it'. The capture list has
+    just the assets of classes that require a barcode and have none; the next workbook's barcode cells carry the
+    comment (and no other field's); a return fills two and they leave the list."""
+    from collections import defaultdict
+
+    from django.contrib.auth.models import Group
+
+    from sara.core import capture_views
+    from sara.core.models import CAPTURE_REQUIRED, ClientClassCode, Field
+
+    site = Site.objects.get(code="DEMO-S1")
+    user = get_user_model().objects.create_user("s31_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    saved_flags = list(Field.objects.values_list("pk", "capture_on_site", "capture_rule"))
+    saved_levels = site.capture_blank_levels
+    barcode = Field.objects.get(active=True, role="barcode")
+    try:
+        Field.objects.update(capture_on_site=False)
+        Field.objects.filter(pk=barcode.pk).update(capture_on_site=True, capture_rule=CAPTURE_REQUIRED)
+        Site.objects.filter(pk=site.pk).update(capture_blank_levels=False)
+        rid, cid = _next_round(site, "E2E capture flags 2027", date(2027, 8, 1))
+        by_class = defaultdict(list)
+        for a in Asset.objects.filter(pk__in=rounds_api.copy_asset_ids(cid), status="active").order_by("pk"):
+            by_class[a.asset_class].append(a)
+        needs, spare = [c for c in by_class if len(by_class[c]) >= 3][:1], [c for c in by_class if len(by_class[c]) >= 1]
+        needs = needs[0]
+        other = next(c for c in spare if c != needs)
+        for cls, required in ((needs, True), (other, False)):
+            ClientClassCode.objects.update_or_create(
+                client=site.client, asset_class=cls, defaults={"code": f"S31{cls.pk}", "barcode_required": required,
+                                                               "make_required": True, "serial_required": True})
+        blank, kept, not_required = by_class[needs][:2], by_class[needs][2], by_class[other][0]
+        for a in blank + [not_required]:
+            a.values = {k: v for k, v in a.values.items() if k != barcode.key}
+            a.save()
+        kept.values = {**kept.values, barcode.key: "S31-KEEP"}
+        kept.save()
+        # the list: only the required class, only blank barcodes; other fields never list an asset
+        listed = {a.pk: labels for a, labels in capture_views.needing_capture(site_id=site.pk)}
+        assert {a.pk for a in blank} <= set(listed) and listed[blank[0].pk] == [barcode.label]
+        assert kept.pk not in listed and not_required.pk not in listed
+        assert all(labels == [barcode.label] for labels in listed.values())
+        required_classes = set(ClientClassCode.objects.filter(client=site.client, barcode_required=True).values_list(
+            "asset_class_id", flat=True))  # the scenario has other barcode-required classes: they list too
+        assert needs.pk in required_classes and other.pk not in required_classes
+        assert all(a.asset_class_id in required_classes and not a.values.get(barcode.key)
+                   for a, _ in capture_views.needing_capture(site_id=site.pk))
+        # the workbook: the barcode cells of the listed assets carry the comment; no other column does
+        wb = load_workbook(io.BytesIO(rounds_api.generate(cid)))
+        commented, wanted = set(), {a.asset_ref for a in listed_assets(listed)}
+        for ws in wb.worksheets:
+            keys = {c.value: c.column for c in ws[1] if c.value}
+            if barcode.key not in keys:
+                continue
+            for r in range(3, ws.max_row + 1):
+                ref = ws.cell(row=r, column=1).value
+                cells = [c for c in ws[r] if c.comment is not None and c.comment.text == "Missing: capture on site"]
+                if cells:
+                    assert [c.column for c in cells] == [keys[barcode.key]], (ref, [c.column for c in cells])
+                    commented.add(ref)
+        assert commented == wanted and {a.asset_ref for a in blank} <= commented
+        # a return fills two barcodes; they leave the list, the rest stay
+        sheets = {}
+        for ws in wb.worksheets:
+            for r in range(3, ws.max_row + 1):
+                if ws.cell(row=r, column=1).value in {a.asset_ref for a in blank}:
+                    sheets[ws.cell(row=r, column=1).value] = ws.title
+        filled = fill(rounds_api.generate(cid), [
+            {"sheet": sheets[a.asset_ref], "ref": a.asset_ref, "set": {
+                "result": "Pass", "tech_initials": "DT1", "date_serviced": date.today(), barcode.key: f"S31-NEW-{i}"}}
+            for i, a in enumerate(blank)])
+        _return_and_approve(cid, filled, user)
+        after = {a.pk for a, _ in capture_views.needing_capture(site_id=site.pk)}
+        assert not after & {a.pk for a in blank} and set(listed) - {a.pk for a in blank} == after
+    finally:
+        for pk, flag, rule in saved_flags:
+            Field.objects.filter(pk=pk).update(capture_on_site=flag, capture_rule=rule)
+        Site.objects.filter(pk=site.pk).update(capture_blank_levels=saved_levels)
+
+
+def listed_assets(listed):
+    return list(Asset.objects.filter(pk__in=listed))
