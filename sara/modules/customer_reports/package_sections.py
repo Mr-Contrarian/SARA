@@ -10,11 +10,11 @@ from sara.core.packages import CLIENT, PackageError, Provider, save_model
 from .models import CustomerTemplate, TemplateColumn, TemplateHeaderCell, read_file
 
 NAMES = ("kind", "sheet_name", "first_data_row", "active", "filter_source", "filter_values")
-JOIN = ("join_with", "skip_blanks", "remove_repeats")
+JOIN = ("join_with", "skip_blanks", "remove_repeats", "parts")
 HEADER = ("source_key", "fixed_text", "output_type", *JOIN)
 COLUMN = ("source_key", "fixed_text", "value_map", "output_type", "path_include_site", "path_site_separator",
           "path_level_separator", "path_separator_2", "path_separator_3", "path_separator_4", *JOIN)
-JOIN_DEFAULTS = {"join_with": None, "skip_blanks": True, "remove_repeats": True}  # a package made before 4a7
+JOIN_DEFAULTS = {"join_with": None, "skip_blanks": True, "remove_repeats": True, "parts": None}  # a package made before 4a7
 
 
 def file_name(data):

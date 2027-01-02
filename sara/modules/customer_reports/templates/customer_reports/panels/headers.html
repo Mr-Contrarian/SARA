@@ -12,7 +12,7 @@
     <td><input name="hfixed_{{ h.key }}" value="{{ h.values.fixed }}" maxlength="500">
       {% if h.errors.fixed %}<br><span class="errorlist" role="alert">{{ h.errors.fixed }}</span>{% endif %}</td>
     <td><select name="htype_{{ h.key }}">{% for value, label in output_types %}<option value="{{ value }}"{% if value == h.values.type %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
-    <td><input type="hidden" name="hopts_{{ h.key }}" value="1">
+    <td>{% if not h.new %}<a href="{% url 'customer_reports:combine' tpl.pk h.key %}">{% if h.combined %}Combined ({{ h.combined }} parts): edit{% else %}Combine...{% endif %}</a><br>{% endif %}<input type="hidden" name="hopts_{{ h.key }}" value="1">
       <input name="hjoin_{{ h.key }}" size="4" value="{{ h.values.join }}" placeholder="; ">
       <label><input type="checkbox" name="hskip_{{ h.key }}"{% if h.values.skip_blanks %} checked{% endif %}> Skip blanks</label>
       <label><input type="checkbox" name="hrep_{{ h.key }}"{% if h.values.remove_repeats %} checked{% endif %}> Remove repeats</label></td>

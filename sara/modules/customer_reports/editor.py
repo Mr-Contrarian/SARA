@@ -165,7 +165,7 @@ def _column_rows(tpl, cols, posted=None, errors=None):
             vals = {"source": col.source_key if col else "", "fixed": col.fixed_text if col else "",
                     "map": value_map_text(col.value_map) if col else "", "type": col.output_type if col else "text",
                     **_path_defaults(col), **_join_values(col)}
-        out.append({**info, "values": vals, "errors": errors.get(letter, {})})
+        out.append({**info, "values": vals, "errors": errors.get(letter, {}), "combined": len(col.parts) if col and col.parts else 0})
     return out
 
 
@@ -182,7 +182,8 @@ def _header_rows(tpl, posted=None, errors=None):
         else:
             vals = {"cell": cell.cell, "source": cell.source_key, "fixed": cell.fixed_text, "type": cell.output_type,
                     "delete": False, **_join_values(cell)}
-        out.append({"key": key, "new": False, "values": vals, "errors": errors.get(key, {})})
+        out.append({"key": key, "new": False, "values": vals, "errors": errors.get(key, {}),
+                    "combined": len(cell.parts) if cell.parts else 0})
     new_vals = ({"cell": posted.get("hcell_new", ""), "source": posted.get("hsrc_new", ""),
                  "fixed": posted.get("hfixed_new", ""), "type": posted.get("htype_new", "text"), "delete": False,
                  "join": posted.get("hjoin_new", ""), "skip_blanks": "hskip_new" in posted,
@@ -322,12 +323,13 @@ def _save_columns(request, tpl):
         try:
             col.clean()
         except ValidationError as exc:
-            names = {"source_key": "source", "fixed_text": "fixed", "value_map": "map", "letter": "source"}
+            names = {"source_key": "source", "fixed_text": "fixed", "value_map": "map", "letter": "source", "output_type": "type"}
             for field, msgs in exc.message_dict.items():
                 row_errors.setdefault(names.get(field, "source"), msgs[0])
         if row_errors:
             errors[letter] = row_errors
-        blank = (not col.source_key and not col.fixed_text and not col.value_map and col.output_type == "text")
+        blank = (not col.source_key and not col.fixed_text and not col.value_map and col.output_type == "text"
+                 and col.parts is None)
         plan.append((letter, col, not blank))
     if errors:
         return errors
@@ -366,7 +368,7 @@ def _save_headers(request, tpl):
             names = {"cell": "cell", "source_key": "source", "fixed_text": "fixed"}
             for field, msgs in exc.message_dict.items():
                 row_errors[names.get(field, "source")] = msgs[0]
-        if not row_errors and not cell.source_key and not cell.fixed_text:
+        if not row_errors and not cell.source_key and not cell.fixed_text and cell.parts is None:
             row_errors["source"] = "Choose a source or fixed text."
         if not row_errors:
             if cell.cell in seen:
@@ -447,11 +449,12 @@ def _copy_to_client(request, tpl):
                 path_site_separator=col.path_site_separator, path_level_separator=col.path_level_separator,
                 path_separator_2=col.path_separator_2, path_separator_3=col.path_separator_3,
                 path_separator_4=col.path_separator_4, join_with=col.join_with, skip_blanks=col.skip_blanks,
+                parts=col.parts,
                 remove_repeats=col.remove_repeats)
         for cell in tpl.header_cells.all():
             TemplateHeaderCell.objects.create(template=new, cell=cell.cell, source_key=cell.source_key,
                                               fixed_text=cell.fixed_text, output_type=cell.output_type,
-                                              join_with=cell.join_with, skip_blanks=cell.skip_blanks,
+                                              join_with=cell.join_with, skip_blanks=cell.skip_blanks, parts=cell.parts,
                                               remove_repeats=cell.remove_repeats)
     return new, ""
 

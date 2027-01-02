@@ -1,0 +1,57 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Combine parts - {{ tpl.name }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Combine" %}
+<h1>Combine parts: {{ label }} {% help_icon "customer-templates.lists-join-with-and-combined-columns" %}</h1>
+<p>The cell is the parts below, in order, each with its text before and after, joined by the text you choose. Output is text.</p>
+<form method="post" id="combine-form">{% csrf_token %}
+  <input type="hidden" name="count" value="{{ count }}">
+  {% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+  <table class="grid" id="combine-parts">
+    <thead><tr><th>#</th><th>Source</th><th>or Fixed text</th><th>Text before</th><th>Text after</th><th>Join list with</th><th></th></tr></thead>
+    <tbody>
+    {% for i, p in parts %}
+    <tr data-part="{{ i }}">
+      <td>{{ forloop.counter }}</td>
+      <td><select name="source_{{ i }}"><option value="">(none)</option>
+        {% for group, items in source_groups %}<optgroup label="{{ group }}">{% for key, slabel in items %}<option value="{{ key }}"{% if key == p.source %} selected{% endif %}>{{ slabel }}</option>{% endfor %}</optgroup>{% endfor %}</select></td>
+      <td><input name="fixed_{{ i }}" value="{{ p.fixed }}" maxlength="500"></td>
+      <td><input name="before_{{ i }}" value="{{ p.before }}" size="8" maxlength="100"></td>
+      <td><input name="after_{{ i }}" value="{{ p.after }}" size="8" maxlength="100"></td>
+      <td><input name="join_{{ i }}" value="{{ p.join }}" size="4" maxlength="40" placeholder="; "></td>
+      <td><button name="do" value="up_{{ i }}" class="btn">Up</button> <button name="do" value="down_{{ i }}" class="btn">Down</button>
+        <button name="do" value="remove_{{ i }}" class="btn">Remove</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><button name="do" value="add" class="btn">Add part</button></p>
+  <p><label>Join parts with <input name="join_with" value="{{ join_with }}" size="6" maxlength="40" placeholder="; "></label>
+    <label><input type="checkbox" name="skip_blanks"{% if skip_blanks %} checked{% endif %}> Skip blanks (a blank part and its before and after text are left out)</label></p>
+  <h3>Preview</h3>
+  {% if round_kind %}
+  <label>Approved round <select name="round"><option value="">Choose...</option>
+    {% for value, plabel in preview.rounds %}<option value="{{ value }}"{% if value|stringformat:"s" == values.round %} selected{% endif %}>{{ plabel }}</option>{% endfor %}</select></label>
+  {% if preview.sites %}<label>or Site <select name="site"><option value="">None</option>
+    {% for value, plabel in preview.sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ plabel }}</option>{% endfor %}</select></label>{% endif %}
+  {% else %}
+  <label>Site <select name="site"><option value="">Choose...</option>
+    {% for value, plabel in preview.sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ plabel }}</option>{% endfor %}</select></label>
+  <label>Contract <select name="contract"><option value="">All</option>
+    {% for value, plabel in preview.contracts %}<option value="{{ value }}"{% if value|stringformat:"s" == values.contract %} selected{% endif %}>{{ plabel }}</option>{% endfor %}</select></label>
+  {% if is_defects %}
+  <label>Building <input name="building" value="{{ values.building }}"></label>
+  <label>Status <input name="status" value="{{ values.status|default:'open' }}"></label>
+  <label>Priority <input name="priority" value="{{ values.priority }}"></label>
+  <input type="hidden" name="group" value="{{ values.group }}">
+  {% endif %}
+  {% endif %}
+  <button name="do" value="preview" class="btn">Show preview</button>
+  {% if preview_note %}<p>{{ preview_note }}</p>{% endif %}
+  {% if previews %}<ol id="combine-preview">{% for t in previews %}<li>{{ t|default:"(blank)" }}</li>{% endfor %}</ol>{% endif %}
+  <p><button name="do" value="save" class="btn btn-primary">Save</button>
+    <a class="btn" href="{% url 'customer_reports:detail' tpl.pk %}">Cancel</a></p>
+</form>
+</div>
+{% endblock %}

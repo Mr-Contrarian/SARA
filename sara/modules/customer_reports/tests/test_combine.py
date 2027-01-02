@@ -20,14 +20,14 @@ def test_plain_values_pass_through_with_their_type():
 
 
 def test_column_value_uses_the_columns_own_join():
-    col = SimpleNamespace(source_key="technician_names", join_with=" / ", skip_blanks=True, remove_repeats=True)
+    col = SimpleNamespace(source_key="technician_names", join_with=" / ", skip_blanks=True, remove_repeats=True, parts=None)
     assert filler.column_value(col, {"technician_names": ["Ann", "Bob", "Ann"]}) == "Ann / Bob"
     col.join_with = None
     assert filler.column_value(col, {"technician_names": ["Ann", "Bob"]}) == "Ann; Bob"
 
 
 def test_location_path_column_join_with_is_the_level_separator():
-    col = SimpleNamespace(source_key="location_path", join_with="/", skip_blanks=True, remove_repeats=True,
+    col = SimpleNamespace(source_key="location_path", join_with="/", skip_blanks=True, remove_repeats=True, parts=None,
                           path_include_site=False, path_site_separator="-", path_level_separator="-",
                           path_separator_2=None, path_separator_3=None, path_separator_4=None)
     row = {"_loc": ("Site", ("B1", "L2", "", ""))}

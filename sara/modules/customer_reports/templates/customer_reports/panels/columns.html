@@ -20,7 +20,8 @@
         <input name="psep{{ forloop.counter|add:1 }}_{{ c.letter }}" size="3" value="{{ s.text }}"></label>
         <label><input type="checkbox" name="psame{{ forloop.counter|add:1 }}_{{ c.letter }}"{% if s.same %} checked{% endif %}> Same as level separator</label>{% endfor %}
       {% endif %}
-      <br><input type="hidden" name="opts_{{ c.letter }}" value="1">
+      <br><a href="{% url 'customer_reports:combine' tpl.pk c.letter %}">{% if c.combined %}Combined ({{ c.combined }} parts): edit{% else %}Combine...{% endif %}</a>
+      <input type="hidden" name="opts_{{ c.letter }}" value="1">
       <label>Join with <input name="join_{{ c.letter }}" size="4" value="{{ c.values.join }}" placeholder="; "></label>
       <label><input type="checkbox" name="skip_{{ c.letter }}"{% if c.values.skip_blanks %} checked{% endif %}> Skip blanks</label>
       <label><input type="checkbox" name="rep_{{ c.letter }}"{% if c.values.remove_repeats %} checked{% endif %}> Remove repeats</label></td>

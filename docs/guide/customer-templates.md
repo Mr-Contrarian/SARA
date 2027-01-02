@@ -40,8 +40,16 @@ A Billing summary template is filled for one round and, like a billing template,
 
 ## Blank a customer's template and use value maps
 
-Before you upload, delete the example rows but keep the headings, formulas, dropdowns, table and formatting; do not save it as .xlsm. A value map is exact: write the SARA value on the left (for example active = In service) and any value not listed is written as SARA holds it. When a report spans several contracts, work orders or sites, a header cell mapped to that value reads Various; blank values do not count as different, and if every value is blank the cell stays empty.
+Before you upload, delete the example rows but keep the headings, formulas, dropdowns, table and formatting; do not save it as .xlsm. A value map is exact: write the SARA value on the left (for example active = In service) and any value not listed is written as SARA holds it. When a report spans several contracts, work orders or sites, a header cell mapped to that value reads Various (the work orders header lists the numbers instead); blank values do not count as different, and if every value is blank the cell stays empty.
 
 ## Leave out rows
 
 Some customers do not want every asset on their handover or register. Leave out rows picks one column and a list of values; a row is left out when its cell equals one of the values (capitals and spaces do not matter). Write one value per line; write (blank) to leave out rows where the cell is empty. For example, choose Client class code and list NA and TBC to leave those assets off a round handover. The header cells (row count, Various, work orders) are worked out from the rows that are kept, and the fill report says how many rows were left out. Billing, billing summary and service summary templates are never filtered, so billing still counts every asset. Copy to client copies the filter.
+
+## Lists, Join with and combined columns
+
+Some sources hold several values: work orders (the client work order numbers only), technician names, frequencies. SARA hands the template the plain list, and the column's own settings say how it is written. Join with is the text between items (blank means `; `), Skip blanks leaves out empty items, and Remove repeats keeps the first of equal items. Both ticks start on. So a work orders column fills `WA14428316; WA14428296`. On a location path column, Join with, when you type one, is the text between levels.
+
+Choose Combine... under a column's source (or on a header cell) to build one cell from several parts. Each part is a source, or fixed text, with optional text before and after it. Move parts up and down, remove them, and choose Join parts with (the text between parts, blank means `; `). Skip blanks leaves out a blank part together with its before and after text, so there is no doubled separator. A list-valued source in a part is joined with the part's own Join list with. A combined column is text only; the preview shows the first three rows of the scope you choose. Saving checks every source against the template's kind. Clear all the parts and save to make the column ordinary again.
+
+Examples: a location description is the parts Site name, Level 1, Level 2, Level 3 and Level 4 joined with ` / `. Labelled work orders are Work order 3M with `3M: ` before it and Work order 6M with `6M: ` before it, joined with `; `. Class and description is Class, then Description with ` - ` before it.

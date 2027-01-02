@@ -4,7 +4,7 @@ from django.db import models
 
 from sara.core.models import Timestamped
 
-from . import kinds, sources, xlsx
+from . import combine, kinds, sources, xlsx
 
 NOT_XLSX = "Upload the customer's template as an .xlsx file (macro workbooks are not supported)."
 BOTH = "Choose a source or fixed text, not both."
@@ -115,9 +115,24 @@ class JoinRules(models.Model):
     join_with = models.CharField(max_length=40, null=True, blank=True, default=None)
     skip_blanks = models.BooleanField(default=True)
     remove_repeats = models.BooleanField(default=True)
+    # None = an ordinary column; a list = a Combined column or cell (4a7 brief 2): parts of {source|fixed, before, after, join}
+    parts = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         abstract = True
+
+    def check_combined(self, errors: dict, valid_source) -> None:
+        """Rules of a Combined column or cell (brief 2.2, 2.4)."""
+        if self.parts is None:
+            return
+        if self.source_key or self.fixed_text:
+            errors["source_key"] = combine.COMBINED_NOT_BOTH
+        elif self.output_type != "text":
+            errors["output_type"] = combine.COMBINED_TEXT_ONLY
+        else:
+            message = combine.check_parts(self.parts, valid_source)
+            if message:
+                errors["parts"] = message
 
 
 class TemplateHeaderCell(JoinRules, Timestamped):
@@ -142,6 +157,8 @@ class TemplateHeaderCell(JoinRules, Timestamped):
             errors["source_key"] = BOTH
         elif self.source_key and self.source_key not in sources.header_keys(self.template.kind):
             errors["source_key"] = f"'{self.source_key}' is not a source of the header cells."
+        header_keys = sources.header_keys(self.template.kind)
+        self.check_combined(errors, lambda key: key in header_keys)
         if errors:
             raise ValidationError(errors)
 
@@ -182,6 +199,7 @@ class TemplateColumn(JoinRules, Timestamped):
             _check_source(self.template, self.source_key, errors)
         if not isinstance(self.value_map, dict):
             errors["value_map"] = "The value map must be a set of SARA value = customer word pairs."
+        self.check_combined(errors, lambda key: sources.is_source(self.template.kind, key))
         if errors:
             raise ValidationError(errors)
 
