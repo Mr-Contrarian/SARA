@@ -184,7 +184,8 @@ class _World:
                 self.group_codes[c.class_group_id] = c.code
         self.fields = self.cleaner.by_key
         self._retired = {}  # list field pk -> lower-cased retired items, read once
-        self.substitute = mapping.repeated_barcodes == "substitute"
+        self.blank = mapping.repeated_barcodes == "blank"  # 4a12 B1: keeper keeps it, the rest stay blank, no error
+        self.substitute = mapping.repeated_barcodes in ("substitute", "blank")  # both settle barcodes for the whole file
         self.required_groups = {c.class_group_id for c in ClientClassCode.objects.filter(
             client_id=self.client_id, barcode_required=True, class_group__isnull=False)}
         self.required_classes = {c.asset_class_id for c in ClientClassCode.objects.filter(
@@ -523,7 +524,7 @@ def _substitute_barcodes(world, plan, field_headings):
         required = world.barcode_required(r.cls)
         if r.barcode_old and keeper[r.barcode_old.lower()] is r:
             new = r.barcode_old
-        elif required:
+        elif required and not world.blank:
             new = r.substitute
             if not new:
                 r.errors.append(RowError(r.number, sub_heading, f"Row {r.number} needs a barcode but "

@@ -20,7 +20,7 @@ from sara.core.roles import require_perm
 from sara.core.templatetags.shell import badge
 
 from . import importer, mapping as mp, picker, reader
-from .models import HeldRow, ImportRun
+from .models import BARCODE_CHOICES, HeldRow, ImportRun
 from .resolve import groups_under
 from .screens import RUN_LIST, register_all
 
@@ -190,7 +190,7 @@ def run_map(request, pk):
             if heading:
                 assignments[heading] = request.POST.get(f"target-{i}", "ignore")
         posted = {"name": request.POST.get("name", ""), "gap_text": request.POST.get("gap_text", ""),
-                  "repeated_barcodes": request.POST.get("repeated_barcodes", "refuse"),
+                  "repeated_barcodes": request.POST.get("repeated_barcodes", "blank"),
                   "substitute_column": request.POST.get("substitute_column", ""), "assignments": assignments}
         update = mapping if mapping is not None and mapping.name.lower() == posted["name"].strip().lower() else None
         try:
@@ -215,12 +215,13 @@ def run_map(request, pk):
     values = {
         "name": posted.get("name", mapping.name if mapping else ""),
         "gap_text": posted.get("gap_text", mapping.gap_text if mapping else "-"),
-        "repeated_barcodes": posted.get("repeated_barcodes", mapping.repeated_barcodes if mapping else "refuse"),
+        "repeated_barcodes": posted.get("repeated_barcodes", mapping.repeated_barcodes if mapping else "blank"),
         "substitute_column": posted.get("substitute_column", mapping.substitute_column if mapping else ""),
     }
     return _page(request, run, "map", "register_import/map.html", sheets=sheets, sheet=sheet, rows=rows, error=error,
                  heading_row=heading_row, mapping=mapping, mappings=run.site.client.import_mappings.all(),
                  targets=mp.target_choices(), errors=errors, values=values,
+                 barcode_choices=[(k, v[0], v[1]) for k, v in BARCODE_CHOICES.items()],
                  hide_ignored=hide_ignored, ignored_rows=ignored_rows,
                  total=len(sd.headings) if sd else 0, all_headings=sd.headings if sd else [])
 

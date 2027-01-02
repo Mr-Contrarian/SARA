@@ -16,6 +16,13 @@ def valid_target(target: str) -> bool:
     return target == "ignore" or target in SINGLE_TARGETS or (target.startswith("field:") and len(target) > 6)
 
 
+BARCODE_CHOICES = {
+    "blank": ("Leave blank", "A missing barcode stays blank. Where rows share a barcode, the first keeps it and the others are left blank."),
+    "refuse": ("Refuse", "A barcode on more than one row is an error on those rows."),
+    "substitute": ("Substitute", "A repeated or missing barcode is replaced by the value in the substitute column."),
+}
+
+
 class ImportMapping(Timestamped):
     """A client's saved column mapping, reused for its next sites."""
 
@@ -24,7 +31,7 @@ class ImportMapping(Timestamped):
     heading_row = models.PositiveIntegerField(default=1)
     gap_text = models.CharField(max_length=60, default="-")
     repeated_barcodes = models.CharField(
-        max_length=10, choices=[("refuse", "Refuse"), ("substitute", "Substitute")], default="refuse",
+        max_length=10, choices=[(k, v[0]) for k, v in BARCODE_CHOICES.items()], default="blank",
         help_text="What to do with a barcode that appears on more than one row (brief 12).")
     substitute_column = models.CharField(
         max_length=300, blank=True, default="",

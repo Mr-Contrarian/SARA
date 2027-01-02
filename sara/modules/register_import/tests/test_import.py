@@ -39,7 +39,7 @@ def world():
     site = make_site(client=client)
     root = ClassGroup.objects.get(name="CCTV")
     cam = AssetClass.objects.get_or_create(group=root, name="Dome camera")[0]
-    mapping = mp.save_mapping(client, "m", 1, "-", ASSIGN)
+    mapping = mp.save_mapping(client, "m", 1, "-", ASSIGN, repeated_barcodes="refuse")
     return {"client": client, "site": site, "root": root, "cam": cam, "mapping": mapping}
 
 
