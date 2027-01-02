@@ -15,6 +15,7 @@
 </form>
 {% if note %}<p class="lookup-note" role="status">{{ note }}</p>{% endif %}
 {% if results %}<ul class="lookup-list">{% for r in results %}<li><a href="?asset={{ r.pk }}"><strong>{{ r.location }}</strong> {{ r.class }}{% if r.description %}, {{ r.description }}{% endif %}{% if r.barcode %} <span class="muted">[{{ r.barcode }}]</span>{% endif %}</a></li>{% endfor %}</ul>{% endif %}
+{% if paging %}<p class="lookup-paging">{% if paging.previous %}<a href="{{ paging.previous }}">Previous</a>{% endif %} Page {{ paging.page }} of {{ paging.pages }} {% if paging.next %}<a href="{{ paging.next }}">Next</a>{% endif %}</p>{% endif %}
 {% if card %}
 <div class="lookup-card" id="lookup-card">
   <p class="lookup-location" id="lookup-location">{{ card.location_text }}</p>

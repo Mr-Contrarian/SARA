@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import NoReverseMatch, reverse
 
 import sara.modules.pricing.api as pricing
-from sara.core import filterbar, lists, screens
+from sara.core import defects as core_defects, filterbar, lists, screens
 from sara.core.models import ClassGroup, Contract, Defect, Round, Site, SeverityLevel
 from sara.core.filenames import safe_name
 from sara.core.roles import require_perm
@@ -117,6 +117,15 @@ def _do(request, quote):
         elif act == "approve":
             builder.approve(quote)
             messages.success(request, f"Quote {quote.number} approved.")
+        elif act == "rectify":
+            if not request.user.has_perm("core.change_defect"):
+                from django.core.exceptions import PermissionDenied
+                raise PermissionDenied
+            marked, skipped = core_defects.mark_rectified_many(
+                [qd.defect_id for qd in quote.quote_defects.all()], request.user)
+            messages.success(request, f"{len(marked)} defect(s) marked rectified.")
+            for text in skipped:
+                messages.error(request, text)
         elif act == "reject":
             builder.reject(quote)
             messages.success(request, f"Quote {quote.number} rejected; its defects are open again.")
@@ -174,6 +183,9 @@ def quote_record(request, pk):
         if quote.status == Quote.Status.ISSUED:
             actions += [{"label": "Approve", "url": url, "method": "post", "primary": True, "action": "approve"},
                         {"label": "Reject", "url": url, "method": "post", "action": "reject"}]
+        if quote.status in (Quote.Status.ISSUED, Quote.Status.APPROVED) and request.user.has_perm("core.change_defect"):
+            actions.append({"label": "Mark this quote's defects rectified", "url": url, "method": "post",
+                            "action": "rectify"})
     return screens.render_record(
         request, QUOTE_RECORD, ctx, title=f"Quote {quote.number}",
         badge={"label": quote.get_status_display(), "tone": TONES.get(quote.status, "neutral")},

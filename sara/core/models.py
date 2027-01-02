@@ -486,6 +486,9 @@ class Field(Timestamped):
     active = models.BooleanField(default=True)
     order = models.IntegerField(default=0)
     help_text = models.TextField(blank=True)
+    capture_on_site = models.BooleanField(
+        default=False, db_default=False, help_text="When this is blank for an asset it applies to, the asset is listed under Capture "
+        "next visit and the round workbook asks the technician for it.")
 
     class Meta:
         ordering = ["order", "key"]
@@ -767,12 +770,26 @@ class Defect(Timestamped):
     material_required = models.TextField(blank=True)
     labour_required = models.TextField(blank=True)
     plant_required = models.TextField(blank=True)
+    rectified_on = models.DateField(null=True, blank=True)
+    rectified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    rectified_note = models.TextField(blank=True)
+    closed_on = models.DateField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    closed_by_round = models.ForeignKey(Round, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    closed_reason = models.TextField(blank=True)
 
     class Meta:
         ordering = ["-created_at"]
 
+    @property
+    def number(self):
+        """The defect number users see: D<id> (stage 4a9 B6)."""
+        return f"D{self.pk}"
+
     def __str__(self):
-        return f"Defect {self.pk}: {self.description[:40]}"
+        return f"Defect {self.number}: {self.description[:40]}"
 
     def clean(self):
         if not self.asset_id and not self.location_id:

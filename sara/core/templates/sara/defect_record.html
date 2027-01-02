@@ -1,0 +1,42 @@
+{% extends "sara/base.html" %}
+{% block title %}{{ title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<div class="page-head"><h1>{{ title }}: {{ d.get_status_display }}</h1></div>
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<dl class="record-facts">
+  <dt>Description</dt><dd>{{ d.description }}</dd>
+  <dt>Asset</dt><dd>{% if d.asset %}<a href="{% url 'asset_record' d.asset_id %}">{{ d.asset.asset_ref }}</a>{% else %}{{ d.location }}{% endif %}</dd>
+  <dt>Severity</dt><dd>{{ d.severity }}</dd>
+  <dt>Category</dt><dd>{{ d.category }}</dd>
+  <dt>Round</dt><dd>{{ d.round.period_label|default:"" }}</dd>
+  {% if d.rectified_on %}<dt>Rectified on</dt><dd>{{ d.rectified_on|date:"Y-m-d" }}</dd>
+  <dt>Rectified by</dt><dd>{{ d.rectified_by|default:"" }}</dd><dt>Rectified note</dt><dd>{{ d.rectified_note }}</dd>{% endif %}
+  {% if d.closed_on %}<dt>Closed on</dt><dd>{{ d.closed_on|date:"Y-m-d" }}</dd>
+  <dt>Closed by</dt><dd>{% if d.closed_by_round %}Round {{ d.closed_by_round.period_label }}{% else %}{{ d.closed_by|default:"" }}{% endif %}</dd>
+  <dt>Closed reason</dt><dd>{{ d.closed_reason }}</dd>{% endif %}
+</dl>
+{% if can_change %}
+{% if d.status == "open" or d.status == "quoted" or d.status == "approved" %}
+<form method="post" action="{% url 'defect_action' d.pk 'rectify' %}" class="inline-form">{% csrf_token %}
+  <label>Rectified on <input type="date" name="on"></label> <label>Note <input type="text" name="note"></label>
+  <button type="submit" class="btn btn-primary">Mark rectified</button></form>
+{% endif %}
+{% if d.status == "rectified" %}
+<form method="post" action="{% url 'defect_action' d.pk 'reopen' %}" class="inline-form">{% csrf_token %}
+  <label>Reason <input type="text" name="reason" required></label><button type="submit" class="btn">Reopen</button></form>
+{% endif %}
+{% if d.status != "closed" %}
+<form method="post" action="{% url 'defect_action' d.pk 'close' %}" class="inline-form">{% csrf_token %}
+  <label>Reason <input type="text" name="reason" required placeholder="Closed without rectification"></label>
+  <button type="submit" class="btn">Close</button></form>
+{% endif %}
+{% endif %}
+<h2>History</h2>
+<table class="grid"><thead><tr><th>When</th><th>Who</th><th>Action</th></tr></thead><tbody>
+{% for h in history %}<tr><td>{{ h.at|date:"Y-m-d H:i" }}</td><td>{{ h.user|default:"" }}</td><td>{{ h.get_action_display }}{% if h.status_label %}: {{ h.status_label }}{% endif %}</td></tr>
+{% empty %}<tr><td colspan="3">No history.</td></tr>{% endfor %}
+</tbody></table>
+</div>
+{% endblock %}

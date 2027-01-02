@@ -226,7 +226,18 @@ def defects(request):
     filters.append(dict(_choices(request, "priority", data.PRIORITY_CHOICES), label="Priority"))
     return _page(request, "defects", "Defect Report", filters, lambda: data.defects(
         site_id, contract_id=_int(request, "contract"), group_id=_int(request, "group"), building=building,
-        status=status, max_rank=_int(request, "priority"), **_who(request)), client_id=_client_of_site(site_id))
+        status=status, max_rank=_int(request, "priority"), **_who(request)), client_id=_client_of_site(site_id),
+        extra={"ticks": _ticks(request, site_id, status, building)})
+
+
+def _ticks(request, site_id, status, building):
+    """The defects this report lists, for the Mark rectified tick boxes (staff who may change defects only)."""
+    if not site_id or not request.user.has_perm("core.change_defect"):
+        return []
+    items = data._defect_items(site_id, contract_id=_int(request, "contract"), group_id=_int(request, "group"),
+                               building=building, status=status, max_rank=_int(request, "priority"))
+    return [(d.pk, d.number, d.description, d.get_status_display()) for d in items
+            if d.status in ("open", "quoted", "approved")]
 
 
 @require_perm("billing.view_billingline")

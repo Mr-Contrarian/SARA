@@ -25,7 +25,7 @@ from sara.core.models import (
 from sara.core.filenames import safe_name
 
 from . import workbook
-from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
+from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, ROUND_INFO_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
 from sara.modules.work_order_rules.api import (
     covered_pairs, covered_subsystems, create_round_numbers, delete_round_numbers,
@@ -70,7 +70,8 @@ def default_template(contract_id: int) -> int:
     for order, key in enumerate(keys, start=1):
         TemplateField.objects.create(
             template=tpl, key=key, label="", order=order, required=key in REQUIRED_KEYS,
-            read_only=key == "client_asset_id",  # the client's own ID is not for technicians to type (brief 3.2)
+            # the client's own ID is not for technicians to type (brief 3.2); the information columns are SARA's (4a9)
+            read_only=key == "client_asset_id" or key in ROUND_INFO_KEYS,
         )
     return tpl.pk
 

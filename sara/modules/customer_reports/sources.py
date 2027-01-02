@@ -18,7 +18,7 @@ ASSET = [
     ("manufacturer", "Manufacturer"), ("status", "Status"), ("site_code", "Site code"),
     ("site_name", "Site name"), ("level1", "Level 1"), ("level2", "Level 2"), ("level3", "Level 3"),
     ("level4", "Level 4"), ("location_path", "Location path"), ("client_name", "Client name"),
-    ("work_orders", "Work orders (all)"),
+    ("work_orders", "Work orders (all)"), ("to_capture", "To capture (what is missing)"),
 ]
 REGISTER_ONLY = [("last_serviced", "Last serviced")]
 ROUND = [
@@ -29,13 +29,15 @@ ROUND = [
     ("contract_number", "Contract number"), ("contract_name", "Contract name"), ("is_new", "New asset (Yes/No)"),
 ]
 DEFECT = [
-    ("defect_id", "Defect ID"), ("description", "Description"), ("severity_label", "Severity"), ("defect_category", "Defect category"),
+    ("defect_id", "Defect number"), ("description", "Description"), ("severity_label", "Severity"), ("defect_category", "Defect category"),
     ("severity_rank", "Severity rank"), ("defect_status", "Defect status"),
     ("needs_inspection", "Needs inspection"), ("labour_required", "Labour required"),
     ("material_required", "Material required"), ("plant_required", "Plant required"),
     ("raised_date", "Raised date"), ("round_period", "Round period"), ("round_work_orders", "Round work orders"),
     ("contract_number", "Contract number"), ("contract_name", "Contract name"),
     ("defect_quote", "Quote number"), ("defect_quote_status", "Quote status"),
+    ("rectified_on", "Rectified on"), ("rectified_note", "Rectified note"), ("closed_on", "Closed on"),
+    ("closed_reason", "Closed reason"),
 ]
 QUOTE_KEYS = [
     ("quote_labour_hours", "Quote: labour hours (as charged)"), ("quote_labour_rate", "Quote: labour rate per hour"),

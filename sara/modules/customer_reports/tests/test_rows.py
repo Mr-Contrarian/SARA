@@ -36,7 +36,7 @@ def test_defect_without_asset_falls_back_to_its_location():
     level = SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     d = Defect.objects.create(location=loc, description="Cracked", severity=level)
     data = rows.defects({"site_id": site.pk})
-    assert [r["defect_id"] for r in data.rows] == [d.pk]
+    assert [r["defect_id"] for r in data.rows] == [d.number]
     r = data.rows[0]
     assert r["asset_ref"] == "" and r["description"] == "Cracked" and r["needs_inspection"] == "No"
     assert rows.location_path(r) == f"{site.name} / B1"
@@ -104,7 +104,7 @@ def test_defects_without_a_status_scope_return_open_defects_only():
     open_d = _defect(level, Defect.Status.OPEN, loc=loc, text="still open")
     _defect(level, Defect.Status.CLOSED, loc=loc, text="done with")
     data = rows.defects({"site_id": site.pk})
-    assert [r["defect_id"] for r in data.rows] == [open_d.pk]
+    assert [r["defect_id"] for r in data.rows] == [open_d.number]
     assert [r["defect_status"] for r in data.rows] == ["open"]
 
 
@@ -200,3 +200,17 @@ def test_location_path_separator_is_the_join_and_defaults_to_slash_with_spaces()
     assert rows.location_path(row, level_sep="") == "Site A / B1 / L2 / R4"  # blank = the default
     assert rows.location_path(row, level_sep=" > ") == "Site A > B1 > L2 > R4"
     assert rows.location_path(row, True, "-", " > ") == "Site A-B1 > L2 > R4"
+
+
+def test_to_capture_source_is_a_list_of_labels_and_empties_when_captured():
+    from sara.modules.customer_reports import sources
+
+    contract = make_contract()
+    site = make_site(contract)
+    a = make_asset(site)
+    ClientClassCode.objects.create(client=site.client, asset_class=a.asset_class, code="CC", serial_required=True)
+    assert "to_capture" in {k for k, _, _ in sources.sources_for("asset_register")}
+    assert rows.asset_register(site.pk).rows[0]["to_capture"][0] == "Serial"
+    a.values = {**(a.values or {}), "serial": "S1"}
+    a.save()
+    assert "Serial" not in rows.asset_register(site.pk).rows[0]["to_capture"]

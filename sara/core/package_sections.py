@@ -126,6 +126,7 @@ class Fields(Provider):
                 "role": f.role, "groups": sorted(paths[g.pk] for g in f.applies_to_groups.all()),
                 "classes": sorted(class_path(c, paths) for c in f.applies_to_classes.all()),
                 "unique": f.unique, "audience": f.audience, "active": f.active, "order": f.order, "help_text": f.help_text,
+                "capture_on_site": f.capture_on_site,
             })
         return sorted(out, key=lambda r: r["key"])
 
@@ -136,6 +137,7 @@ class Fields(Provider):
         obj = Field.objects.filter(key=row["key"]).first() or Field(key=row["key"])
         for f in ("label", "type", "role", "unique", "audience", "active", "order", "help_text"):
             setattr(obj, f, row[f])
+        obj.capture_on_site = bool(row.get("capture_on_site", False))  # absent in packages made before 4a9
         obj.value_list = find_value_list(row["value_list"]) if row["value_list"] else None
         groups = [find_group(p) for p in row["groups"]]
         classes = [find_class(p) for p in row["classes"]]

@@ -16,7 +16,7 @@ import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import asset_filters as asset_filters_mod
-from sara.core import registry
+from sara.core import capture, registry
 from sara.core.models import (
     Asset, ClassGroup, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, Site,
 )
@@ -88,28 +88,6 @@ def yes_no(flag) -> str:
     return "Yes" if flag else "No"
 
 
-def _roots() -> dict[int, ClassGroup]:
-    groups = {g.pk: g for g in ClassGroup.objects.all()}
-    out = {}
-    for pk, g in groups.items():
-        seen = {pk}
-        while g.parent_id and g.parent_id in groups and g.parent_id not in seen:
-            seen.add(g.parent_id)
-            g = groups[g.parent_id]
-        out[pk] = g
-    return out
-
-
-# (word shown, asset field role) of the details a client's class code can require (brief 1.4)
-REQUIRED_ROLES = [("barcode", "barcode"), ("make", "manufacturer"), ("model", "model"), ("serial", "serial")]
-
-
-def _required_of(code) -> set:
-    flags = {"barcode": code.barcode_required, "make": code.make_required, "model": code.model_required,
-             "serial": code.serial_required}
-    return {word for word, on in flags.items() if on}
-
-
 def missing_list(rows: list[dict]) -> list[dict]:
     """The kept asset rows that lack a required detail: asset ref, site ref, class, what is missing."""
     return [{"asset_ref": r["asset_ref"], "site_ref": r.get("_site_ref", ""), "class": r["class"],
@@ -126,12 +104,11 @@ class AssetValues:
         for f in self.fields:
             if f.role and f.role not in self.role_key:
                 self.role_key[f.role] = f.key
-        self.roots = _roots()
+        self.roots = capture.root_groups()
+        self.capture = capture.Rules(client_id)  # rule (a) of "needs capture" is the one missing_details uses
         codes = list(ClientClassCode.objects.filter(client_id=client_id))
         self.by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
         self.by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
-        self.required_class = {c.asset_class_id: _required_of(c) for c in codes if c.asset_class_id}
-        self.required_group = {c.class_group_id: _required_of(c) for c in codes if c.class_group_id}
         self.frequency_codes = list(Frequency.objects.order_by("months").values_list("code", flat=True))
 
     def role(self, asset, role) -> str:
@@ -139,10 +116,8 @@ class AssetValues:
         return text_of((asset.values or {}).get(key)) if key else ""
 
     def missing_details(self, asset, root) -> list[str]:
-        """Details the asset's class code requires and the asset lacks: the class's own code row, else the
-        subsystem's (brief 1.4)."""
-        required = self.required_class.get(asset.asset_class_id) or self.required_group.get(root.pk) or ()
-        return [word for word, role in REQUIRED_ROLES if word in required and not self.role(asset, role).strip()]
+        """Details the asset's class code requires and the asset lacks (brief 1.4); the rule is core.capture's."""
+        return self.capture.required_words(asset)
 
     def values(self, asset, wos: list[dict], last_serviced=None) -> dict:
         loc, site = asset.location, asset.site
@@ -159,6 +134,7 @@ class AssetValues:
             "client_name": self.client.name,
             "work_orders": [w["client_wo"] for w in wos],  # plain numbers; the column joins them (4a7 brief 1.1)
             "last_serviced": last_serviced or "",
+            "to_capture": self.capture.missing(asset),  # a list of labels; the column joins them (4a9 A5)
             "_loc": (site.name, (loc.level1, loc.level2, loc.level3, loc.level4)),
             "_wos": [w["client_wo"] for w in wos if w["client_wo"]],
             "_missing": self.missing_details(asset, root),
@@ -181,6 +157,7 @@ def blank_asset_row(av: AssetValues, loc: Location | None = None) -> dict:
     row["_loc"] = (loc.site.name, (loc.level1, loc.level2, loc.level3, loc.level4)) if loc else ("", ("",) * 4)
     row["_wos"] = []
     row["work_orders"] = []
+    row["to_capture"] = []
     return row
 
 
@@ -364,8 +341,10 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
         row.update({k: v for k, v in (extra or {}).get(pk, {}).items() if k != "_notes"})
         row["_quote_notes"] = (extra or {}).get(pk, {}).get("_notes", [])
         row.update({
-            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name, "defect_category": d.category,
-            "severity_rank": d.severity.rank, "defect_status": d.status,
+            "defect_id": d.number, "_defect_pk": d.pk, "description": d.description, "severity_label": d.severity.name,
+            "defect_category": d.category, "severity_rank": d.severity.rank, "defect_status": d.status,
+            "rectified_on": d.rectified_on, "rectified_note": d.rectified_note, "closed_on": d.closed_on,
+            "closed_reason": d.closed_reason,
             "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
             "material_required": d.material_required, "plant_required": d.plant_required,
             "raised_date": d.created_at.date(), "round_period": rnd.period_label if rnd else "",

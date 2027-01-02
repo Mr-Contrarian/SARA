@@ -26,7 +26,22 @@ def _coerce(value, col):
     if col.value_map:
         mapped = filler.normalised_map(col.value_map).get(rows.text_of(value).strip().lower())
         if mapped is not None:
-            value = mapped
+            return _typed(mapped, col)
+    return _typed(_status_label(col, value), col)
+
+
+def _status_label(col, value):
+    """Status sources hold the stored value ('active'); reports on screen show its label ('Active'). Value maps and
+    customer-template fills still see the stored value, so a map written as 'active = In service' keeps working."""
+    from sara.core.models import Asset, Defect
+
+    choices = {"status": Asset.Status, "defect_status": Defect.Status}.get(col.source_key)
+    if choices is not None and isinstance(value, str) and value in choices.values:
+        return choices(value).label
+    return value
+
+
+def _typed(value, col):
     kind = col.output_type
     if kind == "number":
         if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
