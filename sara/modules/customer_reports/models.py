@@ -108,7 +108,19 @@ def _check_source(template, key, errors, field="source_key"):
         errors[field] = f"'{key}' is not a source of the {kinds.KIND_LABELS[template.kind]} template kind."
 
 
-class TemplateHeaderCell(Timestamped):
+class JoinRules(models.Model):
+    """How a list-valued source becomes cell text (4a7 brief 1.3); the code supplies the plain list. NULL join =
+    the default "; " (a location path: its level separator is the column's own setting unless this is set)."""
+
+    join_with = models.CharField(max_length=40, null=True, blank=True, default=None)
+    skip_blanks = models.BooleanField(default=True)
+    remove_repeats = models.BooleanField(default=True)
+
+    class Meta:
+        abstract = True
+
+
+class TemplateHeaderCell(JoinRules, Timestamped):
     template = models.ForeignKey(CustomerTemplate, on_delete=models.CASCADE, related_name="header_cells")
     cell = models.CharField(max_length=10)
     source_key = models.CharField(max_length=80, blank=True)
@@ -138,7 +150,7 @@ class TemplateHeaderCell(Timestamped):
         super().save(*args, **kwargs)
 
 
-class TemplateColumn(Timestamped):
+class TemplateColumn(JoinRules, Timestamped):
     template = models.ForeignKey(CustomerTemplate, on_delete=models.CASCADE, related_name="columns")
     letter = models.CharField(max_length=3)
     source_key = models.CharField(max_length=80, blank=True)

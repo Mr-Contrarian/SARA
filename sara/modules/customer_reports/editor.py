@@ -125,6 +125,23 @@ def _sep_values(stored) -> dict:
     return {"same": stored is None, "text": stored or ""}
 
 
+def _join_values(obj=None) -> dict:
+    """Form values of the list rules (4a7 brief 1.3): a blank Join with means the default."""
+    return {"join": (obj.join_with or "") if obj else "", "skip_blanks": obj.skip_blanks if obj else True,
+            "remove_repeats": obj.remove_repeats if obj else True}
+
+
+def _apply_join(obj, post, prefix: str, key: str) -> None:
+    """Read Join with / Skip blanks / Remove repeats from the form. The two ticks are read only when the form
+    carries the marker field `<prefix>opts_<key>` (an older form leaves them as stored)."""
+    if f"{prefix}opts_{key}" in post:
+        obj.join_with = post.get(f"{prefix}join_{key}", "") or None
+        obj.skip_blanks = f"{prefix}skip_{key}" in post
+        obj.remove_repeats = f"{prefix}rep_{key}" in post
+    elif f"{prefix}join_{key}" in post:
+        obj.join_with = post.get(f"{prefix}join_{key}", "") or None
+
+
 def _posted_seps(post, letter) -> list[dict]:
     return [{"same": f"psame{n}_{letter}" in post, "text": post.get(f"psep{n}_{letter}", "")} for n in (2, 3, 4)]
 
@@ -141,11 +158,13 @@ def _column_rows(tpl, cols, posted=None, errors=None):
             vals = {"source": posted.get(f"src_{letter}", ""), "fixed": posted.get(f"fixed_{letter}", ""),
                     "map": posted.get(f"map_{letter}", ""), "type": posted.get(f"type_{letter}", "text"),
                     "include_site": f"ps_{letter}" in posted, "site_sep": posted.get(f"psep_{letter}", ""),
-                    "level_sep": posted.get(f"lsep_{letter}", ""), "seps": _posted_seps(posted, letter)}
+                    "level_sep": posted.get(f"lsep_{letter}", ""), "seps": _posted_seps(posted, letter),
+                    "join": posted.get(f"join_{letter}", ""), "skip_blanks": f"skip_{letter}" in posted,
+                    "remove_repeats": f"rep_{letter}" in posted}
         else:
             vals = {"source": col.source_key if col else "", "fixed": col.fixed_text if col else "",
                     "map": value_map_text(col.value_map) if col else "", "type": col.output_type if col else "text",
-                    **_path_defaults(col)}
+                    **_path_defaults(col), **_join_values(col)}
         out.append({**info, "values": vals, "errors": errors.get(letter, {})})
     return out
 
@@ -158,14 +177,18 @@ def _header_rows(tpl, posted=None, errors=None):
         if posted is not None:
             vals = {"cell": posted.get(f"hcell_{key}", ""), "source": posted.get(f"hsrc_{key}", ""),
                     "fixed": posted.get(f"hfixed_{key}", ""), "type": posted.get(f"htype_{key}", "text"),
-                    "delete": f"hdel_{key}" in posted}
+                    "delete": f"hdel_{key}" in posted, "join": posted.get(f"hjoin_{key}", ""),
+                    "skip_blanks": f"hskip_{key}" in posted, "remove_repeats": f"hrep_{key}" in posted}
         else:
             vals = {"cell": cell.cell, "source": cell.source_key, "fixed": cell.fixed_text, "type": cell.output_type,
-                    "delete": False}
+                    "delete": False, **_join_values(cell)}
         out.append({"key": key, "new": False, "values": vals, "errors": errors.get(key, {})})
     new_vals = ({"cell": posted.get("hcell_new", ""), "source": posted.get("hsrc_new", ""),
-                 "fixed": posted.get("hfixed_new", ""), "type": posted.get("htype_new", "text"), "delete": False}
-                if posted is not None else {"cell": "", "source": "", "fixed": "", "type": "text", "delete": False})
+                 "fixed": posted.get("hfixed_new", ""), "type": posted.get("htype_new", "text"), "delete": False,
+                 "join": posted.get("hjoin_new", ""), "skip_blanks": "hskip_new" in posted,
+                 "remove_repeats": "hrep_new" in posted}
+                if posted is not None else {"cell": "", "source": "", "fixed": "", "type": "text", "delete": False,
+                                            **_join_values()})
     out.append({"key": "new", "new": True, "values": new_vals, "errors": errors.get("new", {})})
     return out
 
@@ -289,6 +312,7 @@ def _save_columns(request, tpl):
         col.path_level_separator = post.get(f"lsep_{letter}", "")
         for n, sep in zip((2, 3, 4), _posted_seps(post, letter)):
             setattr(col, f"path_separator_{n}", None if sep["same"] else sep["text"])
+        _apply_join(col, post, "", letter)
         col.value_map, map_error = parse_value_map(post.get(f"map_{letter}", ""))
         row_errors: dict[str, str] = {}
         if map_error:
@@ -334,6 +358,7 @@ def _save_headers(request, tpl):
         cell.source_key = post.get(f"hsrc_{key}", "")
         cell.fixed_text = post.get(f"hfixed_{key}", "").strip()
         cell.output_type = post.get(f"htype_{key}", "text") or "text"
+        _apply_join(cell, post, "h", key)
         row_errors: dict[str, str] = {}
         try:
             cell.clean()
@@ -421,10 +446,13 @@ def _copy_to_client(request, tpl):
                 value_map=col.value_map, output_type=col.output_type, path_include_site=col.path_include_site,
                 path_site_separator=col.path_site_separator, path_level_separator=col.path_level_separator,
                 path_separator_2=col.path_separator_2, path_separator_3=col.path_separator_3,
-                path_separator_4=col.path_separator_4)
+                path_separator_4=col.path_separator_4, join_with=col.join_with, skip_blanks=col.skip_blanks,
+                remove_repeats=col.remove_repeats)
         for cell in tpl.header_cells.all():
             TemplateHeaderCell.objects.create(template=new, cell=cell.cell, source_key=cell.source_key,
-                                              fixed_text=cell.fixed_text, output_type=cell.output_type)
+                                              fixed_text=cell.fixed_text, output_type=cell.output_type,
+                                              join_with=cell.join_with, skip_blanks=cell.skip_blanks,
+                                              remove_repeats=cell.remove_repeats)
     return new, ""
 
 

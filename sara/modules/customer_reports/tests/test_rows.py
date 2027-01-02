@@ -24,7 +24,7 @@ def test_register_row_values_and_header():
     assert rows.location_path(row) == f"{site.name}-B1"
     assert rows.location_path(row, include_site=False) == "B1"
     assert data.header["site_code"] == site.code and data.header["row_count"] == 1
-    assert data.header["work_orders"] == ""  # blank when every value is blank (10.17)
+    assert data.header["work_orders"] == []  # blank when every value is blank (10.17)
     assert data.header["report_date"] == date.today()
 
 

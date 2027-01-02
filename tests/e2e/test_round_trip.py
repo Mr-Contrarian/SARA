@@ -779,7 +779,7 @@ def test_10_customer_templates(world, client, update_golden):
     out = resp.content
     sheet = _normalised_sheet(out, "Defects", last_row=14)
     assert sheet["cells"]["B6"] == "Various" and sheet["cells"]["B7"] == site.name  # spans two contracts
-    assert sheet["cells"]["B4"] == "Various"
+    assert sheet["cells"]["B4"] == "C-DEMO-S1-ACC-6M; C-DEMO-S1-ACC-12M; ELE-6M"  # 4a7: plain numbers, joined by the cell
     assert all(sheet["cells"].get(f"C{r}") for r in range(10, 15)) and "C15" not in sheet["cells"]
     assert {sheet["cells"][f"G{r}"] for r in range(10, 15)} <= {"Critical", "Major", "Minor", "Cosmetic"}
     ranks = [Defect.objects.get(pk=pk).severity.rank for pk in ids]

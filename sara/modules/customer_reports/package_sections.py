@@ -10,9 +10,11 @@ from sara.core.packages import CLIENT, PackageError, Provider, save_model
 from .models import CustomerTemplate, TemplateColumn, TemplateHeaderCell, read_file
 
 NAMES = ("kind", "sheet_name", "first_data_row", "active", "filter_source", "filter_values")
-HEADER = ("source_key", "fixed_text", "output_type")
+JOIN = ("join_with", "skip_blanks", "remove_repeats")
+HEADER = ("source_key", "fixed_text", "output_type", *JOIN)
 COLUMN = ("source_key", "fixed_text", "value_map", "output_type", "path_include_site", "path_site_separator",
-          "path_level_separator", "path_separator_2", "path_separator_3", "path_separator_4")
+          "path_level_separator", "path_separator_2", "path_separator_3", "path_separator_4", *JOIN)
+JOIN_DEFAULTS = {"join_with": None, "skip_blanks": True, "remove_repeats": True}  # a package made before 4a7
 
 
 def file_name(data):
@@ -60,7 +62,8 @@ class CustomerTemplates(Provider):
             obj.file.save(f"{row['name']}.xlsx", ContentFile(data), save=False)
         save_model(obj, validate=False)  # save() validates the workbook itself
         for h in row["header_cells"]:
-            upsert(TemplateHeaderCell, {"template": obj, "cell": h["cell"]}, {n: h[n] for n in HEADER})
+            upsert(TemplateHeaderCell, {"template": obj, "cell": h["cell"]}, {n: h.get(n, JOIN_DEFAULTS.get(n)) for n in HEADER})
         for c in row["columns"]:
-            upsert(TemplateColumn, {"template": obj, "letter": c["letter"]}, {n: c[n] for n in COLUMN})
+            upsert(TemplateColumn, {"template": obj, "letter": c["letter"]},
+                   {n: c.get(n, JOIN_DEFAULTS.get(n)) if n in JOIN_DEFAULTS else c[n] for n in COLUMN})
         save_model(obj, validate=False)

@@ -59,8 +59,16 @@ def leave_out_rows(rows: list[dict], leave_out) -> tuple[list[dict], int]:
         wanted.add("")
     if not wanted:
         return rows, 0
-    kept = [r for r in rows if text_of(r.get(key, "")).strip().lower() not in wanted]
+    # a list-valued cell matches when any item does (an empty list is blank)
+    kept = [r for r in rows if not ({t.strip().lower() for t in cell_texts(r.get(key, ""))} & wanted)]
     return kept, len(rows) - len(kept)
+
+
+def cell_texts(value) -> list[str]:
+    """Every text a source value holds: a list gives one per item (one blank when empty), any other value one."""
+    if isinstance(value, (list, tuple)):
+        return [text_of(v) for v in value] or [""]
+    return [text_of(value)]
 
 
 def text_of(value) -> str:
@@ -149,7 +157,7 @@ class AssetValues:
             "site_code": site.code, "site_name": site.name,
             "level1": loc.level1, "level2": loc.level2, "level3": loc.level3, "level4": loc.level4,
             "client_name": self.client.name,
-            "work_orders": "; ".join(f"{w['frequency_code']}: {w['client_wo']}" for w in wos),
+            "work_orders": [w["client_wo"] for w in wos],  # plain numbers; the column joins them (4a7 brief 1.1)
             "last_serviced": last_serviced or "",
             "_loc": (site.name, (loc.level1, loc.level2, loc.level3, loc.level4)),
             "_wos": [w["client_wo"] for w in wos if w["client_wo"]],
@@ -172,6 +180,7 @@ def blank_asset_row(av: AssetValues, loc: Location | None = None) -> dict:
         row[f"work_order:{code}"] = ""
     row["_loc"] = (loc.site.name, (loc.level1, loc.level2, loc.level3, loc.level4)) if loc else ("", ("",) * 4)
     row["_wos"] = []
+    row["work_orders"] = []
     return row
 
 
@@ -237,11 +246,11 @@ def round_handover(round_id: int, leave_out=None) -> Data:
             "serviced_yes_no": yes_no(d["result"] in SERVICED),
             "defect_yes_no": yes_no(a.pk in defect_assets),
             "date_serviced": d["date_serviced"] or "",
-            "technician_names": " / ".join(d["technician_names"]),
+            "technician_names": list(d["technician_names"]),
             "technician_initials": d["tech_initials"],
             "tech_notes": d["tech_notes"],
             "round_period": rnd.period_label,
-            "frequencies": ", ".join(d["frequency_codes"]),
+            "frequencies": list(d["frequency_codes"]),
             "contract_number": rnd.contract.number, "contract_name": rnd.contract.name,
             "is_new": yes_no(d["result"] == "New asset"),
         })
@@ -324,7 +333,6 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
         else:
             row = blank_asset_row(av, d.location)
         rnd = d.round
-        wo_text = ""
         if rnd is not None and d.asset_id:
             if rnd.pk not in round_wos:
                 by_ref: dict[str, list[str]] = {}
@@ -333,7 +341,6 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
                         by_ref[w["asset_ref"]].append(w["client_wo"])
                 round_wos[rnd.pk] = by_ref
             wo_list = round_wos[rnd.pk].get(d.asset.asset_ref, [])
-            wo_text = ", ".join(wo_list)
         else:
             wo_list = []
         row.update({k: v for k, v in (extra or {}).get(pk, {}).items() if k != "_notes"})
@@ -344,7 +351,7 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
             "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
             "material_required": d.material_required, "plant_required": d.plant_required,
             "raised_date": d.created_at.date(), "round_period": rnd.period_label if rnd else "",
-            "round_work_orders": wo_text,
+            "round_work_orders": list(wo_list),
             "contract_number": rnd.contract.number if rnd else "", "contract_name": rnd.contract.name if rnd else "",
         })
         row["_wos"] = wo_list
@@ -475,7 +482,7 @@ def _header(rows, site, contract, period, client, use_last=False) -> dict:
         "contract_number": over_rows("contract_number", contract.number if contract else ""),
         "contract_name": over_rows("contract_name", contract.name if contract else ""),
         "round_period": over_rows("round_period", period),
-        "work_orders": _one_or_various(wos),
+        "work_orders": list(dict.fromkeys(w for w in wos if w)),  # plain list; the cell joins it (4a7 brief 1.1)
         "date_serviced": max(dates) if dates else "",
         "report_date": date.today(),
         "row_count": len(rows),
