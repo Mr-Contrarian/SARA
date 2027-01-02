@@ -23,6 +23,7 @@ CORE_MENU = [
     _entry("setup", "Severity scales", "severity_scales", "core.view_severityscale"),
     _entry("setup", "Technicians", "technicians", "core.view_technician"),
     _entry("setup", "Company details", "company_details", "core.view_companydetails"),
+    _entry("setup", "Backups", "backups", "core.view_auditentry"),  # Admin only: the audit log's permission
     _entry("contracts", "Clients", "clients", "core.view_client"),
     _entry("contracts", "Client class codes", "class_codes", "core.view_clientclasscode"),
     _entry("contracts", "Contracts", "contracts", "core.view_contract"),

@@ -90,6 +90,10 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = Path(os.environ.get("SARA_MEDIA_ROOT") or BASE_DIR / "media")
+STORAGES = {
+    "default": {"BACKEND": "sara.core.storage.SaraStorage"},  # Windows-safe stored names (stage 4a6 2.5)
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 # Windows laptop install (stage 4a6): one user on 127.0.0.1 with DEBUG=0 still serves static and media files
 # (`runserver 127.0.0.1:8100 --noreload --insecure`; login stays required for media).

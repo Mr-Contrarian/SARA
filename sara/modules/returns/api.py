@@ -15,6 +15,8 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from sara.core.filenames import safe_name
+
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import fields as core_fields
@@ -592,7 +594,7 @@ FIRST_VISIBLE_COLUMN = 3  # column C; A holds the hidden asset ref
 def sent_back_name(ret) -> str:
     """`{stem of the uploaded file}_sent-back.xlsx`; the issued file's stem when the name was not kept."""
     stem = Path(ret.original_name).stem if ret.original_name else Path(rounds_api.file_name(ret.copy)).stem
-    return f"{stem}_sent-back.xlsx"
+    return safe_name(f"{stem}_sent-back.xlsx")
 
 
 def _annotated(ret) -> tuple[bytes, int]:

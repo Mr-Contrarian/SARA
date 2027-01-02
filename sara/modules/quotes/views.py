@@ -11,6 +11,7 @@ from django.urls import NoReverseMatch, reverse
 import sara.modules.pricing.api as pricing
 from sara.core import filterbar, lists, screens
 from sara.core.models import ClassGroup, Contract, Defect, Round, Site, SeverityLevel
+from sara.core.filenames import safe_name
 from sara.core.roles import require_perm
 
 from . import builder, outputs
@@ -190,7 +191,7 @@ def _printable(request, pk):
 def quote_pdf(request, pk):
     quote = _printable(request, pk)
     response = HttpResponse(outputs.pdf(quote), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="quote-{quote.number}.pdf"'
+    response["Content-Disposition"] = f'attachment; filename="{safe_name(f'quote-{quote.number}.pdf')}"'
     return response
 
 
@@ -199,5 +200,5 @@ def quote_xlsx(request, pk):
     quote = _printable(request, pk)
     response = HttpResponse(outputs.xlsx(quote), content_type=(
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-    response["Content-Disposition"] = f'attachment; filename="quote-{quote.number}.xlsx"'
+    response["Content-Disposition"] = f'attachment; filename="{safe_name(f'quote-{quote.number}.xlsx')}"'
     return response
