@@ -38,7 +38,7 @@
   <p><label><input type="checkbox" name="skip_errors"{% if plan.skip_errors %} checked{% endif %}> Skip rows with errors</label>
     <button type="submit" name="action" value="recheck" class="btn">Update preview</button></p>
   {% if plan.nothing_to_import %}<p class="notice">Nothing to import.</p>{% endif %}
-  <button type="submit" name="action" value="import" class="btn btn-primary"{% if not plan.can_import %} disabled{% endif %}>Import</button>
+  <button type="submit" name="action" value="import" class="btn btn-primary"{% if plan.nothing_to_import or plan.answer_errors %} disabled{% endif %}>Import</button>
   <a class="btn" href="{% url 'register_import:resolve' run.pk %}">Back</a>
 </form>
 {% endif %}

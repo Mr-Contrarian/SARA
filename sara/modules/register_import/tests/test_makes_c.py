@@ -15,6 +15,8 @@ def _answers(client, run, *rows):
     data = {"n_makes": len(rows)}
     for i, (key, text, choice) in enumerate(rows):
         data.update({f"m{i}_key": key, f"m{i}_text": text, f"m{i}_make": choice})
+        if choice:
+            data[f"m{i}_alias"] = "1"  # 4a12 C3: the Is alias tick opens the choice
     return client.post(f"/register-import/{run.pk}/resolve/", data)
 
 
@@ -26,7 +28,7 @@ def test_a_misspelling_is_an_alias_of_another_new_name_in_the_file(client, world
     run = _two(world)
     client.force_login(user_in("Coordinator"))
     page = client.get(f"/register-import/{run.pk}/resolve/").content.decode()
-    assert "Is alias of" in page and 'value="n:senstar"' in page
+    assert "Is alias" in page and 'value="n:senstar"' in page
     _answers(client, run, ("senstrar", "Senstrar", "n:senstar"), ("senstar", "Senstar", ""))
     run.refresh_from_db()
     plan = importer.plan_for(run)[1]
@@ -78,3 +80,32 @@ def test_add_alias_on_a_make_is_validated(client, world):  # noqa: F811
     assert b"Add alias" in client.get("/setup/manufacturers/").content
     client.force_login(user_in("Viewer"))
     assert client.get(url).status_code == 403
+
+
+# --- 4a12 C3: Is alias tick, grouped choices, closest spelling first
+
+def test_a_chosen_name_without_the_tick_is_ignored(client, world):  # noqa: F811
+    run = _two(world)
+    client.force_login(user_in("Coordinator"))
+    client.post(f"/register-import/{run.pk}/resolve/", {"n_makes": 2, "m0_key": "senstrar", "m0_text": "Senstrar",
+                "m0_make": "n:senstar", "m1_key": "senstar", "m1_text": "Senstar", "m1_make": ""})
+    run.refresh_from_db()
+    assert not (run.answers or {}).get("manufacturers")
+
+
+def test_alias_box_puts_the_closest_spelling_first_then_new_then_existing():
+    from sara.modules.register_import.views import alias_groups, edit_distance
+
+    groups = alias_groups("Senstrar", [("zz", "Zebra"), ("senstar", "Senstar")], [(7, "Axis"), (8, "Sens Tar")])
+    assert [g[0] for g in groups] == ["Closest spelling", "Other new names in this file", "Existing manufacturers"]
+    assert groups[0][1][0][0] in ("n:senstar", "8")
+    assert edit_distance("Sens Tar", "Senstar") == 0  # spaces and case do not count
+    assert alias_groups("X", [], []) == []
+
+
+def test_resolve_page_shows_the_is_alias_tick_and_grouped_box(client, world):  # noqa: F811
+    run = _two(world)
+    client.force_login(user_in("Coordinator"))
+    page = client.get(f"/register-import/{run.pk}/resolve/").content.decode()
+    assert "data-alias-toggle" in page and "Is alias" in page and '<optgroup label="Closest spelling">' in page
+    assert "New manufacturer</option>" not in page  # no blank 'New manufacturer' entry any more

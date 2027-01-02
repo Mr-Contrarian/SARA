@@ -144,6 +144,11 @@ def run_import(run, user=None):
     if plan.nothing_to_import:
         raise ValidationError(NOTHING_TO_IMPORT)
     if not plan.can_import:
+        if plan.error_rows:  # 4a12 C4: say which rows block, so the button can stay enabled
+            shown = ", ".join(str(r.number) for r in plan.error_rows[:10])
+            more = len(plan.error_rows) - 10
+            raise ValidationError(f"Rows with errors block the import: row {shown}{f' and {more} more' if more > 0 else ''}. "
+                                  "Fix them, or tick Skip rows with errors.")
         raise ValidationError("Fix every row error (or skip the rows with errors) first.")
     site = run.site
     written = _write(site, plan, plan.importable, run.answers or {}, run.mapping, user)

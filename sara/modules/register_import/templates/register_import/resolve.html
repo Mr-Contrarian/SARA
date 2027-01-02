@@ -21,8 +21,8 @@
   {% for sx in pending_subsystems %}<tr>
     <td>{{ sx.name }}<input type="hidden" name="s{{ forloop.counter0 }}_key" value="{{ sx.key }}"><input type="hidden" name="s{{ forloop.counter0 }}_text" value="{{ sx.name }}"></td>
     <td class="num">{{ sx.rows }}</td>
-    <td><select name="s{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use">Use subsystem</option>{% if can_create_subsystem %}<option value="create">Create subsystem {{ sx.name }}</option>{% endif %}</select>
-      <select name="s{{ forloop.counter0 }}_group" aria-label="Subsystem to use"><option value="">Subsystem...</option>{% for g in subsystems %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select></td></tr>
+    <td><div class="funnel" data-funnel><select name="s{{ forloop.counter0 }}_action" data-funnel-action><option value="">Decide later</option><option value="use">Use subsystem</option>{% if can_create_subsystem %}<option value="create">Create subsystem {{ sx.name }}</option>{% endif %}</select>
+      <span data-show-for="use"><select name="s{{ forloop.counter0 }}_group" aria-label="Subsystem to use"><option value="">Subsystem...</option>{% for g in subsystems %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select></span></div></td></tr>
   {% endfor %}</tbody></table>{% endif %}
   {% if pending_classes %}<h2>Classes not known</h2>
   {% include "register_import/_apply_all.html" with table="resolve-classes" label="classes" %}
@@ -31,10 +31,12 @@
     <td>{% if c.subsystem %}{{ c.subsystem }} / {% endif %}{{ c.name }}
       <input type="hidden" name="c{{ forloop.counter0 }}_key" value="{{ c.key }}"><input type="hidden" name="c{{ forloop.counter0 }}_text" value="{{ c.name }}"></td>
     <td class="num">{{ c.rows }}</td>
-    <td><select name="c{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use"{% if c.action == "use" %} selected{% endif %}>Use class</option>{% if can_create_class %}<option value="create"{% if c.action == "create" %} selected{% endif %}>Create class</option>{% endif %}</select>
-      {% include "register_import/_class_picker.html" with p=c.picker %}
-      {% if can_create_class %}<input name="c{{ forloop.counter0 }}_name" value="{{ c.name }}" aria-label="New class name">
-      <select name="c{{ forloop.counter0 }}_group" aria-label="Group of the new class">{% for gid, path in c.groups %}<option value="{{ gid }}">{{ path }}</option>{% endfor %}</select>{% endif %}</td></tr>
+    <td><div class="funnel" data-funnel><select name="c{{ forloop.counter0 }}_action" data-funnel-action><option value="">Decide later</option><option value="use"{% if c.action == "use" %} selected{% endif %}>Use class</option>{% if can_create_class %}<option value="create"{% if c.action == "create" %} selected{% endif %}>Create class</option>{% endif %}</select>
+      <span data-show-for="use">{% include "register_import/_class_picker.html" with p=c.picker %}</span>
+      {% if can_create_class %}<span data-show-for="create"><input name="c{{ forloop.counter0 }}_name" value="{{ c.name }}" aria-label="New class name">
+      {% if c.group_roots|length > 1 %}<select aria-label="Subsystem of the new class" data-group-sub><option value="">Subsystem...</option>{% for r in c.group_roots %}<option>{{ r }}</option>{% endfor %}</select>{% endif %}
+      {% if c.groups|length == 1 %}<input type="hidden" name="c{{ forloop.counter0 }}_group" value="{{ c.groups.0.0 }}"><span class="muted" data-group-fixed>in {{ c.groups.0.1 }}</span>
+      {% else %}<select name="c{{ forloop.counter0 }}_group" aria-label="Group of the new class" data-group-select>{% for gid, path, root in c.groups %}<option value="{{ gid }}" data-root="{{ root }}">{{ path }}</option>{% endfor %}</select>{% endif %}</span>{% endif %}</div></td></tr>
   {% endfor %}</tbody></table>{{ class_map|json_script:"class-map" }}<script src="/static/core/class_picker.js"></script>{% endif %}
   {% if pending_items %}<h2>List values not known</h2>
   {% include "register_import/_apply_all.html" with table="resolve-items" label="list values" %}
@@ -43,31 +45,22 @@
     <td>{{ it.field_label }}</td>
     <td>{{ it.value }}<input type="hidden" name="i{{ forloop.counter0 }}_key" value="{{ it.key }}"><input type="hidden" name="i{{ forloop.counter0 }}_text" value="{{ it.value }}"></td>
     <td class="num">{{ it.rows }}</td>
-    <td><select name="i{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use">Use item</option>{% if can_add_item %}<option value="add">Add to the list</option>{% endif %}</select>
-      <select name="i{{ forloop.counter0 }}_value" aria-label="Item to use"><option value="">Item...</option>{% for v in it.items %}<option>{{ v }}</option>{% endfor %}</select></td></tr>
+    <td><div class="funnel" data-funnel><select name="i{{ forloop.counter0 }}_action" data-funnel-action><option value="">Decide later</option><option value="use">Use item</option>{% if can_add_item %}<option value="add">Add to the list</option>{% endif %}</select>
+      <span data-show-for="use"><select name="i{{ forloop.counter0 }}_value" aria-label="Item to use"><option value="">Item...</option>{% for v in it.items %}<option>{{ v }}</option>{% endfor %}</select></span></div></td></tr>
   {% endfor %}</tbody></table>{% endif %}
   {% if plan.new_manufacturers %}<h2>New manufacturers (added on import)</h2>
-  {% include "register_import/_apply_all.html" with table="resolve-makes" label="manufacturers" actions=make_apply %}
-  <table class="grid" id="resolve-makes"><thead><tr><th>In the file</th><th>Rows</th><th>Is alias of (optional)</th></tr></thead><tbody>
-  {% for m in plan.new_manufacturers %}<tr><td>{{ m.name }}<input type="hidden" name="m{{ forloop.counter0 }}_key" value="{{ m.key }}"><input type="hidden" name="m{{ forloop.counter0 }}_text" value="{{ m.name }}"></td>
+  <p class="muted">A manufacturer is added as a new one unless Is alias is ticked and the name it is an alias of is chosen.</p>
+  <table class="grid" id="resolve-makes"><thead><tr><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
+  {% for m in new_makes %}<tr><td>{{ m.name }}<input type="hidden" name="m{{ forloop.counter0 }}_key" value="{{ m.key }}"><input type="hidden" name="m{{ forloop.counter0 }}_text" value="{{ m.name }}"></td>
     <td class="num">{{ m.rows }}</td>
-    <td><select name="m{{ forloop.counter0 }}_make"><option value="">New manufacturer</option>{% for k in manufacturers %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}{% for o in plan.new_manufacturers %}{% if o.key != m.key %}<option value="n:{{ o.key }}">{{ o.name }} (new in this file)</option>{% endif %}{% endfor %}</select></td></tr>
+    <td><div class="funnel" data-funnel><label><input type="checkbox" name="m{{ forloop.counter0 }}_alias" value="1" data-alias-toggle{% if m.is_alias %} checked{% endif %}> Is alias</label>
+      <span data-alias-box><select name="m{{ forloop.counter0 }}_make" aria-label="{{ m.name }} is an alias of">{% for label, options in m.groups %}<optgroup label="{{ label }}">{% for value, text in options %}<option value="{{ value }}"{% if value == m.chosen %} selected{% endif %}>{{ text }}</option>{% endfor %}</optgroup>{% endfor %}</select></span></div></td></tr>
   {% endfor %}</tbody></table>{% endif %}
   {% if not pending_subsystems and not pending_classes and not pending_items and not plan.new_manufacturers %}<p>Nothing to resolve.</p>{% endif %}
   <button type="submit" class="btn">Save answers</button>
   <button type="submit" name="next" value="1" class="btn btn-primary">Save and preview</button>
 </form>
-<script>
-document.querySelectorAll("[data-apply-table]").forEach(function (box) {
-  box.querySelector("button").addEventListener("click", function () {
-    var value = box.querySelector("select").value;
-    if (!value) return;
-    document.querySelectorAll("#" + box.dataset.applyTable + " select[name$=_action]").forEach(function (row) {
-      if (Array.prototype.some.call(row.options, function (o) { return o.value === value; })) row.value = value;
-    });
-  });
-});
-</script>
+<script src="/static/core/import_funnel.js"></script>
 {% if answered %}<h2>Answers given</h2>
 <table class="grid"><tbody>{% for a in answered %}<tr><td>{{ a.kind }}</td><td>{{ a.text }}</td><td>{{ a.what }}</td>
   <td><form method="post">{% csrf_token %}<button class="btn" name="clear" value="{{ a.clear }}">Undo answer</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}

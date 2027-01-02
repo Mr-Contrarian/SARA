@@ -41,8 +41,9 @@
 <p>Choose the class the ticked rows are, or create one, then assign. Rows still open for another reason stay in the list.</p>
 <p>{% include "register_import/_class_picker.html" with p=picker %}</p>
 {{ class_map|json_script:"class-map" }}
-{% if can_create_class %}<p>Or create a class: <input name="new_name" value="{{ choice.new_name }}" aria-label="New class name">
-  <select name="new_group" aria-label="Group of the new class"><option value="">Group...</option>{% for gid, path in groups %}<option value="{{ gid }}"{% if gid == choice.new_group %} selected{% endif %}>{{ path }}</option>{% endfor %}</select></p>{% endif %}
+{% if can_create_class %}<p data-funnel>Or create a class: <input name="new_name" value="{{ choice.new_name }}" aria-label="New class name">
+  {% if group_roots|length > 1 %}<select aria-label="Subsystem of the new class" data-group-sub><option value="">Subsystem...</option>{% for r in group_roots %}<option>{{ r }}</option>{% endfor %}</select>{% endif %}
+  <select name="new_group" aria-label="Group of the new class" data-group-select><option value="">Group...</option>{% for gid, path, root in groups %}<option value="{{ gid }}" data-root="{{ root }}"{% if gid == choice.new_group %} selected{% endif %}>{{ path }}</option>{% endfor %}</select></p>{% endif %}
 {% if list_fields %}<p>List value: <select name="item" aria-label="Item to use"><option value="">Item...</option>{% for label, key, items in list_fields %}<optgroup label="{{ label }}">{% for v in items %}<option value="{{ key }}|{{ v }}">{{ v }}</option>{% endfor %}</optgroup>{% endfor %}</select>
   {% if can_add_item %}<label><input type="checkbox" name="add_item"> or add the value to its list</label>{% endif %}</p>{% endif %}
 <p><label><input type="checkbox" name="remember"> Remember this answer (saves an alias for the text in the file)</label></p>
@@ -52,6 +53,7 @@
 {% endif %}
 </form>
 <script src="/static/core/class_picker.js"></script>
+<script src="/static/core/import_funnel.js"></script>
 <script src="/static/core/held_rows.js"></script>
 {% endif %}
 </div>

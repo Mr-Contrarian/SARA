@@ -155,7 +155,7 @@ def test_preview_import_result_and_undo(client, world):
     page = client.get(url).content.decode()
     assert "Assets to create: 1" in page and "Rows with errors: 1" in page and "Level 1 is blank." in page
     blocked = client.post(url, {"action": "import"})
-    assert b"Fix every row error" in blocked.content and Asset.objects.count() == 0
+    assert b"Rows with errors block the import" in blocked.content and Asset.objects.count() == 0
     done = client.post(url, {"action": "import", "skip_errors": "on"})
     assert done.status_code == 302 and done["Location"] == f"/register-import/{run.pk}/"
     run.refresh_from_db()
@@ -219,3 +219,54 @@ def test_map_step_keeps_the_sheet_list_on_a_bad_heading_row(client, world):
     assert "appears twice" in html and re.findall(r"<option[^>]*>([^<]*)</option>", block) == ["Totals", "Site"]
     html = client.get(f"/register-import/{run.pk}/map/", {"sheet": "Site", "heading_row": 3}).content.decode()
     assert "appears twice" not in html and "Barcode" in html
+
+
+# --- 4a12 C1, C4, C5: funnel markup the script uses, Import with the tick only, enabled Import with row errors
+
+def _mapped(world):
+    return mp.save_mapping(world["client"], "m", 1, "-", ASSIGN)
+
+
+def test_resolve_rows_carry_the_funnel_hooks_and_nothing_is_hidden_by_the_server(client, world):
+    run = staged(world, [row(b="B1", bc="B1", sub="Newsys", cls="Newcls", make="Senstrar"),
+                         row(b="B2", bc="B2", make="Senstar")], mapping=_mapped(world))
+    client.force_login(user_in("Coordinator"))
+    page = client.get(f"/register-import/{run.pk}/resolve/").content.decode()
+    for table in ("resolve-subsystems", "resolve-makes"):
+        assert f'id="{table}"' in page
+    assert 'data-funnel-action' in page and 'data-show-for="use"' in page and "import_funnel.js" in page
+    form = page[page.index("<form method=\"post\">"):page.index("</form>")]
+    assert "data-alias-box" in page and " hidden" not in form  # no script: every input shows
+
+
+def test_resolve_class_row_has_use_and_create_parts(client, world):
+    run = staged(world, [row(b="B1", bc="B1", cls="Dome cam")], mapping=_mapped(world))
+    client.force_login(user_in("Coordinator"))
+    page = client.get(f"/register-import/{run.pk}/resolve/").content.decode()
+    assert 'id="resolve-classes"' in page and 'data-show-for="use"' in page  # Coordinator may not create classes
+
+
+def test_preview_import_is_enabled_with_row_errors_and_names_the_rows(client, world):
+    run = staged(world, [row(b="B1", bc="BC1"), row(b="", bc="BC2")], mapping=_mapped(world))
+    client.force_login(user_in("Coordinator"))
+    url = f"/register-import/{run.pk}/preview/"
+    page = client.get(url).content.decode()
+    assert 'value="import" class="btn btn-primary">Import' in page  # enabled: no `disabled`
+    blocked = client.post(url, {"action": "import"}).content.decode()
+    assert "Rows with errors block the import: row " in blocked and Asset.objects.count() == 0
+
+
+def test_preview_import_with_the_tick_box_only_imports(client, world):
+    """No Update preview first: the tick box posted with Import is honoured and saved."""
+    run = staged(world, [row(b="B1", bc="BC1"), row(b="", bc="BC2")], mapping=_mapped(world))
+    client.force_login(user_in("Coordinator"))
+    done = client.post(f"/register-import/{run.pk}/preview/", {"action": "import", "skip_errors": "on"})
+    run.refresh_from_db()
+    assert done.status_code == 302 and run.skip_errors and Asset.objects.count() == 1
+
+
+def test_preview_import_is_disabled_only_when_there_is_nothing_to_import(client, world):
+    run = staged(world, [], mapping=_mapped(world))
+    client.force_login(user_in("Coordinator"))
+    page = client.get(f"/register-import/{run.pk}/preview/").content.decode()
+    assert "Nothing to import" in page and 'class="btn btn-primary" disabled>Import' in page
