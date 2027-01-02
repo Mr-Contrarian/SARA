@@ -53,3 +53,17 @@ def test_join_rules_default_and_copy_on_the_models():
     cell = TemplateHeaderCell.objects.create(template=tpl, cell="B2", source_key="site_code")
     for o in (col, cell):
         assert o.join_with is None and o.skip_blanks is True and o.remove_repeats is True
+
+
+def test_combined_location_path_part_takes_its_join_and_defaults():
+    row = {"_loc": ("Site", ("B1", "L2", "", ""))}
+    assert combine.part_text({"source": "location_path"}, row) == "Site / B1 / L2"
+    assert combine.part_text({"source": "location_path", "join": " > "}, row) == "Site > B1 > L2"
+
+
+def test_quote_list_sources_fill_with_the_columns_join():
+    col = SimpleNamespace(source_key="quote_sor_code", join_with=None, skip_blanks=True, remove_repeats=True, parts=None)
+    row = {"quote_sor_code": ["S1", "S2", "S1"]}
+    assert filler.column_value(col, row) == "S1; S2"
+    col.join_with = " + "
+    assert filler.column_value(col, row) == "S1 + S2"

@@ -21,7 +21,7 @@ def test_register_row_values_and_header():
     assert row["asset_ref"] == a.asset_ref and row["class"] == "Test camera"
     assert row["status"] == "active" and row["client_class_code"] == "CC-9"
     assert row["level1"] == "B1" and row["level2"] == ""
-    assert rows.location_path(row) == f"{site.name}-B1"
+    assert rows.location_path(row) == f"{site.name} / B1"  # no separator fixed in code: default " / "
     assert rows.location_path(row, include_site=False) == "B1"
     assert data.header["site_code"] == site.code and data.header["row_count"] == 1
     assert data.header["work_orders"] == []  # blank when every value is blank (10.17)
@@ -39,7 +39,7 @@ def test_defect_without_asset_falls_back_to_its_location():
     assert [r["defect_id"] for r in data.rows] == [d.pk]
     r = data.rows[0]
     assert r["asset_ref"] == "" and r["description"] == "Cracked" and r["needs_inspection"] == "No"
-    assert rows.location_path(r) == f"{site.name}-B1"
+    assert rows.location_path(r) == f"{site.name} / B1"
 
 
 def test_defect_category_is_a_defect_source_and_a_row_value():
@@ -192,3 +192,11 @@ def test_location_path_skips_gap_levels_with_their_separator():
     assert rows.location_path(row, True, "-", "/", (None, None, " ")) == "Site A-B1/Ground Cell 4"
     assert rows.location_path(row, True, "-", "/", ("", None, None)) == "Site A-B1Ground/Cell 4"
     assert rows.location_path({"_loc": ("Site A", ("", "Floor"))}, False, "-", "/") == "Floor"
+
+
+def test_location_path_separator_is_the_join_and_defaults_to_slash_with_spaces():
+    row = {"_loc": ("Site A", ("B1", "L2", "", "R4"))}
+    assert rows.location_path(row) == "Site A / B1 / L2 / R4"
+    assert rows.location_path(row, level_sep="") == "Site A / B1 / L2 / R4"  # blank = the default
+    assert rows.location_path(row, level_sep=" > ") == "Site A > B1 > L2 > R4"
+    assert rows.location_path(row, True, "-", " > ") == "Site A-B1 > L2 > R4"

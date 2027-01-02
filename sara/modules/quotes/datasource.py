@@ -69,7 +69,7 @@ def quote_rows(quote_id: int, preview: bool = False) -> dict:
             notes.append("several part lines; quantity 1 and the summed price are shown")
         rem = of("remedial")
         if len(rem) > 1:
-            notes.append("several remedial lines; their codes and descriptions are joined and the rates summed")
+            notes.append("several remedial lines; their codes and descriptions are listed and the rates summed")
         hire_total = sum((ln.line_total for ln in of("hire")), Decimal("0"))
         out.append({
             "defect_id": qd.defect_id,
@@ -78,9 +78,10 @@ def quote_rows(quote_id: int, preview: bool = False) -> dict:
             "quote_labour_total": labour_total if of("labour") else "",
             "quote_material_qty": qty, "quote_material_unit_cost": unit,
             "quote_material_total": material_total if of("part") else "",
-            "quote_parts_description": "; ".join(ln.description for ln in of("part") if ln.description),
-            "quote_sor_code": "; ".join(ln.rate_line.sor_code for ln in rem if ln.rate_line_id and ln.rate_line.sor_code),
-            "quote_sor_description": "; ".join(ln.description for ln in rem if ln.description),
+            # plain lists; the column's Join with puts them in one cell (4a7 brief 1.1)
+            "quote_parts_description": [ln.description for ln in of("part") if ln.description],
+            "quote_sor_code": [ln.rate_line.sor_code for ln in rem if ln.rate_line_id and ln.rate_line.sor_code],
+            "quote_sor_description": [ln.description for ln in rem if ln.description],
             "quote_sor_rate": sum((ln.line_total for ln in rem), Decimal("0")) if rem else "",
             "quote_hire": hire_total if of("hire") else "",
             "quote_defect_total": sum((ln.line_total for ln in lines), Decimal("0")),

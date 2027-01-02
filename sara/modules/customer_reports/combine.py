@@ -72,7 +72,8 @@ def part_text(part: dict, values: dict) -> str:
         return part["fixed"]
     key = part.get("source", "")
     if key == "location_path":
-        return rows.location_path(values)
+        join = part.get("join") or rows.DEFAULT_PATH_JOIN
+        return rows.location_path(values, True, join, join)
     value = render(values.get(key, ""), part.get("join"))
     return rows.text_of(value)
 

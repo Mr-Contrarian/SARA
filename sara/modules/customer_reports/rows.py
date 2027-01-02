@@ -190,10 +190,16 @@ def _asset_keys():
     return sources.ASSET + sources.REGISTER_ONLY
 
 
-def location_path(row: dict, include_site=True, site_sep="-", level_sep="/", level_seps=(None, None, None)) -> str:
-    """Site, then the levels. `level_seps` is the text before level 2, 3 and 4 (None = `level_sep`, "" = none).
+DEFAULT_PATH_JOIN = " / "  # used when the column or part has no Join with of its own (4a7 brief 2.5)
+
+
+def location_path(row: dict, include_site=True, site_sep=None, level_sep=None, level_seps=(None, None, None)) -> str:
+    """Site, then the levels. `level_sep` is the column's Join with (None or blank = ` / `); `site_sep` defaults to
+    it; `level_seps` is the text before level 2, 3 and 4 (None = `level_sep`, "" = none).
     Empty levels and levels equal to the import gap text `-` are skipped with the separator before them (6.3)."""
     site_name, levels = row.get("_loc", ("", ()))
+    level_sep = level_sep or DEFAULT_PATH_JOIN
+    site_sep = level_sep if site_sep is None else site_sep
     seps = (None, *level_seps)
     path = ""
     for i, level in enumerate(levels):
