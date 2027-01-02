@@ -200,3 +200,17 @@ def test_location_path_separator_is_the_join_and_defaults_to_slash_with_spaces()
     assert rows.location_path(row, level_sep="") == "Site A / B1 / L2 / R4"  # blank = the default
     assert rows.location_path(row, level_sep=" > ") == "Site A > B1 > L2 > R4"
     assert rows.location_path(row, True, "-", " > ") == "Site A-B1 > L2 > R4"
+
+
+def test_to_capture_source_is_a_list_of_labels_and_empties_when_captured():
+    from sara.modules.customer_reports import sources
+
+    contract = make_contract()
+    site = make_site(contract)
+    a = make_asset(site)
+    ClientClassCode.objects.create(client=site.client, asset_class=a.asset_class, code="CC", serial_required=True)
+    assert "to_capture" in {k for k, _, _ in sources.sources_for("asset_register")}
+    assert rows.asset_register(site.pk).rows[0]["to_capture"][0] == "Serial"
+    a.values = {**(a.values or {}), "serial": "S1"}
+    a.save()
+    assert "Serial" not in rows.asset_register(site.pk).rows[0]["to_capture"]

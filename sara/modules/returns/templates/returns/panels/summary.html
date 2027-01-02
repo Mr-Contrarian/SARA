@@ -10,7 +10,13 @@
   <dt>Defects</dt><dd>{{ data.summary.defects }}</dd>
   <dt>Removed</dt><dd>{{ data.summary.removed }}</dd>
   <dt>Not reported</dt><dd>{{ data.summary.not_reported }}</dd>
+  <dt>Captured this round</dt><dd>{{ data.summary.captured }}</dd>
+  <dt>Still missing details</dt><dd>{{ data.summary.still_missing }}</dd>
   {% else %}
   <dt>Status</dt><dd>{{ ret.get_status_display }}</dd>
   {% endif %}
 </dl>
+{% if staged and data.still_missing %}
+<h3>Still missing after this return</h3>
+<ul>{% for m in data.still_missing %}<li>{{ m.asset_ref }} ({{ m.location }}): {{ m.missing }}</li>{% endfor %}</ul>
+{% endif %}

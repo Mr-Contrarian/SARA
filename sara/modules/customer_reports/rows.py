@@ -134,6 +134,7 @@ class AssetValues:
             "client_name": self.client.name,
             "work_orders": [w["client_wo"] for w in wos],  # plain numbers; the column joins them (4a7 brief 1.1)
             "last_serviced": last_serviced or "",
+            "to_capture": self.capture.missing(asset),  # a list of labels; the column joins them (4a9 A5)
             "_loc": (site.name, (loc.level1, loc.level2, loc.level3, loc.level4)),
             "_wos": [w["client_wo"] for w in wos if w["client_wo"]],
             "_missing": self.missing_details(asset, root),
@@ -156,6 +157,7 @@ def blank_asset_row(av: AssetValues, loc: Location | None = None) -> dict:
     row["_loc"] = (loc.site.name, (loc.level1, loc.level2, loc.level3, loc.level4)) if loc else ("", ("",) * 4)
     row["_wos"] = []
     row["work_orders"] = []
+    row["to_capture"] = []
     return row
 
 

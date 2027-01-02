@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -19,7 +20,8 @@ from sara.core.filenames import safe_name
 
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
-from sara.core import fields as core_fields
+
+from sara.core import capture, fields as core_fields
 from sara.core.audit import acting, acting_user, snapshot, write_created
 from sara.core.models import (
     Asset, AuditEntry, Field, Frequency, Location, Manufacturer, ManufacturerAlias, Round, SeverityLevel, Technician, Defect,
@@ -761,12 +763,42 @@ def review(return_id: int) -> dict:
         {"asset_ref": a.asset_ref, "location": str(a.location), "asset_class": ctx.class_display(a.asset_class)}
         for a in Asset.objects.filter(pk__in=ctx.copy_assets - reported).select_related(
             "location", "asset_class").order_by("asset_ref")]
+    captured, still_missing = _capture_review(evals)
     summary = {
+        "captured": captured, "still_missing": len(still_missing),
         "new_assets": len(new_assets), "changed_assets": len(changed), "results": len(results),
         "work_orders": sum(len(r["work_orders"]) for r in results), "defects": len(defects),
         "removed": len(removals), "not_reported": len(not_reported), "exceptions_left": _left(ret)}
     return {"summary": summary, "exceptions": exceptions, "new_assets": new_assets, "changes": changes,
-            "results": results, "defects": defects, "removals": removals, "not_reported": not_reported}
+            "results": results, "defects": defects, "removals": removals, "not_reported": not_reported,
+            "still_missing": still_missing}
+
+
+def _capture_review(evals):
+    """(captured this round, still missing): existing assets that needed capture before this return and, with the
+    values it brings, no longer do; and the ones that still lack something (4a9 A3). Worked out, never stored."""
+    rules = capture.Rules()
+    captured, still = 0, []
+    ids = [ev.asset.pk for ev in evals if ev.asset is not None]
+    loaded = {a.pk: a for a in Asset.objects.filter(pk__in=ids).select_related(
+        "site", "location", "asset_class__group")}  # one query: the rules read each asset's site and location
+    for ev in evals:
+        if ev.row.skipped or ev.asset is None or ev.row.kind == ReturnRow.Kind.NEW:
+            continue
+        asset = loaded[ev.asset.pk]
+        before = rules.missing(asset)
+        if not before:
+            continue
+        after_values = {k: v for k, v in (asset.values or {}).items() if k not in (ev.clear_values or ())}
+        after_values.update(ev.set_values or {})
+        after = rules.missing(SimpleNamespace(
+            values=after_values, asset_class=asset.asset_class, asset_class_id=asset.asset_class_id,
+            location=asset.location, site=asset.site))
+        if after:
+            still.append({"asset_ref": asset.asset_ref, "location": str(asset.location), "missing": ", ".join(after)})
+        else:
+            captured += 1
+    return captured, still
 
 
 # -- approval ------------------------------------------------------------------------------------

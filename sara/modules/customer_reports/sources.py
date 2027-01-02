@@ -18,7 +18,7 @@ ASSET = [
     ("manufacturer", "Manufacturer"), ("status", "Status"), ("site_code", "Site code"),
     ("site_name", "Site name"), ("level1", "Level 1"), ("level2", "Level 2"), ("level3", "Level 3"),
     ("level4", "Level 4"), ("location_path", "Location path"), ("client_name", "Client name"),
-    ("work_orders", "Work orders (all)"),
+    ("work_orders", "Work orders (all)"), ("to_capture", "To capture (what is missing)"),
 ]
 REGISTER_ONLY = [("last_serviced", "Last serviced")]
 ROUND = [
