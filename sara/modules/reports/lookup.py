@@ -31,7 +31,7 @@ def find(value: str) -> list[Asset]:
         key = keys.get(role)
         if not key:
             continue
-        found = list(_assets().filter(**{f"values__{key}__iexact": value}).order_by("asset_ref")[:MAX_LIST + 1])
+        found = list(_assets().filter(**{f"values__{key}__iexact": value}).order_by("asset_ref"))
         if found:
             return found
     return []
@@ -55,6 +55,24 @@ def _describe(assets, customer: bool) -> list[dict]:
                     "description": str(values.get(shown["description"], "") or "") if shown["description"] else "",
                     "barcode": str(values.get(shown["barcode"], "") or "") if shown["barcode"] else ""})
     return out
+
+
+def _page(request, assets, customer):
+    """One page (50) of a long result list, with Previous/Next links that keep the other query parameters."""
+    pages = max(1, -(-len(assets) // MAX_LIST))
+    raw = request.GET.get("page", "1")
+    page = min(max(int(raw) if raw.isdigit() else 1, 1), pages)
+    rows = _describe(assets[(page - 1) * MAX_LIST:page * MAX_LIST], customer)
+    if pages == 1:
+        return rows, None
+
+    def link(n):
+        q = request.GET.copy()
+        q["page"] = n
+        return "?" + q.urlencode()
+
+    return rows, {"page": page, "pages": pages, "previous": link(page - 1) if page > 1 else "",
+                  "next": link(page + 1) if page < pages else ""}
 
 
 def _select(request, name, choices, label):
@@ -105,7 +123,7 @@ def lookup(request):
     customer = _customer_only(request)
     q = request.GET.get("find", "").strip()
     card = None
-    results, note = [], ""
+    results, note, paging = [], "", None
     if request.GET.get("asset", "").isdigit():
         asset = _assets().filter(pk=request.GET["asset"]).first()
         if asset is None:
@@ -116,8 +134,8 @@ def lookup(request):
         if len(found) == 1:
             card = _card(request, found[0])
         elif found:
-            results = _describe(found[:MAX_LIST], customer)
-            note = f"{len(found)}{'+' if len(found) > MAX_LIST else ''} assets match '{q}'."
+            results, paging = _page(request, found, customer)
+            note = f"{len(found)} assets match '{q}'."
         else:
             note = f"No asset has '{q}' as its barcode, site asset ref, serial or client asset ID."
     filters, site, assets = _linked_filters(request)
@@ -126,10 +144,10 @@ def lookup(request):
         if cls.isdigit():
             assets = assets.filter(asset_class_id=int(cls))
         if any(request.GET.get(k) for k in ("level1", "level2", "level3", "level4", "class")):
-            listed = list(assets.select_related("site", "location", "asset_class").order_by("location__level1", "location__level2",
-                          "location__level3", "location__level4", "asset_class__name", "asset_ref")[:MAX_LIST + 1])
-            results = _describe(listed[:MAX_LIST], customer)
-            note = (f"Showing the first {MAX_LIST}; narrow the filters." if len(listed) > MAX_LIST
-                    else f"{len(listed)} assets." if listed else "No assets match those filters.")
+            listed = list(assets.select_related("site", "location", "asset_class").order_by(
+                "location__level1", "location__level2", "location__level3", "location__level4", "asset_class__name",
+                "asset_ref"))
+            results, paging = _page(request, listed, customer)
+            note = f"{len(listed)} assets." if listed else "No assets match those filters."
     return render(request, "reports/lookup.html", {"find": q, "filters": filters, "results": results, "note": note,
-                                                   "card": card, "customer": customer})
+                                                   "card": card, "customer": customer, "paging": paging})

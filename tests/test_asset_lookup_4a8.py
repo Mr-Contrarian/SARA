@@ -121,3 +121,52 @@ def test_barcode_find_under_a_third_of_a_second_on_853_assets(client, site):
     page = client.get(URL, {"find": "X851"}).content.decode()
     assert time.perf_counter() - started < 0.3
     assert 'id="lookup-card"' in page
+
+
+# ---- stage 4a9 Part C ----
+
+def test_long_filter_list_pages_fifty_at_a_time(client, site, asset):
+    login(client)
+    for i in range(59):
+        make_asset(site, location=asset.location, values={"description": f"Extra {i}"})
+    params = {"site": site.pk, "level1": "Block A"}
+    first = client.get(URL, params).content.decode()
+    assert "60 assets." in first and "Page 1 of 2" in first and "Next" in first and "Previous" not in first
+    assert first.count('<li><a href="?asset=') == 50
+    second = client.get(URL, {**params, "page": 2}).content.decode()
+    assert "Page 2 of 2" in second and "Previous" in second and "Next" not in second
+    assert second.count('<li><a href="?asset=') == 10
+    assert "level1=Block+A" in second  # Previous keeps the filters
+
+
+def test_long_pick_list_for_one_barcode_pages_too(client, site, asset):
+    login(client)
+    for i in range(55):
+        make_asset(site, location=asset.location, values={role_key("barcode"): "DUPE", "description": f"D{i}"})
+    page = client.get(URL, {"find": "DUPE"}).content.decode()
+    assert "55 assets match" in page and "Page 1 of 2" in page
+    assert "Page 2 of 2" in client.get(URL, {"find": "DUPE", "page": 2}).content.decode()
+
+
+def test_status_shows_its_label_not_the_stored_value(client, site, asset):
+    from sara.modules.customer_reports import api as cr
+    from sara.modules.customer_reports.models import TemplateColumn
+
+    layout = cr.report_layout(site.client_id, "asset_lookup")
+    TemplateColumn.objects.create(template=layout, letter="ZZ", heading="Asset status", source_key="status")
+    assert dict(cr.lookup_card(asset.pk)["fields"])["Asset status"] == "Active"  # not 'active'
+    TemplateColumn.objects.filter(template=layout, letter="ZZ").update(value_map={"active": "In service"})
+    assert dict(cr.lookup_card(asset.pk)["fields"])["Asset status"] == "In service"  # a map still keys on the stored value
+
+
+def test_defect_record_history_shows_status_labels(client, site, asset):
+    from sara.core import defects
+
+    login(client)
+    scale = SeverityScale.objects.first() or SeverityScale.objects.create(name="S")
+    level = SeverityLevel.objects.filter(scale=scale).first() or SeverityLevel.objects.create(
+        scale=scale, rank=1, name="Urgent")
+    d = Defect.objects.create(asset=asset, description="Cracked", severity=level)
+    defects.mark_rectified(d, get_user_model().objects.first())
+    page = client.get(f"/contracts/defects/{d.pk}/").content.decode()
+    assert ": Rectified" in page and ": rectified" not in page

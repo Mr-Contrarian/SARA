@@ -24,6 +24,10 @@ def defect_record(request, pk):
     d = get_object_or_404(Defect.objects.select_related("asset__site", "location", "severity", "round", "closed_by",
                                                         "rectified_by", "closed_by_round"), pk=pk)
     history = AuditEntry.objects.filter(model="core.Defect", object_id=str(d.pk)).select_related("user")[:30]
+    history = list(history)
+    for h in history:  # the audit row holds the stored value ('quoted'); the page shows its label ('Quoted')
+        status = (h.after or {}).get("status")
+        h.status_label = Defect.Status(status).label if status in Defect.Status.values else ""
     crumbs = [("Home", "/")] + ([(d.asset.asset_ref, reverse("asset_record", args=[d.asset_id]))] if d.asset_id else [])
     return render(request, "sara/defect_record.html", {
         "d": d, "history": history, "crumbs": crumbs, "crumb_here": d.number, "title": f"Defect {d.number}",

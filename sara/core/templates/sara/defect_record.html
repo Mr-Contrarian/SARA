@@ -35,7 +35,7 @@
 {% endif %}
 <h2>History</h2>
 <table class="grid"><thead><tr><th>When</th><th>Who</th><th>Action</th></tr></thead><tbody>
-{% for h in history %}<tr><td>{{ h.at|date:"Y-m-d H:i" }}</td><td>{{ h.user|default:"" }}</td><td>{{ h.get_action_display }}{% if h.after.status %}: {{ h.after.status }}{% endif %}</td></tr>
+{% for h in history %}<tr><td>{{ h.at|date:"Y-m-d H:i" }}</td><td>{{ h.user|default:"" }}</td><td>{{ h.get_action_display }}{% if h.status_label %}: {{ h.status_label }}{% endif %}</td></tr>
 {% empty %}<tr><td colspan="3">No history.</td></tr>{% endfor %}
 </tbody></table>
 </div>
