@@ -80,6 +80,21 @@ def _group_ids(asset_class_id: int) -> set[int]:
     return {group.pk} | {g.pk for g in group.ancestors()}
 
 
+def _group_ids_many(asset_class_ids) -> dict[int, set[int]]:
+    """{class id: its group's id and every ancestor's}; two queries whatever the number of classes."""
+    parent = dict(ClassGroup.objects.values_list("pk", "parent_id"))
+    wanted = set(asset_class_ids)
+    group_of = dict(AssetClass.objects.filter(pk__in=wanted).values_list("pk", "group_id"))
+    out = {}
+    for cid in wanted:
+        ids, g = set(), group_of[cid]  # an unknown class id raises KeyError (_group_ids raised DoesNotExist)
+        while g and g not in ids:
+            ids.add(g)
+            g = parent.get(g)
+        out[cid] = ids
+    return out
+
+
 def _valid_on(qs, on: date):
     return qs.filter(valid_from__lte=on).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=on))
 
@@ -128,11 +143,11 @@ def move_impact(asset_ids, location_id: int) -> list[dict]:
     moved = list(Asset.objects.filter(pk__in=asset_ids).select_related("location", "asset_class__group"))
     rules = list(_valid_on(WorkOrderRule.objects.filter(site_id=target.site_id), date.today())
                  .select_related("class_group", "frequency").prefetch_related("scope_locations"))
-    groups = {}
+    groups = _group_ids_many({a.asset_class_id for a in moved})
     stop: dict[int, int] = {}
     start: dict[int, int] = {}
     for a in moved:
-        ids = groups.setdefault(a.asset_class_id, _group_ids(a.asset_class_id))
+        ids = groups[a.asset_class_id]
         for r in rules:
             nodes = list(r.scope_locations.all())
             if not nodes or r.class_group_id not in ids:
@@ -169,8 +184,10 @@ class RuleMatcher:
         self._found: dict[tuple, list[int]] = {}
 
     def _group_ids(self, asset_class_id: int) -> set[int]:
+        if not self._groups:  # the whole class tree, once (two queries), not a walk per class
+            self._groups = _group_ids_many(AssetClass.objects.values_list("pk", flat=True))
         if asset_class_id not in self._groups:
-            self._groups[asset_class_id] = _group_ids(asset_class_id)
+            self._groups[asset_class_id] = _group_ids(asset_class_id)  # a class added since: raises as before if unknown
         return self._groups[asset_class_id]
 
     def matching(self, asset_class_id: int, frequency_id: int, levels: tuple[str, ...], on: date) -> list[int]:
@@ -204,7 +221,7 @@ def covered_pairs(
     rules = list(_valid_on(
         WorkOrderRule.objects.filter(site_id=site_id, contract_id=contract_id, frequency_id__in=frequency_ids), on
     ).prefetch_related("scope_locations"))
-    groups = {cid: _group_ids(cid) for cid in {c for c, _ in items}}
+    groups = _group_ids_many({c for c, _ in items})
     out: set[tuple[int, int]] = set()
     for class_id, loc_id in items:
         for r in rules:
@@ -279,7 +296,7 @@ def asset_work_orders(
     rules = list(_valid_rules(site_id, frequency_ids, on, contract_id).select_related("frequency").prefetch_related(
         "scope_locations").order_by("pk"))
     locations = {loc.pk: loc for loc in Location.objects.filter(pk__in={loc for _, _, loc in items})}
-    groups = {cid: _group_ids(cid) for cid in {c for _, c, _ in items}}
+    groups = _group_ids_many({c for _, c, _ in items})
     out: dict[int, list[dict]] = {}
     for asset_id, class_id, loc_id in items:
         found: dict[int, tuple] = {}
