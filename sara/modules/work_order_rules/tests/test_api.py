@@ -2,6 +2,8 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.core.exceptions import ValidationError
 
 from sara.core.models import ClassGroup
@@ -72,3 +74,26 @@ def test_move_impact_names_rules_that_stop_or_start_covering(client=None):
     other = make_asset(site=site, location=a_loc, asset_class=AssetClass.objects.get_or_create(
         group=ClassGroup.objects.get(name="Fire"), name="Other class")[0])
     assert [i["count"] for i in api.move_impact([other.pk], b_loc.pk)] == [0, 0]
+
+
+def test_class_group_lookups_do_not_grow_with_the_number_of_classes():
+    """4a10 fix 2: the class tree is read once per call, not walked per class (Asset Register, Defect Report)."""
+    from sara.core.models import AssetClass, Location
+
+    site = make_site()
+    loc = Location.objects.get_or_create(site=site, level1="B1")[0]
+    cctv = ClassGroup.objects.get(name="CCTV")
+    child = ClassGroup.objects.create(parent=cctv, name="4a10 child")
+    classes = [AssetClass.objects.create(group=child, name=f"4a10 class {i}") for i in range(12)]
+    rule = dict(contract_id=contract_for(site).pk, site_id=site.pk, class_group_id=cctv.pk,
+                frequency_id=freq("6M").pk, valid_from=date(2026, 1, 1))
+    api.upsert_rule(**rule, client_wo="W1")
+
+    def run(n):
+        items = [(i, c.pk, loc.pk) for i, c in enumerate(classes[:n])]
+        with CaptureQueriesContext(connection) as ctx:
+            found = api.asset_work_orders(site.pk, items, [freq("6M").pk], date(2026, 6, 1))
+        assert all(found[i][0]["client_wo"] == "W1" for i in range(n))  # the ancestor group's rule still matches
+        return len(ctx)
+
+    assert run(12) == run(1)
