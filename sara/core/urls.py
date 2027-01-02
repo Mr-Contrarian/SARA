@@ -14,6 +14,7 @@ urlpatterns = [
     path("setup/manufacturers/", manufacturer_views.manufacturer_list, name="manufacturers"),
     path("setup/manufacturers/<int:pk>/rename/", manufacturer_views.manufacturer_rename, name="manufacturer_rename"),
     path("setup/manufacturers/<int:pk>/merge/", manufacturer_views.manufacturer_merge, name="manufacturer_merge"),
+    path("setup/manufacturers/<int:pk>/alias/", manufacturer_views.manufacturer_alias, name="manufacturer_alias"),
     path("contracts/clients/", contract_views.clients, name="clients"),
     path("contracts/class-codes/", contract_views.class_codes, name="class_codes"),
     path("contracts/contracts/", contract_views.contracts, name="contracts"),

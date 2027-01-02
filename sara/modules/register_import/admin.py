@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ImportAlias, ImportColumn, ImportMapping, ImportRun
+from .models import HeldRow, ImportAlias, ImportColumn, ImportMapping, ImportRun
 
 
 class ColumnInline(admin.TabularInline):
@@ -23,3 +23,9 @@ class ImportMappingAdmin(admin.ModelAdmin):
 class ImportRunAdmin(admin.ModelAdmin):
     list_display = ("file_name", "site", "user", "status", "created_at")
     list_filter = ("status",)
+
+
+@admin.register(HeldRow)
+class HeldRowAdmin(admin.ModelAdmin):
+    list_display = ("run", "number", "class_text", "state")
+    list_filter = ("state",)

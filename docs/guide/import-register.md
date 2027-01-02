@@ -22,6 +22,14 @@ A subsystem the file names that SARA does not know is listed first, and answered
 
 Each section (classes, list values, manufacturers) has an Apply to all control above its table: pick an action and press the button, and every row that offers that action is set to it. It runs in the page, with no request, and each row keeps its own list for changes. With scripts off it does nothing and the row lists still work.
 
+## Outstanding from import
+
+A row with an unknown subsystem, class or list value no longer blocks the import. It is held back: the other rows import, and the held rows are stored with the run. They are not assets, so no register, report, round, count or billing shows them. The preview says how many rows will be held and why, and the result links to Outstanding from import (Setup menu; the Home page also shows a tile with the count per site).
+
+Outstanding from import lists the held rows of a site across runs. Filter by run, by what is open, by the subsystem or class text as typed, or search. Tick rows, pick the subsystem and then the class (the class list shows only that subsystem's classes), or create a class (an Admin right), or pick a list value, and press Assign and import. Rows that still have something open stay in the list. Remember this answer saves the typed text as an alias of the chosen class for that subsystem text only, so 'Other' under one subsystem never remaps 'Other' under another. Discard needs a reason and keeps the row as discarded.
+
+Uploading the same file again does not duplicate held rows: a row whose barcode or site asset ref matches a held row of an earlier run is a row error naming that run. Undo import removes the run's held rows, and is refused once one of them has been assigned.
+
 ## Barcodes
 
 A barcode already used by an active asset of the client, or repeated in the file, is a row error. Some files repeat one barcode on many assets. Choose Repeated barcodes: substitute on the mapping and name the column whose value replaces a repeated or missing barcode (for example the client's own asset ID); the result lists each barcode that was changed. A class set to require a barcode refuses a row with none. Condition is a number from 1 to 5, 1 the best; any other value is a row error.

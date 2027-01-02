@@ -1,0 +1,58 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Outstanding from import - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Outstanding from import" %}
+<h1>Outstanding from import {% help_icon "import-register.outstanding-from-import" %}</h1>
+{% if not site %}
+{% if sites %}<p>Choose a site. These rows were imported but are not assets yet.</p>
+<ul id="held-sites">{% for s in sites %}<li><a href="?site={{ s.pk }}">{{ s.code }} {{ s.name }}</a>: {{ s.held_count }} row(s)</li>{% endfor %}</ul>
+{% else %}<p>Nothing is outstanding from an import.</p>{% endif %}
+{% else %}
+<p>{{ site.code }} {{ site.name }}. These rows are not assets yet: they appear in no register, report, round or count until you assign them.</p>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+<form method="get" id="held-filters">
+  <input type="hidden" name="site" value="{{ site.pk }}">
+  <label>Run <select name="run"><option value="">All</option>{% for r in runs %}<option value="{{ r.pk }}"{% if r.pk == filters.run %} selected{% endif %}>#{{ r.pk }} {{ r.file_name }}</option>{% endfor %}</select></label>
+  <label>Open <select name="kind"><option value="">Anything</option>{% for k, label in kinds %}<option value="{{ k }}"{% if k == filters.kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Subsystem as typed <input name="subsystem" value="{{ filters.subsystem }}"></label>
+  <label>Class as typed <input name="class_text" value="{{ filters.class_text }}"></label>
+  <label>Search <input name="q" value="{{ filters.q }}"></label>
+  <button class="btn" type="submit">Filter</button>
+</form>
+<form method="post" id="held-form">{% csrf_token %}
+<input type="hidden" name="site" value="{{ site.pk }}">
+<input type="hidden" name="run" value="{{ filters.run|default_if_none:'' }}">
+<input type="hidden" name="kind" value="{{ filters.kind }}">
+<input type="hidden" name="subsystem" value="{{ filters.subsystem }}">
+<input type="hidden" name="class_text" value="{{ filters.class_text }}">
+<input type="hidden" name="q" value="{{ filters.q }}">
+<p>{{ rows|length }} row(s) shown. <label><input type="checkbox" id="tick-all" data-tick-all> Tick all shown</label></p>
+<table class="grid" id="held-rows"><thead><tr><th>Tick</th><th>Run</th><th>Row</th><th>Location</th><th>Subsystem as typed</th><th>Class as typed</th><th>Description</th><th>Make</th><th>Model</th><th>Barcode</th><th>Serial</th><th>What is open</th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td><input type="checkbox" name="rows" value="{{ r.pk }}" aria-label="Tick row {{ r.number }}"{% if r.pk in ticked %} checked{% endif %}></td>
+  <td>#{{ r.run_id }}</td><td class="num">{{ r.number }}</td><td>{{ r.location }}</td><td>{{ r.subsystem_text }}</td><td>{{ r.class_text }}</td>
+  <td>{{ r.description }}</td><td>{{ r.make }}</td><td>{{ r.model_text }}</td><td>{{ r.barcode }}</td><td>{{ r.serial }}</td>
+  <td>{% for a in r.open_answers %}{{ a.label }}{% if not forloop.last %}; {% endif %}{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="12">No held rows match.</td></tr>{% endfor %}
+</tbody></table>
+{% if rows %}
+<h2>Assign the ticked rows</h2>
+<p>Choose the class the ticked rows are, or create one, then assign. Rows still open for another reason stay in the list.</p>
+<p>{% include "register_import/_class_picker.html" with p=picker %}</p>
+{{ class_map|json_script:"class-map" }}
+{% if can_create_class %}<p>Or create a class: <input name="new_name" value="{{ choice.new_name }}" aria-label="New class name">
+  <select name="new_group" aria-label="Group of the new class"><option value="">Group...</option>{% for gid, path in groups %}<option value="{{ gid }}"{% if gid == choice.new_group %} selected{% endif %}>{{ path }}</option>{% endfor %}</select></p>{% endif %}
+{% if list_fields %}<p>List value: <select name="item" aria-label="Item to use"><option value="">Item...</option>{% for label, key, items in list_fields %}<optgroup label="{{ label }}">{% for v in items %}<option value="{{ key }}|{{ v }}">{{ v }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+  {% if can_add_item %}<label><input type="checkbox" name="add_item"> or add the value to its list</label>{% endif %}</p>{% endif %}
+<p><label><input type="checkbox" name="remember"> Remember this answer (saves an alias for the text in the file)</label></p>
+<button type="submit" name="do" value="assign" class="btn btn-primary">Assign and import</button>
+<h2>Discard</h2>
+<p><input name="reason" aria-label="Reason for discarding" placeholder="Reason"> <button type="submit" name="do" value="discard" class="btn">Discard ticked rows</button></p>
+{% endif %}
+</form>
+<script src="/static/core/class_picker.js"></script>
+<script src="/static/core/held_rows.js"></script>
+{% endif %}
+</div>
+{% endblock %}

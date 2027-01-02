@@ -155,7 +155,7 @@ def test_preview_import_result_and_undo(client, world):
     page = client.get(url).content.decode()
     assert "Assets to create: 1" in page and "Rows with errors: 1" in page and "Level 1 is blank." in page
     blocked = client.post(url, {"action": "import"})
-    assert b"Resolve every open question" in blocked.content and Asset.objects.count() == 0
+    assert b"Fix every row error" in blocked.content and Asset.objects.count() == 0
     done = client.post(url, {"action": "import", "skip_errors": "on"})
     assert done.status_code == 302 and done["Location"] == f"/register-import/{run.pk}/"
     run.refresh_from_db()

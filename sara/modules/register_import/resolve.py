@@ -22,7 +22,8 @@ from django.core.exceptions import ValidationError
 
 from sara.core.fields import ValueCleaner
 from sara.core.models import (
-    AssetClass, AssetClassAlias, ClassGroup, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias,
+    AssetClass, AssetClassAlias, ClassGroup, ClassPairAlias, ClientClassCode, Field, Location, Manufacturer,
+    ManufacturerAlias,
 )
 
 from .models import LEVELS, ImportAlias
@@ -66,6 +67,8 @@ class PlannedRow:
     barcode_old: str = ""  # substitute mode: the barcode as it was in the file (trimmed)
     barcode_new: str = ""  # substitute mode: the barcode the asset gets
     substitute: str = ""  # substitute mode: the value of the substitute column on this row
+    held: list = field(default_factory=list)  # open answers (4a11): dicts kind, key, label; the row is held back
+    raw: dict = field(default_factory=dict)  # field role -> the text in the file (display columns of held rows)
 
 
 @dataclass
@@ -100,6 +103,26 @@ class Plan:
         return bool(self.pending_classes or self.pending_items or self.pending_subsystems or self.answer_errors)
 
     @property
+    def importable(self) -> list:
+        """Rows that become assets now: no row error and no open answer (4a11)."""
+        return [r for r in self.kept if not r.held]
+
+    @property
+    def held_rows(self) -> list:
+        """Rows with an open answer and no row error: stored on the run and assigned later (4a11 A1)."""
+        return [r for r in self.kept if r.held]
+
+    @property
+    def held_reasons(self) -> list:
+        """(label, rows) for each open answer that holds rows back."""
+        counts = {}
+        for r in self.held_rows:
+            for h in r.held:
+                slot = counts.setdefault((h["kind"], h["key"]), [h["label"], 0])
+                slot[1] += 1
+        return [tuple(v) for v in counts.values()]
+
+    @property
     def error_rows(self) -> list:
         return [r for r in self.rows if r.errors]
 
@@ -109,7 +132,8 @@ class Plan:
 
     @property
     def can_import(self) -> bool:
-        if self.unresolved or not self.kept:
+        # open answers no longer block: their rows are held (4a11); an answer that cannot be carried out still does
+        if self.answer_errors or not self.kept:
             return False
         return self.skip_errors or not self.error_rows
 
@@ -143,6 +167,8 @@ class _World:
         self.classes = list(AssetClass.objects.select_related("group"))
         self.class_by_id = {c.pk: c for c in self.classes}
         self.class_aliases = {a.alias.strip().lower(): a.asset_class_id for a in AssetClassAlias.objects.all()}
+        self.pair_aliases = {(a.subsystem_text.strip().lower(), a.class_text.strip().lower()): a.asset_class_id
+                             for a in ClassPairAlias.objects.all()}
         self.list_aliases = {
             (a.field_key, a.source_text.strip().lower()): a.target
             for a in ImportAlias.objects.filter(mapping=mapping, kind=ImportAlias.Kind.LIST_VALUE)
@@ -214,10 +240,12 @@ class _World:
         return wanted in self._retired[fld.pk]
 
 
-def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_errors: bool = False) -> Plan:
+def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_errors: bool = False,
+            earlier_held: dict | None = None) -> Plan:
     """Read every row of `sheet` through `mapping` for `site`; `answers` are the resolve-step answers so far."""
     answers = answers or {}
     world = _World(mapping, site)
+    world.held_before = earlier_held or {}
     plan = Plan(skip_errors=skip_errors)
     targets = {}  # target -> heading (single targets)
     field_headings = {}  # key -> heading
@@ -257,7 +285,7 @@ def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_e
         plan.errors.extend(planned.errors)
     plan.kept = [r for r in plan.rows if not r.errors]
     if world.substitute:
-        plan.barcode_changes = [(r.number, r.barcode_old, r.barcode_new) for r in plan.kept
+        plan.barcode_changes = [(r.number, r.barcode_old, r.barcode_new) for r in plan.importable
                                 if r.barcode_old != r.barcode_new]
     plan.pending_subsystems = list(world.pending_subsystems.values())
     _aggregate(world, plan, pending_classes, pending_items, new_classes, new_items, new_makes, new_codes, answers)
@@ -277,9 +305,19 @@ def _unknown_subsystem(world, sub_text, answers):
     return None
 
 
+def _held_class(sub_text, class_text, key):
+    where = f" under '{sub_text.strip()}'" if sub_text and sub_text.strip() else ""
+    return {"kind": "class", "key": key, "label": f"Class '{class_text.strip()}'{where} is not known"}
+
+
 def _group_ids_for(world, subsystem_text):
     root = world.roots.get((subsystem_text or "").strip().lower())
     return [g.pk for g in groups_under(root)]
+
+
+def squash(text):
+    """Trim and collapse repeated spaces, for matching makes and classes."""
+    return " ".join(text.split())
 
 
 def _row(world, plan, p, row, targets, field_headings, answers, pending_classes, pending_items,
@@ -288,7 +326,10 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
 
     def get(target):
         heading = targets.get(target)
-        return cells.get(heading) if heading else None
+        value = cells.get(heading) if heading else None
+        if target in ("class", "subsystem") and isinstance(value, str):
+            value = squash(value)  # 'Ethernet  Directr ' matches 'Ethernet Directr' (4a11 C3)
+        return value
 
     def err(heading, message):
         p.errors.append(RowError(p.number, heading, message))
@@ -315,18 +356,23 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
     waiting = False  # the subsystem text is not known yet and waits for an answer
     if sub_text is not None:
         root = world.roots.get(sub_text.strip().lower())
-        if root is None and class_text is not None and class_text.strip().lower() not in world.class_aliases:
+        pair = (sub_text.strip().lower(), (class_text or "").strip().lower())
+        if root is None and class_text is not None and pair not in world.pair_aliases \
+                and class_text.strip().lower() not in world.class_aliases:
             root = _unknown_subsystem(world, sub_text, answers)
             if root is None:
                 entry = world.pending_subsystems.setdefault(
                     sub_text.strip().lower(), {"key": sub_text.strip().lower(), "name": sub_text.strip(), "rows": 0})
                 entry["rows"] += 1
                 waiting = True
+                p.held.append({"kind": "subsystem", "key": sub_text.strip().lower(),
+                               "label": f"Subsystem '{sub_text.strip()}' is not known"})
     if class_text is None:
         err(class_heading, "Class is blank.")
     else:
         p.class_name = class_text
-        aliased = world.class_aliases.get(class_text.strip().lower())
+        aliased = world.pair_aliases.get(((sub_text or "").strip().lower(), class_text.strip().lower())) \
+            or world.class_aliases.get(class_text.strip().lower())
         if aliased is not None:
             cls = world.class_by_id[aliased]
         elif waiting:
@@ -367,9 +413,11 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
                     else:
                         _pending_class(pending_classes, key, sub_text, class_text, world, root)
                         pending_classes[key]["rows"] += 1
+                        p.held.append(_held_class(sub_text, class_text, key))
                 else:
                     entry = _pending_class(pending_classes, key, sub_text, class_text, world, root)
                     entry["rows"] += 1
+                    p.held.append(_held_class(sub_text, class_text, key))
     p.cls = cls
     if cls is not None:
         p.class_name = cls.name
@@ -417,6 +465,8 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
         if fld is None:
             err(heading, f"Field '{key}' is not active.")
             continue
+        if fld.role:
+            p.raw[fld.role] = str(value).strip()
         if world.substitute and fld.role == Field.Role.BARCODE:
             p.barcode_old = str(value).strip()  # settled for the whole file in _substitute_barcodes (brief 12.3)
         if cls is None:
@@ -439,6 +489,12 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
             unique_seen[ukey] = p.number
         values[key] = resolved
     p.values = values
+    for role in ("barcode", "site_ref"):  # a re-upload must not duplicate a row an earlier run still holds (4a11 A4)
+        seen = world.held_before.get((role, p.raw.get(role, "").lower())) if p.raw.get(role) else None
+        if seen:
+            err(next((h for k, h in field_headings.items() if getattr(world.fields.get(k), "role", "") == role), role),
+                f"Already held from run #{seen[0]} row {seen[1]} "
+                                              f"({role.replace('_', ' ')} {p.raw[role]}); assign or discard it there.")
     if not world.substitute and cls is not None and cls.container and not str(_barcode(world, values)).strip():
         err(targets_barcode_heading(world, field_headings), "A container needs a barcode.")
 
@@ -454,7 +510,8 @@ def _substitute_barcodes(world, plan, field_headings):
         return
     heading = targets_barcode_heading(world, field_headings)
     sub_heading = world.mapping.substitute_column
-    rows = [r for r in plan.rows if not r.errors and r.cls is not None and world.cleaner.applies(fld, r.cls)]
+    rows = [r for r in plan.rows if not r.errors and not r.held and r.cls is not None
+            and world.cleaner.applies(fld, r.cls)]
     groups = {}
     for r in rows:
         if r.barcode_old:
@@ -526,13 +583,25 @@ def _field_value(world, plan, p, fld, heading, value, answers, pending_items, ne
         p.errors.append(RowError(p.number, heading, message))
 
     if fld.type == Field.Type.LIST and fld.role == Field.Role.MANUFACTURER:
+        value = squash(value)
         canonical = world.cleaner.manufacturer(value)
         if canonical is not None:
             return canonical
-        answer = answers.get("manufacturers", {}).get(value.strip().lower())
+        key = value.lower()
+        answer = answers.get("manufacturers", {}).get(key)
         if answer and answer.get("action") == "use" and answer.get("manufacturer_id") in world.make_ids:
             return world.make_ids[answer["manufacturer_id"]].name
-        key = value.strip().lower()
+        if answer and answer.get("action") == "alias_of_new":  # 'Senstrar' is an alias of the new name 'Senstar'
+            target = answer.get("target_key", "")
+            other = answers.get("manufacturers", {}).get(target)
+            if target != key and not (other and other.get("action") == "alias_of_new"):
+                entry = new_makes.setdefault(target, {"key": target, "name": answer.get("target_name") or target,
+                                                      "rows": 0})
+                entry["rows"] += 1
+                entry.setdefault("aliases", [])
+                if value not in entry["aliases"]:
+                    entry["aliases"].append(value)
+                return entry["name"]
         entry = new_makes.setdefault(key, {"key": key, "name": value, "rows": 0})
         entry["rows"] += 1
         return value
@@ -563,6 +632,8 @@ def _field_value(world, plan, p, fld, heading, value, answers, pending_items, ne
             "value": value, "rows": 0,
         })
         entry["rows"] += 1
+        p.held.append({"kind": "list_value", "key": key,
+                       "label": f"{fld.label} '{value.strip()}' is not in the list {fld.value_list.name}"})
         return None
     return _clean_one(world, p, fld, heading, value)
 
@@ -580,7 +651,7 @@ def _clean_one(world, p, fld, heading, value):
 def _aggregate(world, plan, pending_classes, pending_items, new_classes, new_items, new_makes, new_codes, answers):
     plan.pending_classes = list(pending_classes.values())
     plan.pending_items = list(pending_items.values())
-    kept_rows = plan.kept
+    kept_rows = plan.importable
     # answers that cannot be carried out
     for entry in new_classes.values():
         group = world.groups[entry["group_id"]]

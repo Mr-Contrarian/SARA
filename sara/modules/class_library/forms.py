@@ -3,7 +3,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from sara.core.models import AssetClass, AssetClassAlias
+from sara.core.models import AssetClass, AssetClassAlias, ClassPairAlias
 
 
 class AssetClassPanelForm(forms.ModelForm):
@@ -14,6 +14,11 @@ class AssetClassPanelForm(forms.ModelForm):
         help_text="Other names this class goes by in imported files, one per line.",
     )
 
+    remove_pair_aliases = forms.ModelMultipleChoiceField(
+        queryset=ClassPairAlias.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
+        label="Import aliases (subsystem / class as typed)",
+        help_text="Saved from imports for one subsystem text. Tick one to remove it.")
+
     class Meta:
         model = AssetClass
         fields = ["name", "requires_barcode", "container", "billable", "rate_variant_required"]
@@ -22,6 +27,12 @@ class AssetClassPanelForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.fields["aliases"].initial = "\n".join(self.instance.alias_list)
+            pairs = self.instance.pair_aliases.all()
+            self.fields["remove_pair_aliases"].queryset = pairs
+            if not pairs:
+                del self.fields["remove_pair_aliases"]
+        else:
+            del self.fields["remove_pair_aliases"]
 
     def clean_aliases(self):
         texts = []
@@ -46,6 +57,8 @@ class AssetClassPanelForm(forms.ModelForm):
     def save(self, commit=True):
         obj = super().save(commit=commit)
         if commit:
+            for pair in self.cleaned_data.get("remove_pair_aliases") or []:
+                pair.delete()
             wanted = self.cleaned_data["aliases"]
             keep = {t.lower() for t in wanted}
             for alias in obj.aliases.all():

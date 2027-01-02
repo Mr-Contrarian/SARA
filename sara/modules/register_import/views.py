@@ -19,8 +19,8 @@ from sara.core.models import AssetClass, ClassGroup, Field, Manufacturer, Site
 from sara.core.roles import require_perm
 from sara.core.templatetags.shell import badge
 
-from . import importer, mapping as mp, reader
-from .models import ImportRun
+from . import importer, mapping as mp, picker, reader
+from .models import HeldRow, ImportRun
 from .resolve import groups_under
 from .screens import RUN_LIST, register_all
 
@@ -227,7 +227,7 @@ def run_map(request, pk):
 
 # ---- resolve ----
 
-def _apply_answers(request, run) -> list[str]:
+def _apply_answers(request, run, quiet=False) -> list[str]:
     """Merge the posted answers into run.answers. Returns the messages of the answers that were refused."""
     post, user = request.POST, request.user
     answers = {k: dict(v) for k, v in (run.answers or {}).items()}
@@ -285,14 +285,34 @@ def _apply_answers(request, run) -> list[str]:
                 problems.append(NO_CREATE_SUBSYSTEM)
                 continue
             answers.setdefault("subsystems", {})[key] = {"action": "create", "name": text.strip(), "text": text}
-    for k in range(_int(post.get("n_makes"), 0)):
-        key, text = post.get(f"m{k}_key", ""), post.get(f"m{k}_text", "")
-        make = Manufacturer.objects.filter(pk=_int(post.get(f"m{k}_make"), 0)).first()
+    count = _int(post.get("n_makes"), 0)
+    rows = [(post.get(f"m{k}_key", ""), post.get(f"m{k}_text", ""), post.get(f"m{k}_make", "")) for k in range(count)]
+    names = {key: text for key, text, _ in rows}
+    chosen = {key: choice[2:] for key, _, choice in rows if choice.startswith("n:")}
+    kept = {k: a.get("target_key") for k, a in (answers.get("manufacturers") or {}).items()
+            if a.get("action") == "alias_of_new" and k not in names}  # answered on an earlier visit
+    chosen.update(kept)
+    for key, text, choice in rows:
+        if not key or not choice.startswith("n:"):
+            continue
+        target = choice[2:]
+        if target == key or target not in names:
+            problems.append(f"'{text}' cannot be an alias of itself.")
+        elif target in chosen or key in chosen.values():  # a chain: an alias of a name that is itself an alias
+            problems.append(f"'{text}' and '{names.get(target, target)}' form a chain of aliases; "
+                            "point both at the one correct name.")
+        else:
+            answers.setdefault("manufacturers", {})[key] = {
+                "action": "alias_of_new", "target_key": target, "target_name": names[target], "text": text}
+    for key, text, choice in rows:
+        if choice.startswith("n:"):
+            continue
+        make = Manufacturer.objects.filter(pk=_int(choice, 0)).first()
         if key and make is not None:
             answers.setdefault("manufacturers", {})[key] = {"action": "use", "manufacturer_id": make.pk, "text": text}
     run.answers = answers
     run.save(update_fields=["answers", "updated_at"])
-    return problems
+    return [] if quiet else problems
 
 
 def _answered(run):
@@ -329,10 +349,13 @@ def run_resolve(request, pk):
         return back
     if run.mapping_id is None:
         return redirect("register_import:map", run.pk)
-    problems = []
+    problems, posted = [], {}
+    picking = request.method == "POST" and request.POST.get("pick")
     if request.method == "POST":
-        problems = _apply_answers(request, run)
-        if not problems:
+        problems = _apply_answers(request, run, quiet=bool(picking))
+        if picking:  # no-script "Show classes": keep what was chosen and fill that row's class list
+            posted = {k: v for k, v in request.POST.items() if k.endswith(("_action", "_sub", "_class"))}
+        elif not problems:
             return redirect("register_import:preview" if request.POST.get("next") else "register_import:resolve", run.pk)
     try:
         _, plan = importer.plan_for(run)
@@ -340,18 +363,20 @@ def run_resolve(request, pk):
         return _page(request, run, "resolve", "register_import/resolve.html", error=exc.messages[0], plan=None)
     groups = {g.pk: g for g in groups_under(None)}
     groups.update({e["group_id"]: ClassGroup(name=e["name"]) for e in plan.new_subsystems})  # not made yet
+    subsystems_all, by_sub = picker.class_map()
     pending_classes = [{
         **entry,
-        "classes": AssetClass.objects.filter(group_id__in=entry["group_ids"]).select_related("group").order_by(
-            "group__name", "name"),
+        "picker": picker.picker_context(subsystems_all, by_sub, f"c{i}", _int(posted.get(f"c{i}_sub")) or None,
+                                        _int(posted.get(f"c{i}_class")) or None),
+        "action": posted.get(f"c{i}_action", ""),
         "groups": [(gid, groups[gid].path()) for gid in entry["group_ids"] if gid in groups],
-    } for entry in plan.pending_classes]
+    } for i, entry in enumerate(plan.pending_classes)]
     pending_items = [{
         **entry, "items": Field.objects.select_related("value_list").get(key=entry["field_key"]).value_list.current_items(),
     } for entry in plan.pending_items]
     return _page(
         request, run, "resolve", "register_import/resolve.html", plan=plan, error="", problems=problems,
-        pending_classes=pending_classes, pending_items=pending_items, manufacturers=Manufacturer.objects.order_by("name"),
+        pending_classes=pending_classes, class_map=by_sub, pending_items=pending_items, manufacturers=Manufacturer.objects.order_by("name"),
         can_create_class=request.user.has_perm("core.add_assetclass"),
         class_apply=[("use", "Use class")] + ([("create", "Create class")] if request.user.has_perm("core.add_assetclass") else []),
         item_apply=[("use", "Use item")] + ([("add", "Add to the list")] if request.user.has_perm("core.add_valuelistitem") else []),
@@ -406,8 +431,10 @@ def run_detail(request, pk):
     can_undo = imported and importer.can_undo(run)
     return _page(
         request, run, "result", "register_import/result.html", counts=run.counts or {}, can_undo=can_undo,
-        undo_refused=imported and not can_undo, refused_message=importer.REFUSED_UNDO,
+        undo_refused=imported and not can_undo,
+        refused_message=importer.REFUSED_UNDO_HELD if imported and importer._assigned_held(run) else importer.REFUSED_UNDO,
         has_barcode_changes=bool(run.barcode_changes), has_skipped=bool(run.skipped_rows),
+        held_now=run.held_rows.filter(state=HeldRow.State.HELD).count() if (run.counts or {}).get("held") else 0,
         assets_url=reverse("assets") + f"?site={run.site_id}")
 
 

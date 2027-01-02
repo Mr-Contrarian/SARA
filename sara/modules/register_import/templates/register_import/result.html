@@ -16,6 +16,7 @@
   <li>Manufacturers added: {{ counts.manufacturers|default:0 }}</li>
   <li>New codes: {{ counts.codes|default:0 }}</li>
   <li>Barcodes changed: {{ run.barcode_changes|length }}</li>
+  {% if counts.held %}<li>Held for assignment: {{ held_now }}{% if held_url %} <a href="{{ held_url }}">Outstanding from import</a>{% endif %}</li>{% endif %}
 </ul>
 <div class="page-actions">
   {% if has_skipped %}<a class="btn" href="{% url 'register_import:skipped' run.pk %}">Download skipped rows</a>{% endif %}

@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from . import filterbar, lists, manufacturers, screens
-from .models import Manufacturer
+from .models import Manufacturer, ManufacturerAlias
 from .roles import require_perm
 from .screens import Column, ListScreen
 
@@ -28,7 +28,8 @@ MANUFACTURERS = ListScreen(
             '<span class="tag">Needs review</span> <input type="checkbox" name="ids" value="{}" form="review-form" '
             'aria-label="Select {}">', o.pk, o.name) if o.needs_review else "",
         "actions": lambda o: format_html(
-            '<a href="{}">Merge into...</a>{}', reverse("manufacturer_merge", args=[o.pk]),
+            '<a href="{}">Add alias</a> <a href="{}">Merge into...</a>{}', reverse("manufacturer_alias", args=[o.pk]),
+            reverse("manufacturer_merge", args=[o.pk]),
             format_html(' <button type="submit" form="review-form" name="ids" value="{}" class="btn btn-small">'
                         "Mark reviewed</button>", o.pk) if o.needs_review else ""),
     },
@@ -108,3 +109,20 @@ def manufacturer_merge(request, pk):
         messages.error(request, "Choose the make to merge into.")
     return _page(request, f"Merge {m.name}", "merge", m, candidates=candidates, target=target, count=count,
                  remember=request.method != "POST" or request.POST.get("remember") == "on")
+
+
+@require_perm("core.change_manufacturer")
+def manufacturer_alias(request, pk):
+    """Add one alias to a make (4a11 C2): not another make's name or alias. Merge stays as it is."""
+    m = get_object_or_404(Manufacturer, pk=pk)
+    text = ""
+    if request.method == "POST":
+        text = " ".join(request.POST.get("alias", "").split())
+        try:
+            ManufacturerAlias(manufacturer=m, alias=text).save()
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+        else:
+            messages.success(request, f"{text} is now an alias of {m.name}.")
+            return redirect("manufacturers")
+    return _page(request, f"Add alias to {m.name}", "alias", m, value=text, count=manufacturers.asset_count(m))

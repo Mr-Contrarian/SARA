@@ -10,15 +10,17 @@
 {% if plan %}
 {% for w in plan.warnings %}<p class="notice">{{ w }}</p>{% endfor %}
 {% for e in plan.answer_errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
-{% if plan.unresolved %}<p class="errorlist" role="alert">Some values are not resolved. <a href="{% url 'register_import:resolve' run.pk %}">Go back to Resolve</a>.</p>{% endif %}
+{% if plan.held_rows %}<p class="notice" role="status">{{ plan.held_rows|length }} row(s) will be held back for assignment after the import. <a href="{% url 'register_import:resolve' run.pk %}">Answer them in Resolve</a> to import them now.</p>{% endif %}
 <ul>
   <li>Rows read: {{ plan.rows_read }}</li>
   <li>Blank rows skipped: {{ plan.blank_skipped }}</li>
-  <li>Assets to create: {{ plan.kept|length }}</li>
+  <li>Assets to create: {{ plan.importable|length }}</li>
+  <li>Rows held for assignment: {{ plan.held_rows|length }}</li>
   <li>Rows with errors: {{ plan.error_rows|length }}</li>
   <li>New locations: {{ plan.new_locations|length }}</li>
   <li>Barcodes changed: {{ plan.barcode_changes|length }}</li>
 </ul>
+{% if plan.held_reasons %}<h2>Rows held back</h2><ul id="held-reasons">{% for label, n in plan.held_reasons %}<li>{{ label }}: {{ n }} row(s)</li>{% endfor %}</ul>{% endif %}
 {% if plan.assets_by_class %}<h2>Assets by subsystem and class</h2>
 <table class="grid"><thead><tr><th>Subsystem</th><th>Class</th><th class="num">Assets</th></tr></thead><tbody>
 {% for s, c, n in plan.assets_by_class %}<tr><td>{{ s }}</td><td>{{ c }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</tbody></table>{% endif %}

@@ -147,3 +147,39 @@ class ImportRun(Timestamped):
 
     def __str__(self):
         return f"{self.file_name} -> {self.site.code} ({self.status})"
+
+
+class HeldRow(Timestamped):
+    """A row of an imported file that waits for an answer (subsystem, class or list value) before it becomes an
+    asset (stage 4a11 A2). It is not an asset: no register, report, round, billing or count reads this table."""
+
+    class State(models.TextChoices):
+        HELD = "held", "Held"
+        ASSIGNED = "assigned", "Assigned"
+        DISCARDED = "discarded", "Discarded"
+
+    run = models.ForeignKey(ImportRun, on_delete=models.CASCADE, related_name="held_rows")
+    number = models.PositiveIntegerField(help_text="The row number in the sheet.")
+    cells = models.JSONField(default=dict, help_text="The row as read: heading -> text (values only).")
+    resolved = models.JSONField(default=dict, blank=True, help_text="Location path, subsystem, make, resolved values.")
+    open_answers = models.JSONField(default=list, blank=True, help_text="What is open: dicts kind, key, label.")
+    location = models.CharField(max_length=420, blank=True, default="")
+    subsystem_text = models.CharField(max_length=300, blank=True, default="")
+    class_text = models.CharField(max_length=300, blank=True, default="")
+    description = models.CharField(max_length=500, blank=True, default="")
+    make = models.CharField(max_length=300, blank=True, default="")
+    model_text = models.CharField(max_length=300, blank=True, default="")
+    barcode = models.CharField(max_length=300, blank=True, default="")
+    serial = models.CharField(max_length=300, blank=True, default="")
+    site_ref = models.CharField(max_length=300, blank=True, default="")
+    state = models.CharField(max_length=10, choices=State.choices, default=State.HELD, db_index=True)
+    asset_id_made = models.PositiveIntegerField(null=True, blank=True, help_text="The asset an assignment made.")
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    discard_reason = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        ordering = ["run_id", "number"]
+        constraints = [models.UniqueConstraint(fields=["run", "number"], name="uniq_held_row_number")]
+
+    def __str__(self):
+        return f"row {self.number} of run {self.run_id} ({self.state})"

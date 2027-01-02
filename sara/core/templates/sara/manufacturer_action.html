@@ -5,7 +5,13 @@
 {% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
 <div class="page-head"><h1>{{ title }} {% help_icon "manufacturers.using-the-manufacturers-screen" %}</h1></div>
 {% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
-{% if mode == "rename" %}
+{% if mode == "alias" %}
+<p>An alias is another spelling that means {{ manufacturer.name }}: imports and entries using it land on this make.</p>
+<form method="post">{% csrf_token %}
+  <label>Alias <input type="text" name="alias" value="{{ value }}" maxlength="150"></label>
+  <button type="submit" class="btn btn-primary">Add alias</button>
+</form>
+{% elif mode == "rename" %}
 <p>{{ count }} asset(s) carry this make. Their make changes with the name, and the old spelling is kept as an alias.</p>
 <form method="post">{% csrf_token %}
   <label>Correct spelling <input type="text" name="name" value="{{ value }}" maxlength="150"></label>
