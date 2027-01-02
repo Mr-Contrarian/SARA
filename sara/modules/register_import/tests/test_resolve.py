@@ -83,13 +83,14 @@ def test_class_alias_answers_first(world):
     assert plan.rows[0].class_id == world["cam"].pk and not plan.pending_classes
 
 
-def test_unknown_class_is_listed_once_with_row_count_and_blocks_import(world):
+def test_unknown_class_is_listed_once_with_row_count_and_holds_its_rows(world):
     plan = run(world, [row(cls="Dom camera"), row(cls="dom CAMERA"), row(b="B2", cls="Dom camera")])
     assert len(plan.pending_classes) == 1
     pending = plan.pending_classes[0]
     assert pending["rows"] == 3 and pending["subsystem"] == "CCTV" and pending["name"] == "Dom camera"
     assert world["root"].pk in pending["group_ids"]
-    assert plan.unresolved and not plan.can_import
+    assert plan.unresolved and plan.can_import  # the import stores the held rows
+    assert len(plan.held_rows) == 3 and not plan.importable
 
 
 def test_use_class_answer_resolves_the_pair(world):
@@ -128,7 +129,7 @@ def test_create_class_that_already_exists_is_an_answer_error(world):
 def test_subsystem_value_that_is_not_a_top_level_group_waits_for_an_answer(world):
     plan = run(world, [row(sub="Nope")])
     assert plan.errors == [] and plan.pending_subsystems == [{"key": "nope", "name": "Nope", "rows": 1}]
-    assert plan.pending_classes == [] and plan.unresolved and not plan.can_import
+    assert plan.pending_classes == [] and plan.unresolved and len(plan.held_rows) == 1
 
 
 def test_class_in_more_than_one_group_of_the_subsystem(world):
@@ -181,7 +182,8 @@ def test_list_value_not_found_is_listed_once_per_field_and_value(world):
     assert len(plan.pending_items) == 1
     item = plan.pending_items[0]
     assert (item["field_key"], item["value"], item["rows"]) == ("condition", "Excellent", 2)
-    assert not plan.can_import
+    assert len(plan.held_rows) == 2 and [r.number for r in plan.importable] == [4]
+    assert plan.can_import  # the row with a known value is imported; the others are held
 
 
 def test_list_value_matches_case_insensitively_to_the_stored_item(world):

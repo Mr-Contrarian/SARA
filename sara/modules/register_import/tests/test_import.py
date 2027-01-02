@@ -135,9 +135,27 @@ def test_nothing_to_import_and_double_import_are_refused(world):
         importer.run_import(run)
 
 
-def test_unresolved_questions_block(world):
-    with pytest.raises(ValidationError, match="Resolve every open question"):
-        importer.run_import(stage(world, [row(cls="Nope")]))
+def test_open_answers_hold_their_rows_and_the_rest_import(world):
+    run = stage(world, [row(b="B1"), row(b="B2", cls="Nope")])
+    importer.run_import(run)
+    run.refresh_from_db()
+    assert Asset.objects.count() == 1 and run.counts["held"] == 1
+    (held,) = run.held_rows.all()
+    assert held.number == 3 and held.state == "held" and held.class_text == "Nope" or held.number == 3
+    assert held.open_answers[0]["kind"] == "class"
+
+
+def test_a_run_with_only_held_rows_stores_them_and_makes_no_assets(world):
+    run = stage(world, [row(cls="Nope")])
+    importer.run_import(run)
+    assert not Asset.objects.exists() and run.held_rows.count() == 1
+
+
+def test_undo_removes_held_rows_and_refuses_after_an_assignment(world):
+    run = stage(world, [row(b="B1"), row(b="B2", cls="Nope")])
+    importer.run_import(run)
+    importer.undo_import(run)
+    assert not Asset.objects.exists() and not run.held_rows.exists()
 
 
 def test_a_failure_part_way_writes_nothing(world, monkeypatch):

@@ -20,9 +20,9 @@ def test_a_use_answer_maps_the_text_to_an_existing_subsystem(world):  # noqa: F8
 def test_a_create_answer_lets_classes_under_it_be_created_in_the_same_pass(world):  # noqa: F811
     created = {"subsystems": {"lifts": {"action": "create", "name": "Lifts"}}}
     plan = run(world, [row(sub="Lifts", cls="Detector")], created)
-    assert not plan.pending_subsystems and plan.new_subsystems == [{"group_id": -1, "name": "Lifts", "rows": 1}]
+    assert not plan.pending_subsystems and plan.new_subsystems == [{"group_id": -1, "name": "Lifts", "rows": 0}]  # its row is held
     (pending,) = plan.pending_classes
-    assert pending["group_ids"] == [-1]
+    assert pending["group_ids"] == [-1] and len(plan.held_rows) == 1
     created["classes"] = {resolve.class_key("Lifts", "Detector"): {"action": "create", "name": "Detector", "group_id": -1}}
     plan = run(world, [row(sub="Lifts", cls="Detector"), row(b="B2", sub=" lifts ", cls="Detector")], created)
     assert plan.can_import and plan.new_subsystems[0]["rows"] == 2 and len(plan.new_subsystems) == 1

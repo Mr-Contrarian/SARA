@@ -20,7 +20,7 @@ from sara.core.roles import require_perm
 from sara.core.templatetags.shell import badge
 
 from . import importer, mapping as mp, reader
-from .models import ImportRun
+from .models import HeldRow, ImportRun
 from .resolve import groups_under
 from .screens import RUN_LIST, register_all
 
@@ -406,8 +406,10 @@ def run_detail(request, pk):
     can_undo = imported and importer.can_undo(run)
     return _page(
         request, run, "result", "register_import/result.html", counts=run.counts or {}, can_undo=can_undo,
-        undo_refused=imported and not can_undo, refused_message=importer.REFUSED_UNDO,
+        undo_refused=imported and not can_undo,
+        refused_message=importer.REFUSED_UNDO_HELD if imported and importer._assigned_held(run) else importer.REFUSED_UNDO,
         has_barcode_changes=bool(run.barcode_changes), has_skipped=bool(run.skipped_rows),
+        held_now=run.held_rows.filter(state=HeldRow.State.HELD).count() if (run.counts or {}).get("held") else 0,
         assets_url=reverse("assets") + f"?site={run.site_id}")
 
 
