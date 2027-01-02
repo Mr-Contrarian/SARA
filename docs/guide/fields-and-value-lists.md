@@ -18,6 +18,8 @@ Choose "applies to groups" and "applies to classes" to limit a field. Leave both
 
 Open Setup, Fields. Each field is a row: label, key, type, value list, the subsystem or group it is limited to, who sees it and whether it is active. Click a label, type, value list, group, audience or active cell to change it; the change saves as you leave the cell and a refused value shows its reason on the cell and keeps the old one (for example a list field with no value list). The key is fixed once the field exists. To add a field, fill the add row at the foot and press Add; the row stays open for the next one. Drag the handle, or use the up and down buttons, to reorder. Leave "only on subsystem or group" empty for a field that applies to every class.
 
+Field order is one distinct sequence. Move a field up or down (or drag it) to change where it shows: in a new report layout, on an asset's record and in the round workbooks' field columns. A new field goes last. Changing the order does not change a layout a client already has; use Reset to default on the report to pick up the new order.
+
 ## Using the value lists screen
 
 Open Setup, Value lists. Each list shows its group, its key (read-only after it is created), how many items it has and whether it is active. Click a name or group to edit it in place; add a list at the foot. Retire takes a list out of use without losing its items; a list nothing refers to can also be deleted. Choose a list's item count to open its items: a flat ordered list with an add row, edit in place, drag to reorder and Retire or Restore. Items are never deleted, only retired. The Groups button opens the value list groups, which are only folders: add, rename, reorder or delete an empty one.

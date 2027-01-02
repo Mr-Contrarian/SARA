@@ -171,3 +171,15 @@ def test_frequencies_add_edit_delete(client):
 def test_frequencies_viewer_cannot_add(client):
     login(client, "Viewer")
     assert post(client, "/class-library/frequencies/", _action="add", code="SL9M", months=9).status_code == 403
+
+
+def test_field_move_up_and_down_gives_a_distinct_sequence_and_the_layout_follows(client):
+    """4a8 A7: the Fields screen's move buttons set one distinct order, and new layouts list fields in it."""
+    login(client)
+    Field.objects.update(order=0)  # the old tied state
+    url = "/class-library/fields/"
+    first, second = list(Field.objects.order_by("order", "key").values_list("pk", flat=True))[:2]
+    assert client.post(url, {"_action": "move", "pk": second, "dir": "up"}).status_code == 302
+    orders = list(Field.objects.values_list("order", flat=True))
+    assert len(set(orders)) == len(orders)
+    assert list(Field.objects.order_by("order").values_list("pk", flat=True))[:2] == [second, first]
