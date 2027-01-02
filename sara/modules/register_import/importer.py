@@ -198,7 +198,10 @@ def _write(site, plan, rows, answers, mapping, user, remember=None):
         last = ValueListItem.objects.filter(value_list_id=fld.value_list_id).aggregate(m=Max("order"))["m"] or 0
         ValueListItem.objects.create(value_list_id=fld.value_list_id, value=entry["value"], order=last + 1)
     for entry in plan.new_manufacturers:
-        Manufacturer.objects.get_or_create(name=entry["name"], defaults={"needs_review": True})
+        made, _ = Manufacturer.objects.get_or_create(name=entry["name"], defaults={"needs_review": True})
+        for text in entry.get("aliases", []):  # names of this file that were answered as aliases of this new name
+            if not ManufacturerAlias.objects.filter(alias__iexact=text).exists() and text.lower() != made.name.lower():
+                ManufacturerAlias.objects.create(manufacturer=made, alias=text)
     for entry in plan.new_codes:  # the client's own codes, new ones only
         if entry["kind"] == "group":
             ClientClassCode.objects.create(

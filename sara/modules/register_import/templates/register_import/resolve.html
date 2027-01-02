@@ -48,10 +48,10 @@
   {% endfor %}</tbody></table>{% endif %}
   {% if plan.new_manufacturers %}<h2>New manufacturers (added on import)</h2>
   {% include "register_import/_apply_all.html" with table="resolve-makes" label="manufacturers" actions=make_apply %}
-  <table class="grid" id="resolve-makes"><thead><tr><th>In the file</th><th>Rows</th><th>Use existing (optional)</th></tr></thead><tbody>
+  <table class="grid" id="resolve-makes"><thead><tr><th>In the file</th><th>Rows</th><th>Is alias of (optional)</th></tr></thead><tbody>
   {% for m in plan.new_manufacturers %}<tr><td>{{ m.name }}<input type="hidden" name="m{{ forloop.counter0 }}_key" value="{{ m.key }}"><input type="hidden" name="m{{ forloop.counter0 }}_text" value="{{ m.name }}"></td>
     <td class="num">{{ m.rows }}</td>
-    <td><select name="m{{ forloop.counter0 }}_make"><option value="">New manufacturer</option>{% for k in manufacturers %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></td></tr>
+    <td><select name="m{{ forloop.counter0 }}_make"><option value="">New manufacturer</option>{% for k in manufacturers %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}{% for o in plan.new_manufacturers %}{% if o.key != m.key %}<option value="n:{{ o.key }}">{{ o.name }} (new in this file)</option>{% endif %}{% endfor %}</select></td></tr>
   {% endfor %}</tbody></table>{% endif %}
   {% if not pending_subsystems and not pending_classes and not pending_items and not plan.new_manufacturers %}<p>Nothing to resolve.</p>{% endif %}
   <button type="submit" class="btn">Save answers</button>

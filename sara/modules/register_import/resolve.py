@@ -315,13 +315,21 @@ def _group_ids_for(world, subsystem_text):
     return [g.pk for g in groups_under(root)]
 
 
+def squash(text):
+    """Trim and collapse repeated spaces, for matching makes and classes."""
+    return " ".join(text.split())
+
+
 def _row(world, plan, p, row, targets, field_headings, answers, pending_classes, pending_items,
          new_classes, new_items, new_makes, new_codes, code_seen, unique_seen):
     cells = row.cells
 
     def get(target):
         heading = targets.get(target)
-        return cells.get(heading) if heading else None
+        value = cells.get(heading) if heading else None
+        if target in ("class", "subsystem") and isinstance(value, str):
+            value = squash(value)  # 'Ethernet  Directr ' matches 'Ethernet Directr' (4a11 C3)
+        return value
 
     def err(heading, message):
         p.errors.append(RowError(p.number, heading, message))
@@ -575,13 +583,25 @@ def _field_value(world, plan, p, fld, heading, value, answers, pending_items, ne
         p.errors.append(RowError(p.number, heading, message))
 
     if fld.type == Field.Type.LIST and fld.role == Field.Role.MANUFACTURER:
+        value = squash(value)
         canonical = world.cleaner.manufacturer(value)
         if canonical is not None:
             return canonical
-        answer = answers.get("manufacturers", {}).get(value.strip().lower())
+        key = value.lower()
+        answer = answers.get("manufacturers", {}).get(key)
         if answer and answer.get("action") == "use" and answer.get("manufacturer_id") in world.make_ids:
             return world.make_ids[answer["manufacturer_id"]].name
-        key = value.strip().lower()
+        if answer and answer.get("action") == "alias_of_new":  # 'Senstrar' is an alias of the new name 'Senstar'
+            target = answer.get("target_key", "")
+            other = answers.get("manufacturers", {}).get(target)
+            if target != key and not (other and other.get("action") == "alias_of_new"):
+                entry = new_makes.setdefault(target, {"key": target, "name": answer.get("target_name") or target,
+                                                      "rows": 0})
+                entry["rows"] += 1
+                entry.setdefault("aliases", [])
+                if value not in entry["aliases"]:
+                    entry["aliases"].append(value)
+                return entry["name"]
         entry = new_makes.setdefault(key, {"key": key, "name": value, "rows": 0})
         entry["rows"] += 1
         return value

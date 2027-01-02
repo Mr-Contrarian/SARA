@@ -285,9 +285,29 @@ def _apply_answers(request, run, quiet=False) -> list[str]:
                 problems.append(NO_CREATE_SUBSYSTEM)
                 continue
             answers.setdefault("subsystems", {})[key] = {"action": "create", "name": text.strip(), "text": text}
-    for k in range(_int(post.get("n_makes"), 0)):
-        key, text = post.get(f"m{k}_key", ""), post.get(f"m{k}_text", "")
-        make = Manufacturer.objects.filter(pk=_int(post.get(f"m{k}_make"), 0)).first()
+    count = _int(post.get("n_makes"), 0)
+    rows = [(post.get(f"m{k}_key", ""), post.get(f"m{k}_text", ""), post.get(f"m{k}_make", "")) for k in range(count)]
+    names = {key: text for key, text, _ in rows}
+    chosen = {key: choice[2:] for key, _, choice in rows if choice.startswith("n:")}
+    kept = {k: a.get("target_key") for k, a in (answers.get("manufacturers") or {}).items()
+            if a.get("action") == "alias_of_new" and k not in names}  # answered on an earlier visit
+    chosen.update(kept)
+    for key, text, choice in rows:
+        if not key or not choice.startswith("n:"):
+            continue
+        target = choice[2:]
+        if target == key or target not in names:
+            problems.append(f"'{text}' cannot be an alias of itself.")
+        elif target in chosen or key in chosen.values():  # a chain: an alias of a name that is itself an alias
+            problems.append(f"'{text}' and '{names.get(target, target)}' form a chain of aliases; "
+                            "point both at the one correct name.")
+        else:
+            answers.setdefault("manufacturers", {})[key] = {
+                "action": "alias_of_new", "target_key": target, "target_name": names[target], "text": text}
+    for key, text, choice in rows:
+        if choice.startswith("n:"):
+            continue
+        make = Manufacturer.objects.filter(pk=_int(choice, 0)).first()
         if key and make is not None:
             answers.setdefault("manufacturers", {})[key] = {"action": "use", "manufacturer_id": make.pk, "text": text}
     run.answers = answers
