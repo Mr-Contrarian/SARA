@@ -41,8 +41,8 @@ def labels(user):
 
 
 def test_reports_menu_comes_from_the_providers(w):
-    assert labels(user_in("Coordinator")) == ["Asset Register", "Assurance Report", "Defect Report", "Billing Report", "Service summary"]
-    assert labels(user_in("Viewer")) == ["Asset Register", "Assurance Report", "Defect Report", "Service summary"]
+    assert labels(user_in("Coordinator")) == ["Asset lookup", "Asset Register", "Assurance Report", "Defect Report", "Billing Report", "Service summary"]
+    assert labels(user_in("Viewer")) == ["Asset lookup", "Asset Register", "Assurance Report", "Defect Report", "Service summary"]
     assert [r["key"] for r in registry.report_menu(user_in("Admin"))] == ["asset_register", "assurance", "defects", "billing", "service_summary"]
 
 

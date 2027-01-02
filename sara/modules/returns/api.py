@@ -1036,3 +1036,12 @@ def accepted_exceptions(round_id: int, kinds) -> list[dict]:
         out.append({"kind": exc.kind, "asset_ref": asset.asset_ref if asset else "",
                     "reason": exc.message.split(": ", 1)[-1]})
     return out
+
+
+def last_result(asset_id: int) -> dict | None:
+    """The asset's latest serviced result {date, result, round_period}, or None when it has never been serviced."""
+    row = (RoundResult.objects.filter(asset_id=asset_id, date_serviced__isnull=False)
+           .select_related("round").order_by("-date_serviced", "-pk").first())
+    if row is None:
+        return None
+    return {"date": row.date_serviced, "result": row.result, "round_period": row.round.period_label}

@@ -1,0 +1,31 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Asset lookup - SARA{% endblock %}
+{% block content %}
+<div class="page-pad lookup">
+<h1>Asset lookup {% help_icon "reports.asset-lookup" %}</h1>
+<form method="get" class="lookup-find" id="lookup-find">
+  <label for="find">Barcode, asset ref, serial or client asset ID</label>
+  <input id="find" name="find" value="{{ find }}" autofocus autocomplete="off" inputmode="text" class="lookup-input">
+  <button class="btn btn-primary">Find</button>
+</form>
+<form method="get" class="lookup-filters" id="lookup-filters">
+  {% for f in filters %}<label>{{ f.label }}
+    <select name="{{ f.name }}" onchange="this.form.submit()"><option value="">(any)</option>{% for v, l in f.choices %}<option value="{{ v }}"{% if v == f.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{% endfor %}
+  <noscript><button class="btn">Show</button></noscript>
+</form>
+{% if note %}<p class="lookup-note" role="status">{{ note }}</p>{% endif %}
+{% if results %}<ul class="lookup-list">{% for r in results %}<li><a href="?asset={{ r.pk }}"><strong>{{ r.location }}</strong> {{ r.class }}{% if r.description %}, {{ r.description }}{% endif %}{% if r.barcode %} <span class="muted">[{{ r.barcode }}]</span>{% endif %}</a></li>{% endfor %}</ul>{% endif %}
+{% if card %}
+<div class="lookup-card" id="lookup-card">
+  <p class="lookup-location" id="lookup-location">{{ card.location_text }}</p>
+  <button type="button" class="btn" id="copy-location" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('lookup-location').innerText)">Copy location</button>
+  <dl class="lookup-fields">{% for h, v in card.fields %}<dt>{{ h }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+  <h2>Open defects</h2>
+  {% if card.defects %}<ul>{% for d in card.defects %}<li>{{ d.severity }}: {{ d.description }} (raised {{ d.raised|date:"j M Y" }})</li>{% endfor %}</ul>{% else %}<p>None.</p>{% endif %}
+  <h2>Last serviced</h2>
+  {% if card.served %}<p>{{ card.served.date|date:"j M Y" }}, {{ card.served.result }}{% if card.work_orders %}. Work orders: {{ card.work_orders|join:", " }}{% endif %}</p>{% else %}<p>Not serviced yet.{% if card.work_orders %} Work orders: {{ card.work_orders|join:", " }}{% endif %}</p>{% endif %}
+  {% if card.record_url %}<p><a href="{{ card.record_url }}">Full asset record</a></p>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

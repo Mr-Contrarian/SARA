@@ -7,7 +7,9 @@ class ReportsConfig(AppConfig):
     verbose_name = "Reports"
     sara_module = {
         "name": "Reports",
-        "menu": [],
+        "menu": [
+            {"section": "reports", "label": "Asset lookup", "url": "reports:lookup", "perm": "core.view_asset"},
+        ],
         "help_pages": ["reports"],
         "report_providers": [
             {"key": "asset_register", "title": "Asset Register", "url": "reports:asset_register",

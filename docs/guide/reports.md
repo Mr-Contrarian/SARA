@@ -39,3 +39,11 @@ Export to Excel gives a workbook with the same rows and columns as the page for 
 ## Filter the asset register
 
 The Asset Register report also filters by class, barcode (has one or blank), make, model and a free Find box (asset ref, site asset ref, description or serial). Make, model and Find match part of the text and ignore capitals; the filters combine, so each one narrows the list further. The Excel export and the Customer template button carry the same filters, so the filled customer workbook has the same rows as the page.
+
+## Asset lookup
+
+Asset lookup, in the Reports menu, finds one asset fast and shows its card. It is for anyone who can view assets and works on a phone-width screen; a Viewer sees customer fields only.
+
+To find an asset, type or scan a value into the box and press Enter. It matches exactly, ignoring capitals, on barcode first, then site asset ref, serial and client asset ID. One match opens its card; several show a short list to pick from; none says so and shows the value you typed. Or use the linked lists: choose a site, then each location level by the site's own level names, then a class. Each list shows only values under the choice above it, and the matching assets appear as a short list of location, class, description and barcode (the first 50; narrow the lists to see the rest).
+
+The card shows the location in large text (the site, then each level with its level name) with a Copy location button, then the fields of the client's Asset lookup layout, the asset's open defects (severity, description, date raised), when it was last serviced with the result and its work orders, and a link to the full asset record (Coordinator and Admin). The Asset lookup layout is edited like any report layout (see Customer templates, Report layouts); the default shows Class, Description, Barcode, Serial, Make, Model, IP, SYS and MAC style fields if present, Condition and Status.

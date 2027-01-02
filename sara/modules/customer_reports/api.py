@@ -201,3 +201,16 @@ def delete_client_templates(client_id: int) -> int:
             file.delete(save=False)
         count += 1
     return count
+
+
+def lookup_card(asset_id: int, *, admin: bool = False, customer: bool = False) -> dict:
+    """The fields of the client's Asset lookup layout for one asset: {location, fields: [(heading, text)], wos}."""
+    from sara.core.models import Asset
+
+    site = Asset.objects.select_related("site").get(pk=asset_id).site
+    layout = report_layout(site.client_id, kinds.ASSET_LOOKUP)
+    source = rows.asset_row(asset_id)
+    section = render_layout(layout, [source], admin=admin, customer=customer)
+    cells = section["rows"][0] if section["rows"] else []
+    return {"fields": [(h, "" if v is None else v) for h, v in zip(section["columns"], cells)],
+            "work_orders": list(source.get("work_orders") or []), "last_serviced": source.get("last_serviced") or ""}

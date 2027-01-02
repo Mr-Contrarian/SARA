@@ -2163,3 +2163,62 @@ def test_25_combined_columns(world, client):
         assert where == " / ".join(levels)  # blank levels are left out, no doubled separator
         assert numbers == "C-DEMO-S1-ACC-6M; C-DEMO-S1-ACC-12M"  # numbers only, joined by the default "; "
         assert labelled == "6M: C-DEMO-S1-ACC-6M"  # the asset has no 3M work order: its part and label are left out
+
+
+def test_26_report_layouts(world, client):
+    """Stage 4a8. Edit the scenario client's Asset Register layout on the layout screen (drop a column, relabel another,
+    add a barcode column at the end), export Excel and check the columns follow it."""
+    from django.contrib.auth.models import Group
+
+    from sara.modules.customer_reports import api as cr_api
+
+    site = Site.objects.get(code="DEMO-S1")
+    user = get_user_model().objects.create_user("s26_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    layout = cr_api.report_layout(site.client_id, "asset_register")
+    cols = cr_api.ordered_columns(layout)
+    offered = {k for k, _, _ in cr_api.layout_sources("asset_register", admin=False)}
+    kept = [c for c in cols[1:] if c.source_key in offered]  # a column whose field was retired since is dropped by hand
+    post = {"count": str(len(kept) + 1), "name": layout.name, "q": f"site={site.pk}", "do": "save", "group_by": ""}
+    for i, c in enumerate(kept):
+        post.update({f"id_{i}": str(c.pk), f"src_{i}": c.source_key, f"head_{i}": "Where it is" if i == 0 else c.heading,
+                     f"type_{i}": c.output_type, f"np_{i}": "0", f"join_{i}": c.join_with or "", f"skip_{i}": "on", f"rep_{i}": "on"})
+    n = len(kept)
+    post.update({f"id_{n}": "", f"src_{n}": "barcode", f"head_{n}": "Tag", f"type_{n}": "text", f"np_{n}": "0",
+                 f"join_{n}": "", f"skip_{n}": "on", f"rep_{n}": "on"})
+    resp = client.post(f"/customer-reports/layout/{layout.pk}/", post)
+    assert resp.status_code == 302, resp.context["errors"]
+    export = client.get(f"/reports/asset-register/?site={site.pk}&export=xlsx")
+    sheet = load_workbook(io.BytesIO(export.content)).worksheets[0]
+    headings = [c.value for c in next(r for r in sheet.iter_rows() if "Tag" in [c.value for c in r])]
+    assert headings[0] == "Where it is" and headings[-1] == "Tag"
+    assert len(headings) == len(kept) + 1
+
+
+def test_27_asset_lookup(world, client):
+    """Stage 4a8. Find a scenario asset by barcode, then by site > building > room, and check the card's location."""
+    from django.contrib.auth.models import Group
+
+    from sara.core import fields as core_fields
+
+    site = Site.objects.get(code="DEMO-S1")
+    user = get_user_model().objects.create_user("s27_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    key = core_fields.role_keys()["barcode"]
+    asset = next(a for a in Asset.objects.filter(site=site).select_related("location") if (a.values or {}).get(key))
+    loc = asset.location
+    barcode = asset.values[key]
+    page = client.get("/reports/lookup/", {"find": barcode}).content.decode()
+    if page.count('id="lookup-card"') == 0:  # the scenario repeats some barcodes: pick the asset from the list
+        page = client.get("/reports/lookup/", {"asset": asset.pk}).content.decode()
+    assert 'id="lookup-card"' in page and loc.level1 in page
+    names = [n for n in site.level_names() if n]
+    want = {"site": site.pk, "level1": loc.level1}
+    if loc.level2:
+        want["level2"] = loc.level2
+    listing = client.get("/reports/lookup/", want).content.decode()
+    assert f"?asset={asset.pk}" in listing
+    card = client.get("/reports/lookup/", {"asset": asset.pk}).content.decode()
+    assert f"{names[0]}: {loc.level1}" in card and site.name in card

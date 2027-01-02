@@ -533,3 +533,13 @@ def build(kind: str, scope: dict, leave_out=None) -> Data:
     if kind == kinds.SERVICE_SUMMARY:
         return service_summary(scope)
     return billing(scope.get("round_id"))
+
+
+def asset_row(asset_id: int) -> dict:
+    """The source row of one asset (the Asset lookup card, 4a8 B3): the register's row with its work orders and
+    last serviced date."""
+    asset = Asset.objects.select_related("location", "site", "asset_class__group").get(pk=asset_id)
+    frequencies = list(Frequency.objects.values_list("pk", flat=True))
+    wos = rules_api.asset_work_orders(asset.site_id, _wo_items([asset]), frequencies, date.today())
+    served = returns_api.last_serviced([asset.pk])
+    return AssetValues(asset.site.client_id).values(asset, wos.get(asset.pk, []), served.get(asset.pk))
