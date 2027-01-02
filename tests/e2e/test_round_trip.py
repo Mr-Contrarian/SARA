@@ -2222,3 +2222,122 @@ def test_27_asset_lookup(world, client):
     assert f"?asset={asset.pk}" in listing
     card = client.get("/reports/lookup/", {"asset": asset.pk}).content.decode()
     assert f"{names[0]}: {loc.level1}" in card and site.name in card
+
+
+# Steps 28 and 29 (stage 4a9): capture next visit, and the defect lifecycle to a close by the next round's Pass.
+
+def _next_round(site, label, start):
+    contract = contract_for(site)
+    rid = rounds_api.plan_round(site.pk, contract.pk, label, ["6M", "12M"], start, start.replace(day=28))
+    (cid,) = rounds_api.allocate(rid, [{"technicians": ["DT1"], "by": "all"}])
+    return rid, cid
+
+
+def _return_and_approve(cid, workbook, user):
+    """Stage the technician's workbook, accept every exception and approve; returns (return id, review, counts)."""
+    ret = returns_api.stage_return(cid, workbook, user)
+    for e in returns_api.review(ret)["exceptions"]:
+        if not e["resolution"]:
+            returns_api.resolve(e["id"], "accept" if "accept" in e.get("actions", ("accept",)) else e["actions"][0], user)
+    review = returns_api.review(ret)
+    return ret, review, returns_api.approve(ret, user)
+
+
+def test_28_capture_next_visit(world, client):
+    """A scenario asset missing its serial (a field flagged 'Capture on site when blank') is listed on Capture next
+    visit, the next round's workbook names it in To capture and shades its Serial cell, the return fills the serial,
+    the review counts it captured and the list drops it."""
+    from django.contrib.auth.models import Group
+
+    from sara.core import capture_views
+    from sara.core.models import Field
+    from sara.modules.rounds.workbook import CAPTURE_FILL
+
+    site = Site.objects.get(code="DEMO-S1")
+    user = get_user_model().objects.create_user("s28_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    serial = Field.objects.get(active=True, role="serial")
+    was = serial.capture_on_site
+    serial.capture_on_site = True
+    serial.save()
+    try:
+        rid, cid = _next_round(site, "E2E capture 2027", date(2027, 6, 1))
+        in_copy = Asset.objects.filter(pk__in=rounds_api.copy_asset_ids(cid), status="active").order_by("pk")
+        asset = in_copy.first()
+        asset.values = {**asset.values, serial.key: ""}
+        asset.save()
+        # a blank serial lists the asset on the screen
+        listed = {a.pk: labels for a, labels in capture_views.needing_capture(site_id=site.pk)}
+        assert "Serial" in listed[asset.pk]
+        client.force_login(user)
+        page = client.get("/contracts/capture-next-visit/", {"site": site.pk}).content.decode()
+        assert "Capture next visit" in page and "Serial" in page
+        # the round workbook names it and shades the cell
+        wb = load_workbook(io.BytesIO(rounds_api.generate(cid)))
+        found = False
+        for ws in wb.worksheets:
+            keys = {c.value: c.column for c in ws[1] if c.value}
+            if "to_capture" not in keys or serial.key not in keys:
+                continue
+            for r in range(3, ws.max_row + 1):
+                if ws.cell(row=r, column=1).value == asset.asset_ref:
+                    found = True
+                    assert "Serial" in ws.cell(row=r, column=keys["to_capture"]).value
+                    assert ws.cell(row=r, column=keys[serial.key]).fill.start_color.rgb[-6:] == CAPTURE_FILL.start_color.rgb[-6:]
+                    assert ws.protection.sheet and ws.cell(row=r, column=keys["to_capture"]).protection.locked
+        assert found, "the asset is on no sheet with a To capture column"
+        # the technician fills the serial and reports the asset
+        sheet = next(ws.title for ws in wb.worksheets if ws.cell(row=1, column=1).value and any(
+            ws.cell(row=r, column=1).value == asset.asset_ref for r in range(3, ws.max_row + 1)))
+        saved = fill(rounds_api.generate(cid), [{"sheet": sheet, "ref": asset.asset_ref, "set": {
+            "result": "Pass", "tech_initials": "DT1", "date_serviced": date.today(), serial.key: "S28-SER-1"}}])
+        ret, review, _counts = _return_and_approve(cid, saved, user)
+        assert review["summary"]["captured"] >= 1
+        asset.refresh_from_db()
+        assert asset.values[serial.key] == "S28-SER-1"
+        assert asset.pk not in {a.pk for a, _ in capture_views.needing_capture(site_id=site.pk)}
+    finally:
+        serial.capture_on_site = was
+        serial.save()
+
+
+def test_29_defect_lifecycle(world, client):
+    """A defect raised at step 3 and approved on a quote at step 18 is marked rectified from its quote, stays
+    rectified, and is closed by the Pass on its asset in the next round's return (reason 'Passed on round <period>')."""
+    from django.contrib.auth.models import Group
+
+    site = Site.objects.get(code="DEMO-S1")
+    defect = Defect.objects.filter(status="approved", asset__site=site).order_by("pk").first()
+    assert defect is not None, "step 18 should have left an approved defect"
+    user = get_user_model().objects.create_user("s29_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    from sara.modules.quotes.models import QuoteDefect
+
+    link = QuoteDefect.objects.filter(defect=defect).first()
+    quote = link.quote if link else None
+    assert quote is not None
+    resp = client.post(f"/quotes/{quote.pk}/", {"_action": "rectify"})
+    assert resp.status_code == 302
+    defect.refresh_from_db()
+    assert defect.status == "rectified" and defect.rectified_on == date.today() and defect.rectified_by_id == user.pk
+    assert QuoteDefect.objects.filter(defect=defect).exists()  # it keeps its quote link
+    assert AuditEntry.objects.filter(model="core.Defect", object_id=str(defect.pk), after__status="rectified").exists()
+
+    rid, cid = _next_round(site, "E2E next 2027", date(2027, 9, 1))
+    data = rounds_api.generate(cid)
+    wb = load_workbook(io.BytesIO(data))
+    sheet = next(ws.title for ws in wb.worksheets if any(
+        ws.cell(row=r, column=1).value == defect.asset.asset_ref for r in range(3, ws.max_row + 1)))
+    ws = wb[sheet]
+    keys = {c.value: c.column for c in ws[1] if c.value}
+    row = next(r for r in range(3, ws.max_row + 1) if ws.cell(row=r, column=1).value == defect.asset.asset_ref)
+    assert f"{defect.number} rectified" in ws.cell(row=row, column=keys["open_defects"]).value  # what to check
+    saved = fill(data, [{"sheet": sheet, "ref": defect.asset.asset_ref, "set": {
+        "result": "Pass", "tech_initials": "DT1", "date_serviced": date.today()}}])
+    _ret, review, counts = _return_and_approve(cid, saved, user)
+    assert counts["defects_closed"] == 1
+    defect.refresh_from_db()
+    assert defect.status == "closed" and defect.closed_on == date.today()
+    assert defect.closed_reason == "Passed on round E2E next 2027" and defect.closed_by_round_id == rid
+    assert defect.number == f"D{defect.pk}"
