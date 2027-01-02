@@ -38,6 +38,15 @@
 <tbody>{% for row in s.rows %}<tr{% if forloop.counter0 in s.bold %} class="bold"{% endif %}>{% for v in row %}<td>{{ v|cell }}</td>{% endfor %}</tr>
 {% empty %}<tr><td colspan="{{ s.columns|length }}">Nothing to show.</td></tr>{% endfor %}</tbody></table></div>
 {% endfor %}
+{% if key == "defects" and extra.ticks %}
+<form method="post" action="{% url 'defects_rectify' %}" class="no-print tick-form">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <h3>Mark defects rectified</h3>
+  <ul class="ticks">{% for pk, number, description, status in extra.ticks %}<li><label><input type="checkbox" name="defect" value="{{ pk }}"> {{ number }} ({{ status }}): {{ description }}</label></li>{% endfor %}</ul>
+  <label>Rectified on <input type="date" name="on"></label> <label>Note <input type="text" name="note"></label>
+  <button type="submit" class="btn btn-primary">Mark ticked rectified</button>
+</form>
+{% endif %}
 {% if paging and paging.pages > 1 %}<p class="no-print report-pager">Page {{ paging.number }} of {{ paging.pages }} ({{ paging.total }} rows)
   {% if paging.prev %}<a href="?{{ paging.prev }}">Previous</a>{% endif %} {% if paging.next %}<a href="?{{ paging.next }}">Next</a>{% endif %}</p>{% endif %}
 {% else %}<p>Choose the filters above, then Show.</p>{% endif %}
