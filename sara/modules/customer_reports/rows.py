@@ -16,7 +16,7 @@ import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import asset_filters as asset_filters_mod
-from sara.core import registry
+from sara.core import capture, registry
 from sara.core.models import (
     Asset, ClassGroup, Client, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, Site,
 )
@@ -88,28 +88,6 @@ def yes_no(flag) -> str:
     return "Yes" if flag else "No"
 
 
-def _roots() -> dict[int, ClassGroup]:
-    groups = {g.pk: g for g in ClassGroup.objects.all()}
-    out = {}
-    for pk, g in groups.items():
-        seen = {pk}
-        while g.parent_id and g.parent_id in groups and g.parent_id not in seen:
-            seen.add(g.parent_id)
-            g = groups[g.parent_id]
-        out[pk] = g
-    return out
-
-
-# (word shown, asset field role) of the details a client's class code can require (brief 1.4)
-REQUIRED_ROLES = [("barcode", "barcode"), ("make", "manufacturer"), ("model", "model"), ("serial", "serial")]
-
-
-def _required_of(code) -> set:
-    flags = {"barcode": code.barcode_required, "make": code.make_required, "model": code.model_required,
-             "serial": code.serial_required}
-    return {word for word, on in flags.items() if on}
-
-
 def missing_list(rows: list[dict]) -> list[dict]:
     """The kept asset rows that lack a required detail: asset ref, site ref, class, what is missing."""
     return [{"asset_ref": r["asset_ref"], "site_ref": r.get("_site_ref", ""), "class": r["class"],
@@ -126,12 +104,11 @@ class AssetValues:
         for f in self.fields:
             if f.role and f.role not in self.role_key:
                 self.role_key[f.role] = f.key
-        self.roots = _roots()
+        self.roots = capture.root_groups()
+        self.capture = capture.Rules(client_id)  # rule (a) of "needs capture" is the one missing_details uses
         codes = list(ClientClassCode.objects.filter(client_id=client_id))
         self.by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
         self.by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
-        self.required_class = {c.asset_class_id: _required_of(c) for c in codes if c.asset_class_id}
-        self.required_group = {c.class_group_id: _required_of(c) for c in codes if c.class_group_id}
         self.frequency_codes = list(Frequency.objects.order_by("months").values_list("code", flat=True))
 
     def role(self, asset, role) -> str:
@@ -139,10 +116,8 @@ class AssetValues:
         return text_of((asset.values or {}).get(key)) if key else ""
 
     def missing_details(self, asset, root) -> list[str]:
-        """Details the asset's class code requires and the asset lacks: the class's own code row, else the
-        subsystem's (brief 1.4)."""
-        required = self.required_class.get(asset.asset_class_id) or self.required_group.get(root.pk) or ()
-        return [word for word, role in REQUIRED_ROLES if word in required and not self.role(asset, role).strip()]
+        """Details the asset's class code requires and the asset lacks (brief 1.4); the rule is core.capture's."""
+        return self.capture.required_words(asset)
 
     def values(self, asset, wos: list[dict], last_serviced=None) -> dict:
         loc, site = asset.location, asset.site

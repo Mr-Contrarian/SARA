@@ -57,7 +57,7 @@ def test_tasks_sheet_lists_only_covered_pairs_with_site_list(world):
 
 
 def test_new_columns_are_entry_columns_after_date_serviced(world):
-    assert CORE_KEYS[CORE_KEYS.index("date_serviced") + 1:] == NEW_KEYS
+    assert CORE_KEYS[CORE_KEYS.index("date_serviced") + 1:][:len(NEW_KEYS)] == NEW_KEYS  # then the 4a9 info columns
     assert set(NEW_KEYS) <= set(ROUND_ENTRY_KEYS)
     ws = world["wb"]["CCTV"]
     keys = [c.value for c in ws[1]]
@@ -150,3 +150,21 @@ def test_tasks_sheet_supersede_applies_to_a_covered_class_with_no_assets_on_the_
 
     assert spare_rows("each") == [("6M", "Spare six-monthly"), ("12M", "Spare annual")]
     assert spare_rows("supersede") == [("12M", "Spare annual")]
+
+
+def test_to_capture_column_fill_and_help_line(world):
+    """4a9 A.2: the read-only To capture column names what is missing; the missing cells get the light fill."""
+    ws = world["wb"]["CCTV"]
+    keys = [c.value for c in ws[1]]
+    col = keys.index("to_capture") + 1
+    assert [c.value for c in ws[2]][col - 1] == "To capture"
+    text = ws.cell(row=3, column=col).value
+    assert text == "Room"  # the test asset's location has levels 1 to 3
+    assert ws.cell(row=3, column=col).protection.locked  # read-only
+    assert keys.index("open_defects") > keys.index("to_capture")
+    level4 = keys.index("level4") + 1
+    assert ws.cell(row=3, column=level4).fill.start_color.rgb.endswith("FFF2CC")
+    assert ws.cell(row=3, column=keys.index("level1") + 1).fill.fill_type is None
+    help_text = "\n".join(str(c.value) for c in world["wb"]["Help"]["A"])
+    assert "To capture" in help_text and "Open defects" in help_text
+    assert "to_capture" in ROUND_ENTRY_KEYS and "open_defects" in ROUND_ENTRY_KEYS  # left out of the checksum

@@ -25,15 +25,19 @@ CORE_COLUMNS = [
     ("defect_material", "Material required"),
     ("defect_labour", "Labour required"),
     ("defect_plant", "Plant / equipment required"),
+    ("to_capture", "To capture"),  # 4a9: what the asset still needs captured on site; worked out, read-only
+    ("open_defects", "Open defects"),  # 4a9: the asset's live defects, for the technician to check; read-only
 ]
 CORE_KEYS = [k for k, _ in CORE_COLUMNS]
 CORE_LABELS = dict(CORE_COLUMNS)
 LEVEL_KEYS = ("level1", "level2", "level3", "level4")
-# The columns a technician fills in (the checksum leaves them out).
+# Columns SARA fills in for the technician to read; always locked, left out of the checksum, ignored by returns.
+ROUND_INFO_KEYS = ("to_capture", "open_defects")
+# The columns a technician fills in, plus the information columns (the checksum leaves them all out).
 ROUND_ENTRY_KEYS = (
     "result", "defect_description", "defect_severity", "defect_category", "defect_needs_inspection", "tech_initials",
     "date_serviced", "tech_notes", "defect_material", "defect_labour", "defect_plant",
-)
+) + ROUND_INFO_KEYS
 # Keys a template can never hide. A key with no TemplateField row in a template counts as hidden.
 LOCKED_KEYS = ("level1", "subsystem", "asset_class", "result")
 # Columns the technician must be able to type in, so they can never be read-only.

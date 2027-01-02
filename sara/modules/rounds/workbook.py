@@ -18,13 +18,14 @@ from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.workbook.protection import WorkbookProtection
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from sara.core import capture
 from sara.core.models import (
-    Asset, AssetClass, ClassGroup, Field, Location, Manufacturer, SeverityLevel, Technician,
+    Asset, AssetClass, ClassGroup, Defect, Field, Location, Manufacturer, SeverityLevel, Technician,
 )
 from sara.modules.class_library.api import list_task_lists
 from sara.modules.work_order_rules.api import covered_group_frequencies, covered_pairs, covered_subsystems
 
-from .models import CORE_LABELS, LEVEL_KEYS, ROUND_ENTRY_KEYS
+from .models import CORE_LABELS, LEVEL_KEYS, ROUND_ENTRY_KEYS, ROUND_INFO_KEYS
 
 SARA_FORMAT = "3"
 BLANK_ROWS = 50
@@ -74,6 +75,15 @@ HELP_LINES = [
     "The Tasks sheet lists the checks to carry out for each asset class.",
     "The Tasks sheet lists only the work your work orders cover. Use its filter buttons to show one subsystem or class.",
 ]
+
+CAPTURE_HELP = [
+    "",
+    "To capture: the details this asset is still missing in SARA. The cells to fill are shaded light yellow; fill them in on site.",
+    "The To capture and Open defects columns are read-only. Open defects lists the defects still open on the asset",
+    "(D number, status, description): check them while you are there.",
+]
+CAPTURE_FILL = PatternFill("solid", start_color="FFF2CC", end_color="FFF2CC")  # the same on every sheet
+LIVE_DEFECTS = (Defect.Status.OPEN, Defect.Status.QUOTED, Defect.Status.APPROVED, Defect.Status.RECTIFIED)
 
 NEW_LOCATION_TITLE = "New location"
 NEW_LOCATION_MESSAGE = (
@@ -327,6 +337,13 @@ def build(copy, template, version: int, generated_at: datetime):
     for key in sorted(used_lists):
         list_cols.append((vl_name(key), used_lists[key].current_items()))
 
+    rules = capture.Rules(site.client_id)
+    to_fill = {a.pk: rules.missing_keys(a) for a in assets}
+    to_say = {a.pk: rules.missing(a) for a in assets}
+    live: dict[int, list] = {}
+    for d in Defect.objects.filter(asset__in=assets, status__in=LIVE_DEFECTS).order_by("pk"):
+        live.setdefault(d.asset_id, []).append(f"D{d.pk} {d.get_status_display().lower()}: {d.description}")
+
     wb = Workbook()
     wb.remove(wb.active)
     wb.properties.creator = "SARA"
@@ -384,6 +401,12 @@ def build(copy, template, version: int, generated_at: datetime):
                 elif c.key == "rate_variant":
                     value = asset.rate_variant or None
                     text = value or ""
+                elif c.key == "to_capture":
+                    value = text = ", ".join(to_say[asset.pk]) or None
+                    text = text or ""
+                elif c.key == "open_defects":
+                    value = "\n".join(live.get(asset.pk, [])) or None
+                    text = value or ""
                 elif c.field is not None:
                     if applies(c.field, ac):
                         value, text = _cell_and_text(c.field, (asset.values or {}).get(c.field.key))
@@ -393,8 +416,10 @@ def build(copy, template, version: int, generated_at: datetime):
                     pairs.append((c.key, text))
                 if value is not None:
                     _put(ws, r, col_of[c.key], value)
-                if c.read_only:
+                if c.read_only or c.key in ROUND_INFO_KEYS:
                     locked_cols.add(c.key)
+                if c.key in to_fill[asset.pk] and value is None:
+                    ws.cell(row=r, column=col_of[c.key]).fill = CAPTURE_FILL
             chk = row_checksum(asset.asset_ref, pairs)
             _put(ws, r, 1, asset.asset_ref)
             _put(ws, r, 2, chk)
@@ -406,7 +431,7 @@ def build(copy, template, version: int, generated_at: datetime):
             if "subsystem" in col_of:
                 _put(ws, r, col_of["subsystem"], name)
             for c in cols:
-                if c.key != "subsystem":
+                if c.key != "subsystem" and c.key not in ROUND_INFO_KEYS:
                     ws.cell(row=r, column=col_of[c.key]).protection = unlocked
         for r in range(FIRST_ROW, last + 1):
             for c in cols:
@@ -521,6 +546,9 @@ def build(copy, template, version: int, generated_at: datetime):
     cond_field = next((c.field for cols in sheet_cols.values() for c in cols if c.key == "condition" and c.field), None)
     if cond_field is not None and cond_field.help_text:  # brief 4a4 section 10.1 / 11.4
         help_lines.insert(help_lines.index(NEW_ASSET_HELP) + 1, f"Condition: {cond_field.help_text}")
+    if any(c.key == "to_capture" for cols in sheet_cols.values() for c in cols):
+        at = help_lines.index("Do not delete rows or sheets. A deleted row counts as not reported.")
+        help_lines[at:at] = CAPTURE_HELP[1:] + [""]
     for i, line in enumerate(help_lines, start=1):
         _put(ws, i, 1, line)
     ws["A1"].font = Font(bold=True, size=14)

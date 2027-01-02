@@ -486,6 +486,9 @@ class Field(Timestamped):
     active = models.BooleanField(default=True)
     order = models.IntegerField(default=0)
     help_text = models.TextField(blank=True)
+    capture_on_site = models.BooleanField(
+        default=False, db_default=False, help_text="When this is blank for an asset it applies to, the asset is listed under Capture "
+        "next visit and the round workbook asks the technician for it.")
 
     class Meta:
         ordering = ["order", "key"]
