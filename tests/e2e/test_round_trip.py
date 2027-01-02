@@ -2038,3 +2038,66 @@ def test_21_client_setup_package(world, client):
     assert CustomerTemplate.objects.filter(client__code=code).count() == templates
     assert Asset.objects.count() == assets
     assert Site.objects.filter(code="DEMO-S1").exists()
+
+
+def test_24_backup_and_move(world, tmp_path, settings):
+    """Stage 4a6. The scenario install is backed up and restored into a second, empty database (as when an install moves
+    to a Windows laptop): the row counts, the scenario's reports and the stored round workbook come out the same there."""
+    import hashlib
+    import shutil
+    import uuid
+
+    import psycopg
+
+    from sara.core import backup
+    from sara.modules.reports import data
+    from sara.modules.rounds.models import WorkbookCopy
+
+    if not (shutil.which("pg_dump") and shutil.which("pg_restore")):
+        pytest.skip("pg_dump / pg_restore are not installed here")
+    rid, copy_id = world["round_id"], world["copy_id"]
+    site = Site.objects.get(code="DEMO-S1")
+    settings.SARA_BACKUP_DIR = tmp_path / "backups"
+
+    def snapshot():
+        stored = WorkbookCopy.objects.get(pk=copy_id).file
+        with stored.open("rb") as fh:
+            workbook = hashlib.sha256(fh.read()).hexdigest()
+        return {
+            "counts": backup.row_counts(),
+            "assurance": data.assurance(rid),
+            "defects": data.defects(site.pk),
+            "billing": data.billing(rid),
+            "register": data.asset_register(site.pk),
+            "workbook": workbook,
+        }
+
+    before = snapshot()
+    assert before["counts"]["core_asset"] and before["workbook"]
+    path = backup.create_backup()
+
+    cfg = connection.settings_dict
+    name = f"{cfg['NAME']}_move_{uuid.uuid4().hex[:6]}"
+    admin = psycopg.connect(dbname="postgres", user=cfg.get("USER") or None, password=cfg.get("PASSWORD") or None,
+                            host=cfg.get("HOST") or None, port=cfg.get("PORT") or None, autocommit=True)
+    admin.execute(f'CREATE DATABASE "{name}"')
+    original_name, original_media = cfg["NAME"], settings.MEDIA_ROOT
+    try:
+        target = {**cfg, "NAME": name}
+        new_media = tmp_path / "laptop" / "media"
+        backup.restore_backup(path, db=target, media_root=new_media, keep_safety_in=tmp_path / "laptop" / "backups",
+                              migrate=False)
+        # Point the application at the restored database and media, read the same things, then point it back.
+        connection.close()
+        cfg["NAME"] = name
+        settings.MEDIA_ROOT = new_media
+        try:
+            after = snapshot()
+        finally:
+            connection.close()
+            cfg["NAME"] = original_name
+            settings.MEDIA_ROOT = original_media
+    finally:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        admin.close()
+    assert after == before
