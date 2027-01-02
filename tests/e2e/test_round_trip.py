@@ -2342,3 +2342,83 @@ def test_29_defect_lifecycle(world, client):
     assert defect.status == "closed" and defect.closed_on == date.today()
     assert defect.closed_reason == "Passed on round E2E next 2027" and defect.closed_by_round_id == rid
     assert defect.number == f"D{defect.pk}"
+
+
+def test_30_held_rows(world, client, tmp_path):
+    """Stage 4a11. A second site's register has a class 'Other' under two subsystems and a misspelt make. The import
+    holds the 'Other' rows; half go to one class and half to another from Outstanding; the misspelt make lands on
+    the correct one (which test 11 created)."""
+    from django.contrib.auth.models import Group
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from openpyxl import Workbook
+
+    from sara.core.models import AssetClass, Manufacturer
+    from sara.modules.register_import import importer
+    from sara.modules.register_import.models import HeldRow, ImportRun
+
+    demo_client = Site.objects.get(code="DEMO-S3").client
+    site = Site.objects.create(client=demo_client, code="DEMO-S30", name="Demo Jetty", address="5 Example Street",
+                               level1_name="Building", level2_name="Floor", level3_name="Area", level4_name="Room")
+    class_api.copy_presets_to_site(site.pk)
+    user = get_user_model().objects.create_user("s30_admin")
+    user.groups.add(Group.objects.get(name="Admin"))
+    client.force_login(user)
+
+    head = ["Building", "Floor", "Area/Wing", "Room", "SubSystem", "AssetType", "Manufacturer", "Barcode"]
+    data = [("Jetty", "G", "A", "R1", "CCTV", "Other", "Zentrix Securty", "J1"),
+            ("Jetty", "G", "A", "R2", "CCTV", "Other", "Zentrix  Security ", "J2"),
+            ("Jetty", "G", "A", "R3", "Access Control", "Other", "Zentrix Security", "J3"),
+            ("Jetty", "G", "A", "R4", "Access Control", "Other", "Zentrix Security", "J4")]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Jetty register"
+    ws.append(head)
+    for r in data:
+        ws.append(list(r))
+    path = tmp_path / "jetty.xlsx"
+    wb.save(path)
+    resp = client.post("/register-import/new/", {"site": site.pk, "file": SimpleUploadedFile(path.name, path.read_bytes())})
+    run_id = int(resp["Location"].strip("/").split("/")[-2])
+    post = {"action": "save", "heading_row": 1, "name": "Jetty register", "gap_text": "-", "n": len(head),
+            "repeated_barcodes": "refuse"}
+    assign = {"Building": "level1", "Floor": "level2", "Area/Wing": "level3", "Room": "level4",
+              "SubSystem": "subsystem", "AssetType": "class", "Manufacturer": "field:manufacturer",
+              "Barcode": "field:barcode"}
+    for i, h in enumerate(head):
+        post[f"heading-{i}"], post[f"target-{i}"] = h, assign[h]
+    mapped = client.post(f"/register-import/{run_id}/map/", post)
+    assert mapped.status_code == 302, [str(m) for m in mapped.context["messages"]] + list(mapped.context.get("errors", []))
+
+    # the misspelt make is an alias of the existing one; the rows of class 'Other' are held, not blocking
+    run = ImportRun.objects.get(pk=run_id)
+    plan = importer.plan_for(run)[1]
+    assert plan.can_import and len(plan.held_rows) == 4 and not plan.importable
+    zentrix = Manufacturer.objects.get(name="Zentrix Security")
+    client.post(f"/register-import/{run_id}/resolve/", {
+        "n_classes": 0, "n_items": 0, "n_makes": 1, "m0_key": "zentrix securty", "m0_text": "Zentrix Securty",
+        "m0_make": zentrix.pk})
+    assert client.post(f"/register-import/{run_id}/preview/", {"action": "import"}).status_code == 302
+    run.refresh_from_db()
+    assert run.status == "imported" and run.counts["assets"] == 0
+    assert HeldRow.objects.filter(run=run, state="held").count() == 4
+    assert not Asset.objects.filter(site=site).exists()  # held rows are in no register
+
+    camera = AssetClass.objects.get(name="Demo Fixed Camera")
+    reader = AssetClass.objects.get(name="Demo Card Reader")
+    for subsystem, cls in (("CCTV", camera), ("Access Control", reader)):
+        page = client.get("/register-import/outstanding/", {"site": site.pk, "subsystem": subsystem})
+        assert page.status_code == 200 and b"Other" in page.content
+        ids = list(HeldRow.objects.filter(run=run, subsystem_text__iexact=subsystem).values_list("pk", flat=True))
+        assert len(ids) == 2
+        resp = client.post("/register-import/outstanding/", {
+            "site": site.pk, "rows": ids, "do": "assign", "a_sub": cls.group.root.pk,
+            "a_class": cls.pk})
+        assert resp.status_code == 302
+    assert not HeldRow.objects.filter(run=run, state="held").exists()
+    assert Asset.objects.filter(site=site, asset_class=camera).count() == 2
+    assert Asset.objects.filter(site=site, asset_class=reader).count() == 2
+    make_key = next(f for f in Asset.objects.filter(site=site).first().values if f == "manufacturer")
+    assert {a.values[make_key] for a in Asset.objects.filter(site=site)} == {"Zentrix Security"}
+    assert Manufacturer.objects.filter(name__istartswith="zentrix").count() == 1
+    assert client.post(f"/register-import/{run_id}/undo/").status_code in (200, 302)  # refused: rows were assigned
+    assert Asset.objects.filter(site=site).count() == 4
