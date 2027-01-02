@@ -10,7 +10,10 @@ class RegisterImportConfig(AppConfig):
         "menu": [
             {"section": "setup", "label": "Import register", "url": "register_import:list",
              "perm": "register_import.change_importrun"},
+            {"section": "setup", "label": "Outstanding from import", "url": "register_import:outstanding",
+             "perm": "register_import.change_importrun"},
         ],
+        "needs_you": ["sara.modules.register_import.needs.waiting"],
         "help_pages": ["import-register"],
         "report_providers": [],
         "exception_providers": [],
