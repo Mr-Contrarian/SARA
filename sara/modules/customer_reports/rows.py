@@ -341,8 +341,10 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
         row.update({k: v for k, v in (extra or {}).get(pk, {}).items() if k != "_notes"})
         row["_quote_notes"] = (extra or {}).get(pk, {}).get("_notes", [])
         row.update({
-            "defect_id": d.pk, "description": d.description, "severity_label": d.severity.name, "defect_category": d.category,
-            "severity_rank": d.severity.rank, "defect_status": d.status,
+            "defect_id": d.number, "_defect_pk": d.pk, "description": d.description, "severity_label": d.severity.name,
+            "defect_category": d.category, "severity_rank": d.severity.rank, "defect_status": d.status,
+            "rectified_on": d.rectified_on, "rectified_note": d.rectified_note, "closed_on": d.closed_on,
+            "closed_reason": d.closed_reason,
             "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
             "material_required": d.material_required, "plant_required": d.plant_required,
             "raised_date": d.created_at.date(), "round_period": rnd.period_label if rnd else "",

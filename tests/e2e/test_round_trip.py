@@ -358,7 +358,7 @@ def test_6_approve(world):
     the user; the copy is imported and the round approved."""
     refs, user, ret = world["refs"], world["user"], world["return_id"]
     counts = returns_api.approve(ret, user)
-    assert counts == {"new_assets": 1, "changed_assets": 2, "results": 8, "work_orders": 10, "defects": 1,
+    assert counts == {"new_assets": 1, "changed_assets": 2, "results": 8, "work_orders": 10, "defects": 1, "defects_closed": 0,
                       "removed": 1, "not_reported": counts["not_reported"]}
     assert counts["not_reported"] == len(rounds_api.copy_asset_ids(world["copy_id"])) - 1 - 7  # new asset is reported
     assert Asset.objects.get(asset_ref=refs[5]).values["serial"] == "CORRECTED-001"

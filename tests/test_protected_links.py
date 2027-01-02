@@ -128,6 +128,12 @@ def b_defect_round():
     return rnd, _defect(location=loc, round=rnd, site=site), [loc]
 
 
+def b_defect_closed_by_round():
+    asset = make_asset()
+    rnd = _round(asset.site)
+    return rnd, _defect(asset=asset, closed_by_round=rnd), []
+
+
 def b_tasklist_site():
     site = make_site()
     cls = AssetClass.objects.create(group=ClassGroup.objects.get(name="CCTV"), name=f"TL class {site.pk}")
@@ -314,6 +320,7 @@ BUILDERS = {
     "core.Asset.site": b_asset_site,
     "core.Asset.location": b_asset_location,
     "core.Round.site": b_round_site,
+    "core.Defect.closed_by_round": b_defect_closed_by_round,
     "core.Defect.asset": b_defect_asset,
     "core.Defect.location": b_defect_location,
     "core.Defect.round": b_defect_round,

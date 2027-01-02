@@ -36,7 +36,7 @@ def test_defect_without_asset_falls_back_to_its_location():
     level = SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     d = Defect.objects.create(location=loc, description="Cracked", severity=level)
     data = rows.defects({"site_id": site.pk})
-    assert [r["defect_id"] for r in data.rows] == [d.pk]
+    assert [r["defect_id"] for r in data.rows] == [d.number]
     r = data.rows[0]
     assert r["asset_ref"] == "" and r["description"] == "Cracked" and r["needs_inspection"] == "No"
     assert rows.location_path(r) == f"{site.name} / B1"
@@ -104,7 +104,7 @@ def test_defects_without_a_status_scope_return_open_defects_only():
     open_d = _defect(level, Defect.Status.OPEN, loc=loc, text="still open")
     _defect(level, Defect.Status.CLOSED, loc=loc, text="done with")
     data = rows.defects({"site_id": site.pk})
-    assert [r["defect_id"] for r in data.rows] == [open_d.pk]
+    assert [r["defect_id"] for r in data.rows] == [open_d.number]
     assert [r["defect_status"] for r in data.rows] == ["open"]
 
 
