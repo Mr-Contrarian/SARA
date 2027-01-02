@@ -49,6 +49,12 @@ DEFECT_HEADINGS = [
     "Defect No", "Barcode", "Description", "Manufacturer", "Model", "Location", "Severity", "Labour Required",
     "Labour Hours", "Labour Rate", "Material Net", "Labour Cost", "Material Cost", "Total", "Comments", "Due Date",
 ]
+QUOTE_HEADINGS = [
+    "Client Asset ID", "Site Asset Ref", "Barcode", "Description", "Make", "Model", "Location", "Fault",
+    "Rectification", "Severity", "Category", "SOR Code", "SOR Description", "SOR Rate Applied", "Labour Hours",
+    "Labour Rate per Hour", "Material Qty", "Material Unit Cost", "Equipment Hire", "Comments",
+    "When Can Work Be Completed", "Total Labour", "Total Material", "Total Cost",
+]
 
 
 def _uid(n: int) -> str:
@@ -139,6 +145,42 @@ def _defects() -> Workbook:
     return wb
 
 
+def _quote() -> Workbook:
+    """A customer's defect sheet with cost input columns and three formula columns in a one-row Excel table."""
+    wb = Workbook()
+    ws0 = wb.active
+    ws0.title = "Instructions"
+    ws0["A1"] = "Price each defect in the table on the Quote sheet. Do not change the formula columns."
+    ws = wb.create_sheet("Quote")
+    for row, label in ((3, "Work order"), (4, "Date"), (5, "Contract"), (6, "Site")):
+        ws.cell(row=row, column=1, value=label).font = Font(bold=True)
+    ws["B4"].number_format = "yyyy/mm/dd"
+    for col, head in enumerate(QUOTE_HEADINGS, start=1):
+        ws.cell(row=8, column=col, value=head)
+    money = '"$"#,##0.00'
+    ref = "QuoteTable[[#This Row],[%s]]"
+    formulas = {
+        22: "%s*%s" % (ref % "Labour Hours", ref % "Labour Rate per Hour"),
+        23: "%s*%s" % (ref % "Material Qty", ref % "Material Unit Cost"),
+        24: "%s+%s+%s+%s" % (ref % "SOR Rate Applied", ref % "Total Labour", ref % "Total Material",
+                             ref % "Equipment Hire"),
+    }
+    for col in (14, 16, 18, 19, 22, 23, 24):
+        ws.cell(row=9, column=col).number_format = money
+    for col, text in formulas.items():
+        ws.cell(row=9, column=col, value="=" + text)
+    table = Table(displayName="QuoteTable", ref="A8:X9")
+    table.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
+    table._initialise_columns()
+    for idx, col in enumerate(table.tableColumns):
+        col.name = QUOTE_HEADINGS[idx]
+        if idx + 1 in formulas:
+            col.calculatedColumnFormula = TableFormula(attr_text=formulas[idx + 1])
+    ws.add_table(table)
+    wb.active = 1
+    return wb
+
+
 # ---- sheet XML edits (the "looks like Excel" part) ----
 
 def _excel_shape(xml: str, uid: int) -> str:
@@ -214,7 +256,13 @@ def build_defects() -> bytes:
     return _rewrite(_save(_defects()), {"xl/worksheets/sheet2.xml": _defects_sheet, "docProps/core.xml": _fixed_core})
 
 
+def build_quote() -> bytes:
+    return _rewrite(_save(_quote()), {"xl/worksheets/sheet2.xml": lambda xml: _excel_shape(xml, 3),
+                                      "docProps/core.xml": _fixed_core})
+
+
 FILES = {
+    "customer_quote_template.xlsx": build_quote,
     "customer_handover_template.xlsx": build_handover,
     "customer_defects_template.xlsx": build_defects,
 }

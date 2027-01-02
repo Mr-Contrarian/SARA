@@ -1,0 +1,19 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Backups - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+<nav class="crumbs" aria-label="Breadcrumb"><span class="here">Backups</span></nav>
+<div class="page-head"><h1>Backups {% help_icon "backups.using-the-backups-screen" %}</h1></div>
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+<p>Backup folder: <code>{{ folder }}</code></p>
+<form method="post">{% csrf_token %}<button type="submit" class="btn btn-primary">Back up now</button></form>
+<h2>Newest backups</h2>
+<table class="grid"><thead><tr><th>File</th><th>Size (MB)</th><th>Date</th></tr></thead><tbody>
+{% for f in files %}<tr><td>{{ f.name }}</td><td>{{ f.size_mb|floatformat:1 }}</td><td>{{ f.modified|date:"Y-m-d H:i" }}</td></tr>
+{% empty %}<tr><td colspan="3">No backups yet.</td></tr>{% endfor %}
+</tbody></table>
+<h2>Checks</h2>
+<ul class="doctor">{% for c in checks %}<li data-check="{{ c.name }}"><strong>{% if c.ok %}OK{% else %}FIX{% endif %}</strong> {{ c.message }}</li>{% endfor %}</ul>
+<p class="muted">Restore is done from the command line only (the Start menu has a restore shortcut on a Windows install). See the guide.</p>
+</div>
+{% endblock %}

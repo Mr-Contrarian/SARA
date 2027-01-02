@@ -127,7 +127,7 @@ def assurance(request):
 def defects(request):
     _provider("defects")
     site_id = _int(request, "site")
-    status = request.GET.get("status", "open") if request.GET else "open"
+    status = request.GET.get("status", data.DEFAULT_STATUS) if request.GET else data.DEFAULT_STATUS
     filters = [dict(_choices(request, "site", data.sites()), required=True, label="Site")]
     building = ""
     if site_id:
@@ -139,9 +139,10 @@ def defects(request):
             (v, v) for v in sorted(set(Location.objects.filter(site_id=site_id).values_list("level1", flat=True)) - {""})]),
             label="Building"))
         building = request.GET.get("building", "")
-    filters.append(dict(_choices(request, "status", [("open", "Open"), ("quoted", "Quoted"), ("approved", "Approved"),
-                                                     ("rectified", "Rectified"), ("closed", "Closed")]),
-                        label="Status", default="open"))
+    filters.append(dict(_choices(request, "status", [(data.DEFAULT_STATUS, "Open, quoted and approved"), ("open", "Open"), ("quoted", "Quoted"),
+                                                     ("approved", "Approved"), ("rectified", "Rectified"),
+                                                     ("closed", "Closed")]),
+                        label="Status", default=data.DEFAULT_STATUS))
     filters[-1]["value"] = status
     filters.append(dict(_choices(request, "priority", data.PRIORITY_CHOICES), label="Priority"))
     return _page(request, "defects", "Defect Report", filters, lambda: data.defects(

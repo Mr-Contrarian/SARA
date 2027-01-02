@@ -1,0 +1,13 @@
+<table class="grid"><thead><tr><th>Asset</th><th>Location</th><th>Description</th><th>Severity</th><th>Category</th><th>Material</th><th>Labour</th><th>Plant</th><th>Status</th><th>When can work be completed</th>{% if draft %}<th></th>{% endif %}</tr></thead><tbody>
+{% for s in sections %}{% with d=s.qd.defect %}<tr><td>{{ d.asset.asset_ref|default:"" }}</td><td>{% if d.asset %}{{ d.asset.location }}{% else %}{{ d.location }}{% endif %}</td><td>{{ d.description }}</td><td>{{ d.severity }}</td><td>{{ d.category }}</td>
+<td>{{ d.material_required }}</td><td>{{ d.labour_required }}</td><td>{{ d.plant_required }}</td><td>{{ d.get_status_display }}</td>
+<td>{% if draft %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="when_completed"><input type="hidden" name="defect" value="{{ d.pk }}"><input name="when_completed" maxlength="200" value="{{ s.qd.when_completed }}" placeholder="{{ d.plant_required }}" aria-label="When can work be completed, defect {{ d.pk }}"><button type="submit" class="btn btn-small">Save</button></form>{% else %}{{ s.qd.when_completed }}{% endif %}{% if d.plant_required %}<br><small>Plant estimate: {{ d.plant_required }}</small>{% endif %}</td>
+{% if draft %}<td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="remove_defect"><input type="hidden" name="defect" value="{{ d.pk }}"><button type="submit" class="btn btn-small">Remove</button></form></td>{% endif %}</tr>{% endwith %}
+{% empty %}<tr><td colspan="11">No defects on this quote.</td></tr>{% endfor %}
+</tbody></table>
+{% if draft and addable %}
+<form method="post">{% csrf_token %}<input type="hidden" name="_action" value="add_defects">
+  <label>Add an open defect of this site <select name="defect">{% for d in addable %}<option value="{{ d.pk }}">{{ d.asset.asset_ref|default:"" }} {{ d.description|truncatechars:60 }}</option>{% endfor %}</select></label>
+  <button type="submit" class="btn">Add defect</button>
+</form>
+{% endif %}

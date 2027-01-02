@@ -14,4 +14,5 @@ class RegisterImportConfig(AppConfig):
         "help_pages": ["import-register"],
         "report_providers": [],
         "exception_providers": [],
+        "package_providers": ["sara.modules.register_import.package_sections.RegisterMappings"],
     }

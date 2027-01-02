@@ -53,7 +53,7 @@ def problems():
     from sara.core import screens
 
     for screen in screens.registered():
-        if isinstance(screen, screens.ListScreen):
+        if isinstance(screen, (screens.ListScreen, screens.TreeScreen)):
             if screen.help_key not in keys:
                 found.append(f"screen {screen.key}: help key '{screen.help_key}' has no guide heading")
         else:

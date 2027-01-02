@@ -6,7 +6,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils.text import get_valid_filename
 
-from sara.core import asset_filters
+from sara.core import asset_filters, registry
 from sara.core.models import Contract, Round, Site
 from sara.core.roles import require_perm
 
@@ -29,6 +29,9 @@ def _int(source, name):
 
 def scope_from(kind: str, source) -> dict:
     """The api scope for `kind` from request parameters (the report pages' own names)."""
+    if kind == kinds.QUOTE:  # one quote (the quote record links here); a draft fills only as a Preview
+        quote = _int(source, "quote")
+        return {"quote_id": quote, "preview": bool(source.get("preview"))} if quote else {}
     if kind in ROUND_KINDS:
         if _int(source, "round"):
             return {"round_id": _int(source, "round")}
@@ -43,11 +46,14 @@ def scope_from(kind: str, source) -> dict:
         scope["asset_filters"] = asset_filters.parse(source)
     if kind == kinds.DEFECTS:
         scope.update(group_id=_int(source, "group"), building=source.get("building", ""),
-                     status=source.get("status") or "open", max_rank=_int(source, "priority"))
+                     status=source.get("status") or kinds.DEFAULT_DEFECT_STATUS, max_rank=_int(source, "priority"))
     return scope
 
 
 def scope_client_id(kind: str, scope: dict):
+    if kind == kinds.QUOTE:
+        src = registry.data_source(kinds.QUOTE)
+        return src["client"](scope.get("quote_id")) if src and src["client"] else None
     if kind in ROUND_KINDS and scope.get("round_id"):
         rnd = Round.objects.select_related("site").filter(pk=scope.get("round_id")).first()
         return rnd.site.client_id if rnd else None
@@ -65,12 +71,14 @@ def _context(request, source, error="", report=None):
     ctx = {"kinds": kinds.KIND_CHOICES, "kind": kind, "kind_label": kinds.KIND_LABELS.get(kind, ""),
            "scope": scope, "templates": templates, "template_id": _int(source, "template"), "error": error,
            "report": report, "values": {k: source.get(k, "") for k in (
-               "round", "site", "contract", "group", "building", "status", "priority", *asset_filters.PARAMS)}}
+               "round", "site", "contract", "group", "building", "status", "priority", "quote", "preview", *asset_filters.PARAMS)}}
     if kind in ROUND_KINDS:
         ctx["rounds"] = [(r.pk, str(r)) for r in Round.objects.select_related("site", "contract").filter(
             status__in=[Round.Status.APPROVED, Round.Status.CLOSED]).order_by("site__code", "period_label")]
         if kind == kinds.SERVICE_SUMMARY:  # or one site: all results of its rounds
             ctx["sites"] = [(s.pk, f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
+    elif kind == kinds.QUOTE:
+        pass  # the quote comes from the quote record's link; its client picks the templates
     elif kind:
         ctx["sites"] = [(s.pk, f"{s.code} {s.name}") for s in Site.objects.order_by("code")]
         ctx["contracts"] = [(c.pk, f"{c.number or c.pk} {c.name}") for c in Contract.objects.order_by("number")]

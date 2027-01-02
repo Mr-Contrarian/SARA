@@ -1,0 +1,60 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Import a rate card - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Import a rate card" %}
+<h1>Import a rate card {% help_icon "reference-import.import-a-rate-card" %}</h1>
+<p>{{ file_name }}: {{ contract.client.name }}, contract {{ contract.number }} {{ contract.name }}</p>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+{% for e in errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+<form method="get" class="filter-form">
+  <input type="hidden" name="t" value="{{ token }}"><input type="hidden" name="contract" value="{{ contract.pk }}">
+  <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <button type="submit" class="btn">Read</button>
+</form>
+{% if headings %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="columns_posted" value="1"><input type="hidden" name="contract" value="{{ contract.pk }}">
+  <input type="hidden" name="sheet" value="{{ sheet }}"><input type="hidden" name="heading_row" value="{{ heading_row }}">
+  <table class="grid"><thead><tr><th>SARA needs</th><th>File column</th></tr></thead><tbody>
+  {% for t in targets %}<tr><td>{{ t.label }}</td><td><select name="col_{{ t.key }}" aria-label="{{ t.label }}"><option value="">Not in the file</option>
+    {% for h in headings %}<option value="{{ h }}"{% if h == t.value %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></td></tr>{% endfor %}
+  </tbody></table>
+  {% if resolving %}
+  <input type="hidden" name="resolve_posted" value="1">
+  <h2>Classes</h2>
+  <p>Pick the SARA class for each class text in the file, or leave it out. Your picks are remembered for this client.</p>
+  <table class="grid"><thead><tr><th>In the file</th><th>SARA class</th></tr></thead><tbody>
+  {% for c in class_rows %}<tr><td>{{ c.text }}</td><td><select name="cls_{{ c.i }}" aria-label="{{ c.text }}"><option value="">Leave out</option>
+    {% for q in all_classes %}<option value="{{ q.pk }}"{% if q.pk == c.pick %} selected{% endif %}>{{ q.group.name }} / {{ q.name }}</option>{% endfor %}</select></td></tr>{% endfor %}
+  </tbody></table>
+  {% if freq_rows %}
+  <h2>Frequencies</h2>
+  <table class="grid"><thead><tr><th>In the file</th><th>SARA frequency</th></tr></thead><tbody>
+  {% for f in freq_rows %}<tr><td>{{ f.text }}</td><td><select name="freq_{{ f.i }}" aria-label="{{ f.text }}"><option value="">Leave out</option>
+    {% for q in frequencies %}<option value="{{ q.pk }}"{% if q.pk == f.pick %} selected{% endif %}>{{ q.code }}</option>{% endfor %}</select></td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  <p><label><input type="checkbox" name="replace" value="1"{% if replace %} checked{% endif %}> Replace existing (remove this contract's rate lines that are not in the file)</label></p>
+  {% endif %}
+  <button type="submit" name="action" value="resolve" class="btn">Resolve</button>
+  {% if resolving %}<button type="submit" name="action" value="preview" class="btn">Preview</button>{% endif %}
+  {% if preview %}<button type="submit" name="action" value="apply" class="btn btn-primary">Apply</button>{% endif %}
+</form>
+{% endif %}
+{% if preview %}
+<section id="preview">
+  <h2>Preview</h2>
+  <p>{{ preview.count_new }} new, {{ preview.count_changed }} changed, {{ preview.count_unchanged }} unchanged, {{ preview.unreadable|length }} row{{ preview.unreadable|length|pluralize }} that cannot be read.</p>
+  <table class="grid"><thead><tr><th>Row</th><th>Kind</th><th>Class</th><th>Frequency</th><th>Variant</th><th>Unit price</th><th>SOR code</th><th>Status</th></tr></thead><tbody>
+  {% for l in preview.lines %}<tr><td>{{ l.number }}</td><td>{{ l.kind }}</td><td>{{ l.class_label }}</td><td>{{ l.frequency_code }}</td><td>{{ l.variant }}</td><td>{{ l.unit_price }}</td><td>{{ l.sor_code }}</td><td>{{ l.status_text }}</td></tr>
+  {% empty %}<tr><td colspan="8">No lines to write.</td></tr>{% endfor %}
+  </tbody></table>
+  {% if preview.unreadable %}<h3>Rows that cannot be read</h3><ul>{% for n, why in preview.unreadable %}<li>Row {{ n }}: {{ why }}</li>{% endfor %}</ul>{% endif %}
+  {% if replace %}<p>Replace existing is ticked: {{ preview.remove_count }} rate line{{ preview.remove_count|pluralize }} of this contract that {{ preview.remove_count|pluralize:"is,are" }} not in the file will be removed.</p>
+  {% elif preview.remove_count %}<p>{{ preview.remove_count }} rate line{{ preview.remove_count|pluralize }} of this contract {{ preview.remove_count|pluralize:"is,are" }} not in the file and will be kept.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

@@ -22,6 +22,8 @@ from sara.core.models import (
     Technician,
 )
 
+from sara.core.filenames import safe_name
+
 from . import workbook
 from .models import CORE_KEYS, CORE_LABELS, ROUND_ENTRY_KEYS, CopyAsset, SheetTemplate, TemplateField, WorkbookCopy
 from .normalise import workbook_to_json as _workbook_to_json
@@ -219,7 +221,7 @@ def file_name(copy: WorkbookCopy, version: int | None = None) -> str:
     rnd = copy.round
     raw = (f"{rnd.site.code}_{rnd.contract.number or rnd.contract_id}_{rnd.period_label}"
            f"_copy{copy.copy_number}_v{v}.xlsx")
-    return raw.replace(" ", "-").replace("/", "-")
+    return safe_name(raw.replace(" ", "-").replace("/", "-"))
 
 
 def generate(copy_id: int) -> bytes:

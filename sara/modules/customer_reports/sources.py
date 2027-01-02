@@ -8,7 +8,7 @@ from __future__ import annotations
 from sara.core.models import Field, Frequency
 
 from .kinds import (
-    ASSET_REGISTER, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, NON_ASSET_KINDS, ROUND_HANDOVER, SERVICE_SUMMARY,
+    ASSET_REGISTER, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, NON_ASSET_KINDS, QUOTE, ROUND_HANDOVER, SERVICE_SUMMARY,
 )
 
 ASSET = [
@@ -35,6 +35,20 @@ DEFECT = [
     ("material_required", "Material required"), ("plant_required", "Plant required"),
     ("raised_date", "Raised date"), ("round_period", "Round period"), ("round_work_orders", "Round work orders"),
     ("contract_number", "Contract number"), ("contract_name", "Contract name"),
+]
+QUOTE_KEYS = [
+    ("quote_labour_hours", "Quote: labour hours (as charged)"), ("quote_labour_rate", "Quote: labour rate per hour"),
+    ("quote_labour_total", "Quote: labour total"), ("quote_material_qty", "Quote: material quantity"),
+    ("quote_material_unit_cost", "Quote: material unit cost"), ("quote_material_total", "Quote: material total"),
+    ("quote_parts_description", "Quote: parts description"), ("quote_sor_code", "Quote: SOR code"),
+    ("quote_sor_description", "Quote: SOR description"), ("quote_sor_rate", "Quote: SOR rate applied"),
+    ("quote_hire", "Quote: equipment hire"), ("quote_defect_total", "Quote: defect total"),
+    ("quote_when", "Quote: when can work be completed"), ("quote_notes", "Quote: notes"),
+]
+QUOTE_HEADER = [
+    ("quote_number", "Quote number"), ("quote_client_ref", "Quote client reference"),
+    ("quote_issued_on", "Quote issued on"), ("quote_valid_until", "Quote valid until"),
+    ("quote_total_ex_gst", "Quote total ex GST"), ("quote_gst", "Quote GST"), ("quote_total", "Quote total"),
 ]
 BILLING_KEYS = [
     ("contract_number", "Contract number"), ("client_wo", "Client work order"),
@@ -74,6 +88,8 @@ def _fixed(kind: str) -> list[tuple[str, str, str]]:
         return asset + [(k, label, "Asset") for k, label in REGISTER_ONLY]
     if kind == DEFECTS:
         return [(k, label, "Defect") for k, label in DEFECT] + asset
+    if kind == QUOTE:
+        return [(k, label, "Defect") for k, label in DEFECT] + [(k, label, "Quote") for k, label in QUOTE_KEYS] + asset
     if kind == BILLING:
         return [(k, label, "Billing line") for k, label in BILLING_KEYS]
     if kind == BILLING_SUMMARY:
@@ -99,11 +115,12 @@ def sources_for(kind: str) -> list[tuple[str, str, str]]:
 
 def header_keys(kind: str) -> set[str]:
     """Header sources of a template kind: the common ones, plus `total` on the billing kinds (11.7)."""
-    return HEADER_KEYS | ({HEADER_TOTAL[0]} if kind in BILLING_KINDS else set())
+    return (HEADER_KEYS | ({HEADER_TOTAL[0]} if kind in BILLING_KINDS else set())
+            | ({k for k, _ in QUOTE_HEADER} if kind == QUOTE else set()))
 
 
 def header_sources(kind: str = "") -> list[tuple[str, str, str]]:
-    items = HEADER + ([HEADER_TOTAL] if kind in BILLING_KINDS else [])
+    items = HEADER + ([HEADER_TOTAL] if kind in BILLING_KINDS else []) + (QUOTE_HEADER if kind == QUOTE else [])
     return [(k, label, "Header") for k, label in items]
 
 

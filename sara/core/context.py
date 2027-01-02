@@ -4,7 +4,17 @@ import sara
 from django.conf import settings
 
 from . import registry
-from .models import UserProfile
+from .models import CompanyDetails, UserProfile
+
+
+def _company_name(request):
+    """The company name from the Company details screen; the SARA_COMPANY_NAME setting when that is blank.
+
+    Read once per request: the help tags re-run this context processor for every icon."""
+    if not hasattr(request, "_shell_company"):
+        name = CompanyDetails.objects.filter(pk=1).values_list("name", flat=True).first()
+        request._shell_company = name or settings.SARA_COMPANY_NAME
+    return request._shell_company
 
 
 def menu_for(request):
@@ -44,7 +54,7 @@ def shell(request):
         "shell_menu": menu,
         "shell_active": active_section(request, menu) if user.is_authenticated else "",
         "shell_body_class": " ".join(classes),
-        "shell_company": settings.SARA_COMPANY_NAME,
+        "shell_company": _company_name(request),
         "shell_version": sara.__version__,
         "shell_text_size": text_size,
         "shell_density": density,

@@ -8,9 +8,17 @@ The class library holds the class tree, fields and value lists, frequencies, ass
 
 An asset class belongs to one group of the class tree; its subsystem is the top-level group above it. Tick "requires barcode" when every asset of the class must carry one, "billable" when the class is charged, "rate variant required" when the price depends on a variant such as a size, and "container" when assets of the class hold other assets. Aliases list other names the class is known by.
 
+## Using the frequencies screen
+
+Open Setup, Frequencies. A frequency is a code such as 6M and the number of months between visits. Click a code or months cell to change it in place; add a frequency at the foot; delete one only when no rule, task list or round uses it, otherwise the message says what does. Frequencies list by months, so there is no drag order.
+
 ## Task lists
 
 A task list is the ordered work done for one class at one frequency, such as 6M or 12M. There is one list per class and frequency pair. Enter tasks as a JSON list of text, in the order they are performed. Empty tasks are refused.
+
+## Using the task lists screens
+
+Open Setup, Task lists. Choose a site (or Preset for the lists with no site), a class and a frequency to narrow the list, then click a class name to open its tasks. Each task is one line: click it to change it in place, drag the handle or use the arrows to reorder, delete one with Delete, and add a new one in the row at the foot. Every change saves at once and is recorded in the audit trail. A blank task is refused. The preset lists are the starting point for new sites; changing a site's list does not change the preset.
 
 ## Task lists per site
 

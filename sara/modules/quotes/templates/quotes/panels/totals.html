@@ -1,0 +1,5 @@
+<table class="grid totals"><tbody>
+<tr><th>{% if totals.setting == "inclusive" %}Total before GST{% else %}Subtotal ex GST{% endif %}</th><td>{{ totals.ex_gst }}</td></tr>
+<tr><th>{{ totals.gst_label }}</th><td>{{ totals.gst }}</td></tr>
+<tr><th>Total</th><td>{{ totals.total }}</td></tr>
+</tbody></table>

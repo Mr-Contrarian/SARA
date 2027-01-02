@@ -47,3 +47,28 @@ def test_scope_order_does_not_matter():
     ids = [scope_node(a["site_id"], "B").pk, scope_node(a["site_id"], "A").pk]
     one = api.upsert_rule(**a, scope_location_ids=ids)
     assert api.upsert_rule(**a, scope_location_ids=list(reversed(ids))) == one
+
+
+def test_move_impact_names_rules_that_stop_or_start_covering(client=None):
+    from sara.core.models import Asset, AssetClass, Location
+    from sara.core.tests.helpers import make_asset
+
+    site = make_site()
+    group = ClassGroup.objects.get(name="CCTV")
+    a_loc = Location.objects.create(site=site, level1="Block A")
+    b_loc = Location.objects.create(site=site, level1="Block B")
+    c_loc = Location.objects.create(site=site, level1="Block C")
+    base = dict(contract_id=contract_for(site).pk, site_id=site.pk, class_group_id=group.pk,
+                frequency_id=freq("6M").pk, valid_from=date(2020, 1, 1))
+    rule_a = api.upsert_rule(**base, scope_location_ids=[a_loc.pk])
+    rule_b = api.upsert_rule(**{**base, "frequency_id": freq("12M").pk}, scope_location_ids=[b_loc.pk])
+    api.upsert_rule(**{**base, "frequency_id": freq("3M").pk})  # whole site: never changes
+    asset = make_asset(site=site, location=a_loc)
+    stop, start = api.move_impact([asset.pk], b_loc.pk)
+    assert stop["count"] == 1 and f"rule #{rule_a}" in stop["details"][0]
+    assert start["count"] == 1 and f"rule #{rule_b}" in start["details"][0]
+    stop, start = api.move_impact([asset.pk], c_loc.pk)
+    assert (stop["count"], start["count"]) == (1, 0)
+    other = make_asset(site=site, location=a_loc, asset_class=AssetClass.objects.get_or_create(
+        group=ClassGroup.objects.get(name="Fire"), name="Other class")[0])
+    assert [i["count"] for i in api.move_impact([other.pk], b_loc.pk)] == [0, 0]

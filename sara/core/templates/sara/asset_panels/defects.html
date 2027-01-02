@@ -1,0 +1,4 @@
+<table class="grid"><thead><tr><th>Description</th><th>Severity</th><th>Category</th><th>Status</th></tr></thead><tbody>
+{% for d in defects %}<tr><td>{{ d.description }}</td><td>{{ d.severity }}</td><td>{{ d.category }}</td><td>{{ d.get_status_display }}</td></tr>
+{% empty %}<tr><td colspan="4">No defects.</td></tr>{% endfor %}
+</tbody></table>

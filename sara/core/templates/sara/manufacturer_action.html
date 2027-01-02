@@ -1,0 +1,33 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}{{ title }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<div class="page-head"><h1>{{ title }} {% help_icon "manufacturers.using-the-manufacturers-screen" %}</h1></div>
+{% if messages %}<ul class="messages" role="status">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% if mode == "rename" %}
+<p>{{ count }} asset(s) carry this make. Their make changes with the name, and the old spelling is kept as an alias.</p>
+<form method="post">{% csrf_token %}
+  <label>Correct spelling <input type="text" name="name" value="{{ value }}" maxlength="150"></label>
+  <button type="submit" class="btn btn-primary">Rename</button>
+</form>
+{% else %}
+<form method="get" class="filter-bar">
+  <label>Merge into <select name="to">
+    <option value="">Choose a make</option>
+    {% for c in candidates %}<option value="{{ c.pk }}"{% if target and target.pk == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+  </select></label>
+  <button type="submit" class="btn btn-small">Show impact</button>
+</form>
+{% if target %}
+<h2>Impact</h2>
+<ul class="impact"><li>Assets that move to {{ target.name }}: <strong>{{ count }}</strong></li></ul>
+<form method="post">{% csrf_token %}<input type="hidden" name="to" value="{{ target.pk }}">
+  <label><input type="checkbox" name="remember"{% if remember %} checked{% endif %}> Remember this spelling ({{ manufacturer.name }} becomes an alias of {{ target.name }})</label>
+  <p>{{ manufacturer.name }} is deleted after the merge.</p>
+  <button type="submit" class="btn btn-primary">Confirm merge</button>
+</form>
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

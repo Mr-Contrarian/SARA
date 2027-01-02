@@ -14,6 +14,14 @@ A field has a key (lower case, digits and dashes), a label, a type, an order and
 
 Choose "applies to groups" and "applies to classes" to limit a field. Leave both empty and it applies to every class. A field set on a group also applies to every class in the groups below it. Untick "active" to retire a field: the stored values are kept but no longer shown or checked.
 
+## Using the fields screen
+
+Open Setup, Fields. Each field is a row: label, key, type, value list, the subsystem or group it is limited to, who sees it and whether it is active. Click a label, type, value list, group, audience or active cell to change it; the change saves as you leave the cell and a refused value shows its reason on the cell and keeps the old one (for example a list field with no value list). The key is fixed once the field exists. To add a field, fill the add row at the foot and press Add; the row stays open for the next one. Drag the handle, or use the up and down buttons, to reorder. Leave "only on subsystem or group" empty for a field that applies to every class.
+
+## Using the value lists screen
+
+Open Setup, Value lists. Each list shows its group, its key (read-only after it is created), how many items it has and whether it is active. Click a name or group to edit it in place; add a list at the foot. Retire takes a list out of use without losing its items; a list nothing refers to can also be deleted. Choose a list's item count to open its items: a flat ordered list with an add row, edit in place, drag to reorder and Retire or Restore. Items are never deleted, only retired. The Groups button opens the value list groups, which are only folders: add, rename, reorder or delete an empty one.
+
 ## Worked example
 
 Add a number field with key lens-mm, label Lens (mm), applying to the group Cameras. On a camera, entering 2.80 is stored as 2.8, and entering abc is refused with "Lens (mm): not a number". On an access reader the field is not shown at all. Typing a lens size on a reader through any other route is refused with "lens-mm does not apply to" the class name.

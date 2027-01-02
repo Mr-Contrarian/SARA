@@ -1,4 +1,6 @@
 """Stage 4a5-1b section 1: the Plan a round screen, the Plan button and the admin add refusal."""
+import re
+
 import pytest
 from django.contrib.admin.sites import site as admin_site
 from django.contrib.auth import get_user_model
@@ -37,7 +39,9 @@ def test_screen_title_fields_and_labels(world, coord):
     site = world["site"]
     assert f"{site.client.code} {site.code} {site.name}</option>" in body
     assert f"{contract.client.code} {contract.name}</option>" in body
-    assert f'value="{other.pk}"' not in body
+    contract_block = re.search(r'<select name="contract">(.*?)</select>', body, re.S).group(1)
+    assert f'<option value="{other.pk}"' not in contract_block  # that select only: a pk can recur in other inputs
+    assert f'<option value="{contract.pk}"' in contract_block
     for name in ("site", "contract", "period_label", "frequencies", "planned_start", "planned_end"):
         assert f'name="{name}"' in body
     assert 'type="checkbox" name="frequencies" value="6M"' in body and 'value="12M"' in body

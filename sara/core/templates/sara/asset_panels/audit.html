@@ -1,0 +1,4 @@
+<table class="grid"><thead><tr><th>When</th><th>User</th><th>Action</th></tr></thead><tbody>
+{% for a in audit %}<tr><td>{{ a.at }}</td><td>{{ a.user|default_if_none:"" }}</td><td>{{ a.action }}</td></tr>
+{% empty %}<tr><td colspan="3">No audit entries.</td></tr>{% endfor %}
+</tbody></table>

@@ -1,0 +1,12 @@
+<tr class="add-row tree-add">
+  <td colspan="{{ colspan|default:"9" }}" data-depth="{{ r.depth }}">
+    <form method="post" class="inline-form">{% csrf_token %}
+      <input type="hidden" name="_action" value="add_child"><input type="hidden" name="parent" value="{{ r.parent }}">
+      <input type="text" name="name" value="{{ r.value }}" placeholder="Name" aria-label="Name" autofocus required>
+      {% if r.can_group %}<button type="submit" name="kind" value="group" class="btn btn-primary btn-small">Add {{ screen.group_label|lower }}</button>{% endif %}
+      {% if r.can_leaf %}<button type="submit" name="kind" value="leaf" class="btn btn-primary btn-small">Add {{ screen.leaf_label|lower }}</button>{% endif %}
+      <a class="btn btn-small" href="{{ move_base }}">Done</a>
+      <span class="cell-error" role="alert">{{ r.error }}</span>
+    </form>
+  </td>
+</tr>

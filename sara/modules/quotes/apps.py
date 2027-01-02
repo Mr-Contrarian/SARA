@@ -7,10 +7,11 @@ class QuotesConfig(AppConfig):
     verbose_name = "Quote Builder"
     sara_module = {
         "name": "Quote Builder",
-        "menu": [
-            {"section": "quotes", "label": "Quotes", "url": "admin:quotes_quote_changelist", "perm": "quotes.view_quote"},
-        ],
+        "menu": [{"section": "quotes", "label": "Quotes", "url": "quotes:quotes", "perm": "quotes.view_quote"}],
         "help_pages": ["quote-builder"],
         "report_providers": [],
+        "data_sources": [{"kind": "quote", "build": "sara.modules.quotes.datasource.quote_rows",
+                          "list": "sara.modules.quotes.datasource.fillable_quotes",
+                          "client": "sara.modules.quotes.datasource.quote_client"}],
         "exception_providers": [],
     }

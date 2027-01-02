@@ -1,0 +1,20 @@
+{% extends "sara/base.html" %}
+{% block title %}Export client setup - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Export client setup</h1>
+<p>One client's setup: sites, contracts, rules, rates, templates and saved import mappings. Never assets, rounds, returns, results, defects, quotes, billing or users. The definitions the setup refers to (classes, fields, value lists, frequencies) travel in the same file. <a href="{% url 'packages:import' %}">Import a package</a> instead.</p>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+<form method="post">{% csrf_token %}
+  <label>Client <select name="client"><option value="">Choose a client</option>{% for c in clients %}<option value="{{ c.code }}"{% if c.code == chosen %} selected{% endif %}>{{ c.code }} - {{ c.name }}</option>{% endfor %}</select></label>
+  <label>Name <input type="text" name="name" value="{{ posted.name }}"></label>
+  <label>Description <input type="text" name="description" value="{{ posted.description }}"></label>
+  <table class="grid"><thead><tr><th>Include</th><th>Section</th><th>What it holds</th></tr></thead>
+  <tbody>{% for p, ticked in sections %}<tr>
+    <td><input type="checkbox" name="s_{{ p.key }}" aria-label="Include {{ p.label }}"{% if ticked %} checked{% endif %}></td>
+    <td>{{ p.label }}</td><td>{{ p.description }}</td></tr>{% endfor %}</tbody></table>
+  <button type="submit" class="btn">Download</button>
+</form>
+</div>
+{% endblock %}

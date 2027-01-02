@@ -238,7 +238,7 @@ forbidden_modules =
     sara.modules.reference_import
 
 [importlinter:contract:reference-import-deps]
-name = Reference import imports core, register_import api and class_library api only
+name = Reference import imports core, register_import api, class_library api and pricing api only
 type = forbidden
 allow_indirect_imports = True
 source_modules =
@@ -247,9 +247,50 @@ forbidden_modules =
     sara.modules.work_order_rules
     sara.modules.rounds
     sara.modules.returns
-    sara.modules.pricing
     sara.modules.quotes
     sara.modules.billing
     sara.modules.reports
     sara.modules.customer_reports
     sara.modules.completed_import
+
+[importlinter:contract:packages-core-only]
+name = Packages imports core only (providers come through the registry)
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.modules.packages
+forbidden_modules =
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.billing
+    sara.modules.reports
+    sara.modules.customer_reports
+    sara.modules.register_import
+    sara.modules.completed_import
+    sara.modules.reference_import
+    sara.demo
+
+[importlinter:contract:nothing-imports-packages]
+name = Nothing imports packages
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    sara.core
+    sara.modules.class_library
+    sara.modules.work_order_rules
+    sara.modules.rounds
+    sara.modules.returns
+    sara.modules.pricing
+    sara.modules.quotes
+    sara.modules.billing
+    sara.modules.reports
+    sara.modules.customer_reports
+    sara.modules.register_import
+    sara.modules.completed_import
+    sara.modules.reference_import
+forbidden_modules =
+    sara.modules.packages

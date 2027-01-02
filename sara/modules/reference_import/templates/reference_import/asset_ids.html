@@ -1,0 +1,46 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Import client asset IDs - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Import client asset IDs" %}
+<h1>Import client asset IDs {% help_icon "reference-import.import-client-asset-ids" %}</h1>
+<p>{{ file_name }}: {{ client.name }}</p>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+{% for e in errors %}<p class="errorlist" role="alert">{{ e }}</p>{% endfor %}
+<form method="get" class="filter-form">
+  <input type="hidden" name="t" value="{{ token }}"><input type="hidden" name="client" value="{{ client.pk }}">
+  <label>Sheet <select name="sheet">{% for s in sheets %}<option{% if s == sheet %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>Heading row <input type="number" name="heading_row" min="1" value="{{ heading_row }}"></label>
+  <button type="submit" class="btn">Read</button>
+</form>
+{% if headings %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="columns_posted" value="1"><input type="hidden" name="client" value="{{ client.pk }}">
+  <input type="hidden" name="sheet" value="{{ sheet }}"><input type="hidden" name="heading_row" value="{{ heading_row }}">
+  <table class="grid"><thead><tr><th>SARA needs</th><th>File column</th></tr></thead><tbody>
+  {% for t in targets %}<tr><td>{{ t.label }}</td><td><select name="col_{{ t.key }}" aria-label="{{ t.label }}"><option value="">Not in the file</option>
+    {% for h in headings %}<option value="{{ h }}"{% if h == t.value %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></td></tr>{% endfor %}
+  </tbody></table>
+  <p><label>Site (when the file has no Site column; needed to match by site asset ref)
+    <select name="site"><option value="">Not chosen</option>
+    {% for s in sites %}<option value="{{ s.pk }}"{% if s.pk == site_id %} selected{% endif %}>{{ s.code }} {{ s.name }}</option>{% endfor %}</select></label></p>
+  <button type="submit" name="action" value="preview" class="btn">Preview</button>
+  {% if preview %}<button type="submit" name="action" value="apply" class="btn btn-primary">Apply</button>{% endif %}
+  {% if preview %}
+  <section id="preview">
+    <h2>Preview</h2>
+    <p>{% for key, label, count, rows in groups %}{{ count }} {{ label|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if preview.skipped %}; {{ preview.skipped }} blank ID row{{ preview.skipped|pluralize }} skipped{% endif %}.</p>
+    {% for key, label, count, rows in groups %}{% if count %}
+    <h3>{{ label }} ({{ count }})</h3>
+    <table class="grid"><thead><tr>{% if key == "change" %}<th>Write</th>{% endif %}<th>Row</th><th>Client asset ID</th><th>Barcode</th><th>Site asset ref</th><th>Asset</th><th>Current ID</th><th>Note</th></tr></thead><tbody>
+    {% for r in rows %}<tr>{% if key == "change" %}<td><input type="checkbox" name="change" value="{{ r.number }}" aria-label="Write row {{ r.number }}"{% if r.number in ticked %} checked{% endif %}></td>{% endif %}
+      <td>{{ r.number }}</td><td>{{ r.client_id }}</td><td>{{ r.barcode }}</td><td>{{ r.site_ref }}</td><td>{{ r.asset_ref }}</td><td>{{ r.old_id }}</td><td>{{ r.why }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}{% endfor %}
+    <p>An ID that differs from the one stored is written only when its row is ticked. Nothing is written until Apply.</p>
+  </section>
+  {% endif %}
+</form>
+{% endif %}
+</div>
+{% endblock %}

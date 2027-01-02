@@ -11,4 +11,5 @@ class CompletedImportConfig(AppConfig):
         "help_pages": ["completed-import"],
         "report_providers": [],
         "exception_providers": [],
+        "package_providers": ["sara.modules.completed_import.package_sections.CompletedMappings"],
     }

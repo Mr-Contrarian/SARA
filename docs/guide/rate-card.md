@@ -19,3 +19,7 @@ Each line is identified by contract, kind, asset class, frequency and variant. F
 Entering the same combination twice is refused, so correct the existing line instead. A missing rate is never treated as zero: the reports list the asset as an exception so the gap is seen and fixed.
 
 Worked example: for the fictional Demo Contract, the coordinator adds a service line for the class "Dome camera", frequency 6M, variant Small, unit price 12.50, then a second line for 12M at 18.00. A later round with a Small dome camera on the 6M cycle is priced at 12.50. A Large one finds no line and shows as an exception.
+
+## Using the rate lines screen
+
+Open Contracts, then Rate lines. Filter by contract, then fill in the add row at the foot (contract, kind, class, frequency, variant, unit price, SOR code, description) and press Add. Click a cell to change it in place; a refused value shows its reason on the cell and keeps the old value. Delete a row only when nothing refers to it.

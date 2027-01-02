@@ -312,7 +312,7 @@
     },
     {
      "allow_blank": true,
-     "error_style": "stop",
+     "error_style": "warning",
      "formula1": "SARA_Manufacturers",
      "formula2": null,
      "operator": null,
@@ -726,7 +726,7 @@
     },
     {
      "allow_blank": true,
-     "error_style": "stop",
+     "error_style": "warning",
      "formula1": "SARA_Manufacturers",
      "formula2": null,
      "operator": null,
@@ -1154,7 +1154,7 @@
     },
     {
      "allow_blank": true,
-     "error_style": "stop",
+     "error_style": "warning",
      "formula1": "SARA_Manufacturers",
      "formula2": null,
      "operator": null,
@@ -1487,7 +1487,7 @@
     },
     {
      "allow_blank": true,
-     "error_style": "stop",
+     "error_style": "warning",
      "formula1": "SARA_Manufacturers",
      "formula2": null,
      "operator": null,
@@ -1897,7 +1897,7 @@
     },
     {
      "allow_blank": true,
-     "error_style": "stop",
+     "error_style": "warning",
      "formula1": "SARA_Manufacturers",
      "formula2": null,
      "operator": null,

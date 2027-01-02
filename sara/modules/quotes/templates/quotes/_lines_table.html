@@ -1,0 +1,7 @@
+<table class="grid"><thead><tr><th>Kind</th><th>Description</th><th>Qty / hours</th><th>Unit price</th><th>Total</th><th>How priced</th>{% if draft %}<th></th>{% endif %}</tr></thead><tbody>
+{% for ln in lines %}<tr><td>{{ ln.get_kind_display }}</td><td>{{ ln.description }}</td>
+<td>{% if ln.kind == "labour" %}{{ ln.hours }} h (billed {{ ln.billed_hours }}){% else %}{{ ln.qty }}{% endif %}</td><td>{{ ln.unit_price }}</td><td>{{ ln.line_total }}</td>
+<td>{% if ln.kind == "labour" %}{{ ln.rate_rule }}{% elif ln.kind == "part" or ln.kind == "hire" %}cost {{ ln.cost }} + {{ ln.markup_pct }}%{% endif %}</td>
+{% if draft %}<td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="_action" value="remove_line"><input type="hidden" name="line" value="{{ ln.pk }}"><button type="submit" class="btn btn-small">Remove</button></form></td>{% endif %}</tr>
+{% empty %}<tr><td colspan="7">No lines.</td></tr>{% endfor %}
+</tbody></table>

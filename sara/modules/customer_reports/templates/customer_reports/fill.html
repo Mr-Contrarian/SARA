@@ -29,6 +29,10 @@
       <select name="site"><option value="">None</option>
       {% for value, label in sites %}<option value="{{ value }}"{% if value|stringformat:"s" == values.site %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     {% endif %}
+    {% elif kind == "quote" %}
+    <input type="hidden" name="quote" value="{{ values.quote }}">
+    {% if not values.quote %}<p>Open a quote and choose "Fill customer template".</p>{% endif %}
+    <label><input type="checkbox" name="preview" value="1"{% if values.preview %} checked{% endif %}> Preview (a draft quote is filled only as a Preview; the file name says DRAFT)</label>
     {% elif sites %}
     <label>Site
       <select name="site"><option value="">Choose...</option>

@@ -8,11 +8,13 @@ class WorkOrderRulesConfig(AppConfig):
     sara_module = {
         "name": "Work Order Rules",
         "menu": [
-            {"section": "contracts", "label": "Work order rules", "url": "admin:work_order_rules_workorderrule_changelist", "perm": "work_order_rules.view_workorderrule"},
+            {"section": "contracts", "label": "Work order rules", "url": "work_order_rules:rules", "perm": "work_order_rules.view_workorderrule"},
         ],
         "help_pages": ["work-order-rules"],
         "report_providers": [],
         "exception_providers": [],
+        "package_providers": ["sara.modules.work_order_rules.package_sections.WorkOrderRules"],
+        "move_impact": ["sara.modules.work_order_rules.api.move_impact"],
     }
 
     def ready(self):

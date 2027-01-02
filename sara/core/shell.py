@@ -19,17 +19,19 @@ def _entry(section, label, url, perm):
 
 
 CORE_MENU = [
-    _entry("setup", "Manufacturers", "admin:core_manufacturer_changelist", "core.view_manufacturer"),
-    _entry("setup", "Severity scales", "admin:core_severityscale_changelist", "core.view_severityscale"),
-    _entry("setup", "Technicians", "admin:core_technician_changelist", "core.view_technician"),
-    _entry("contracts", "Clients", "admin:core_client_changelist", "core.view_client"),
-    _entry("contracts", "Client class codes", "admin:core_clientclasscode_changelist", "core.view_clientclasscode"),
-    _entry("contracts", "Contracts", "admin:core_contract_changelist", "core.view_contract"),
-    _entry("contracts", "Sites", "admin:core_site_changelist", "core.view_site"),
-    _entry("contracts", "Locations", "admin:core_location_changelist", "core.view_location"),
-    _entry("contracts", "Assets", "admin:core_asset_changelist", "core.view_asset"),
-    _entry("admin", "Users", "admin:auth_user_changelist", "auth.view_user"),
-    _entry("admin", "Audit log", "admin:core_auditentry_changelist", "core.view_auditentry"),
+    _entry("setup", "Manufacturers", "manufacturers", "core.view_manufacturer"),
+    _entry("setup", "Severity scales", "severity_scales", "core.view_severityscale"),
+    _entry("setup", "Technicians", "technicians", "core.view_technician"),
+    _entry("setup", "Company details", "company_details", "core.view_companydetails"),
+    _entry("setup", "Backups", "backups", "core.view_auditentry"),  # Admin only: the audit log's permission
+    _entry("contracts", "Clients", "clients", "core.view_client"),
+    _entry("contracts", "Client class codes", "class_codes", "core.view_clientclasscode"),
+    _entry("contracts", "Contracts", "contracts", "core.view_contract"),
+    _entry("contracts", "Sites", "sites", "core.view_site"),
+    _entry("contracts", "Locations", "locations", "core.view_location"),
+    _entry("contracts", "Assets", "assets", "core.view_asset"),
+    _entry("admin", "Users", "users", "auth.view_user"),
+    _entry("admin", "Audit log", "audit_log", "core.view_auditentry"),
     _entry("admin", "System administration", "admin:index", "superuser"),
 ]
 
@@ -44,7 +46,7 @@ def suggested_parents(user):
     from .models import Asset
 
     assets = Asset.objects.filter(status=Asset.Status.ACTIVE, parent__isnull=True).select_related("location")
-    n = sum(1 for a in assets if containers.suggest_parents(a))
+    n = containers.count_with_suggestion(assets)
     if not n:
         return []
     from django.urls import reverse
@@ -52,5 +54,5 @@ def suggested_parents(user):
     return [{
         "kind": "suggest",
         "label": f"{n} asset(s) have a suggested parent container",
-        "url": reverse("admin:core_asset_changelist"),
+        "url": reverse("assets"),
     }]

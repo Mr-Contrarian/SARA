@@ -17,6 +17,7 @@ from django.db import connection, transaction
 from django.test import override_settings
 from openpyxl import load_workbook
 
+from django.contrib.messages import get_messages
 from sara.core.models import AuditEntry, Asset, Contract, Defect, Frequency, Location, Round, Site
 from sara.modules.billing import api as billing_api
 from sara.modules.billing.models import BillingLine
@@ -1553,3 +1554,550 @@ def test_15_reference_sheets(world, client, tmp_path):
     finally:
         contract.defect_category_list = None
         contract.save()
+
+
+def test_16_setup_in_shell(world, client):
+    """Stage 4b-1. An Admin-role user (not a superuser) sets up through shell URLs only, and nothing goes to /admin/.
+
+    By hand: a class tree of three levels (Step16 System > Step16 Sub-system > Step16 Camera class); a value list
+    `Step16 Colours` in group `Step16 Lists` with items red, green, blue reordered to blue, red, green; a list field
+    `step16-colour` using it, restricted to the Step16 Sub-system; a frequency 5M; a severity scale `Step16 Scale` with
+    four levels ranked 1 to 4; a technician ZZ; and the company name `Step16 Co`, which shows in the header."""
+    from django.contrib.auth.models import Group
+
+    from sara.core.models import (AssetClass, ClassGroup, CompanyDetails, Field, SeverityScale, Technician, ValueList,
+                                  ValueListGroup)
+
+    user = get_user_model().objects.create_user("s16_admin", password="***")
+    # The brief names a coordinator, but spec 2 (roles.ADMIN_ONLY) reserves the class tree, fields and value lists
+    # for Admin. A non-superuser Admin is used; widening the role is Caleb's decision.
+    user.groups.add(Group.objects.get(name="Admin"))
+    assert not user.is_superuser
+    client.force_login(user)
+    seen = []
+
+    def post(url, data, fetch=False):
+        seen.append(url)
+        return client.post(url, data, HTTP_X_REQUESTED_WITH="fetch") if fetch else client.post(url, data)
+
+    tree = "/class-library/class-tree/"
+    post(tree, {"_action": "add_child", "kind": "group", "name": "Step16 System"})
+    system = ClassGroup.objects.get(name="Step16 System")
+    post(tree, {"_action": "add_child", "kind": "group", "parent": system.pk, "name": "Step16 Sub-system"})
+    sub = ClassGroup.objects.get(name="Step16 Sub-system")
+    post(tree, {"_action": "add_child", "kind": "leaf", "parent": sub.pk, "name": "Step16 Camera class"})
+    assert AssetClass.objects.get(name="Step16 Camera class").group == sub and sub.parent == system
+
+    post("/class-library/value-lists/groups/", {"_action": "add", "name": "Step16 Lists"})
+    vgroup = ValueListGroup.objects.get(name="Step16 Lists")
+    post("/class-library/value-lists/", {"_action": "add", "group": vgroup.pk, "key": "step16-colours",
+                                         "name": "Step16 Colours"})
+    vlist = ValueList.objects.get(key="step16-colours")
+    items = f"/class-library/value-lists/{vlist.pk}/"
+    for v in ("red", "green", "blue"):
+        post(items, {"_action": "add", "value": v})
+    by_value = {i.value: i.pk for i in vlist.items.all()}
+    order = [by_value["blue"], by_value["red"], by_value["green"]]
+    assert post(items, {"_action": "reorder", "ids": ",".join(map(str, order))}, fetch=True).status_code == 200
+    assert [i.value for i in vlist.items.all()] == ["blue", "red", "green"]
+
+    post("/class-library/fields/", {"_action": "add", "key": "step16-colour", "label": "Step16 colour", "type": "list",
+                                    "value_list": vlist.pk, "audience": "customer", "applies_to_groups": [sub.pk]})
+    assert list(Field.objects.get(key="step16-colour").applies_to_groups.all()) == [sub]
+
+    post("/class-library/frequencies/", {"_action": "add", "code": "5M", "months": 5})
+    assert Frequency.objects.filter(code="5M", months=5).exists()
+
+    post("/setup/severity-scales/", {"_action": "add", "name": "Step16 Scale"})
+    scale = SeverityScale.objects.get(name="Step16 Scale")
+    for rank in (1, 2, 3, 4):
+        post(f"/setup/severity-scales/{scale.pk}/", {"_action": "add", "rank": rank, "name": f"Level {rank}",
+                                                     "target_response_hours": rank * 8})
+    assert [lv.rank for lv in scale.levels.all()] == [1, 2, 3, 4]
+
+    post("/setup/technicians/", {"_action": "add", "initials": "ZZ", "name": "Zed Zed"})
+    assert Technician.objects.filter(initials="ZZ").exists()
+
+    post("/setup/company/", {"name": "Step16 Co", "quote_prefix": "Q-", "quote_validity_days": 30})
+    assert CompanyDetails.load().name == "Step16 Co"
+    assert "Step16 Co" in client.get("/").content.decode()
+    assert not any(u.startswith("/admin/") for u in seen)
+
+
+def test_17_contracts_in_shell(world, client):
+    """Stage 4b-2. A non-superuser Admin and a non-superuser Coordinator do the Stage 1 acceptance and the Stage 2b
+    site setup through shell URLs, then generate a round workbook. Nothing goes to /admin/.
+
+    Admin: a class tree (System > Sub-system > Step17 Camera class), a frequency 3M is reused from the seed if present.
+    Coordinator: client, contract, 2 sites with level names, a location tree, an asset, rates, a work order rule,
+    a labour role rate, then plan, allocate and generate.
+    By hand this is the whole of 'set a customer up'; the class task list is the one thing with no create screen
+    (stage 4b-1 edits a list that exists), so it is created as data, not through a request."""
+    from django.contrib.auth.models import Group
+
+
+    from sara.core.models import AssetClass, ClassGroup, Client, SeverityScale
+    from sara.modules.class_library.models import TaskList
+    from sara.modules.pricing.models import RateLine
+    from sara.modules.work_order_rules.models import WorkOrderRule
+
+    User = get_user_model()
+    admin = User.objects.create_user("s17_admin", password="***")
+    admin.groups.add(Group.objects.get(name="Admin"))
+    coord = User.objects.create_user("s17_coord", password="***")
+    coord.groups.add(Group.objects.get(name="Coordinator"))
+    assert not admin.is_superuser and not coord.is_superuser
+    seen = []
+
+    def post(url, data):
+        seen.append(url)
+        r = client.post(url, data)
+        assert r.status_code in (200, 302), (url, r.status_code)
+        assert r.status_code == 302, (url, data, r.content.decode()[-1500:])
+        return r
+
+    client.force_login(admin)
+    tree = "/class-library/class-tree/"
+    post(tree, {"_action": "add_child", "kind": "group", "name": "Step17 System"})
+    system = ClassGroup.objects.get(name="Step17 System")
+    post(tree, {"_action": "add_child", "kind": "group", "parent": system.pk, "name": "Step17 Sub-system"})
+    sub = ClassGroup.objects.get(name="Step17 Sub-system")
+    post(tree, {"_action": "add_child", "kind": "leaf", "parent": sub.pk, "name": "Step17 Camera class"})
+    camera = AssetClass.objects.get(name="Step17 Camera class")
+    f3 = Frequency.objects.filter(code="3M").first() or Frequency.objects.create(code="3M", months=3)
+    TaskList.objects.create(asset_class=camera, frequency=f3, site=None, tasks=["Check view", "Clean lens"])
+
+    client.logout()
+    client.force_login(coord)
+    post("/contracts/clients/", {"_action": "panel", "pk": "new", "code": "S17", "name": "Step17 Client"})
+    cl = Client.objects.get(code="S17")
+    preset = SeverityScale.objects.filter(is_preset=True).first()
+    post("/setup/severity-scales/", {"_action": "add", "name": "S17 Scale", "source_preset": preset.pk})
+    scale = SeverityScale.objects.get(name="S17 Scale")
+    post("/contracts/contracts/", {"_action": "panel", "pk": "new", "client": cl.pk, "number": "S17-001",
+                                   "name": "Step17 contract", "status": "active", "gst_setting": "exclusive",
+                                   "severity_scale": scale.pk})
+    scale.refresh_from_db()
+    assert scale.contract.number == "S17-001"
+    contract = Contract.objects.get(number="S17-001")
+    for code in ("S17A", "S17B"):
+        post("/contracts/sites/", {"_action": "panel", "pk": "new", "client": cl.pk, "code": code, "name": f"Site {code}",
+                                   "level1_name": "Building", "level2_name": "Floor", "level3_name": "Room",
+                                   "ref_prefix": code})
+    site = Site.objects.get(code="S17A")
+    assert (site.level1_name, site.level2_name) == ("Building", "Floor")
+    post(f"/contracts/locations/?site={site.pk}", {"_action": "add", "level1": "Main building", "level2": "Ground floor"})
+    ground = Location.objects.get(site=site, level1="Main building", level2="Ground floor")
+    post("/contracts/assets/", {"_action": "panel", "pk": "new", "site": site.pk, "asset_class": camera.pk,
+                                "location": ground.pk})
+    assert Asset.objects.filter(site=site, asset_class=camera).count() == 1
+    post("/pricing/rate-lines/", {"_action": "add", "contract": contract.pk, "kind": "service",
+                                  "asset_class": camera.pk, "frequency": f3.pk, "unit_price": "12.50"})
+    assert RateLine.objects.filter(contract=contract).exists()
+    post("/work-order-rules/", {"_action": "add", "contract": contract.pk, "site": site.pk, "class_group": sub.pk,
+                                "frequency": f3.pk, "client_wo": "WO-17", "valid_from": "2027-01-01",
+                                "billable": "on", "billing_mode": "per_asset"})
+    assert WorkOrderRule.objects.filter(contract=contract, client_wo="WO-17").exists()
+
+    post("/rounds/new/", {"site": site.pk, "contract": contract.pk, "period_label": "S17 2027", "frequencies": ["3M"],
+                          "planned_start": "2027-03-01", "planned_end": "2027-03-31"})
+    rnd = Round.objects.get(period_label="S17 2027")
+    post(f"/rounds/{rnd.pk}/allocate/", {"copies": "1", "technicians-0": "AA", "by-0": "all"})
+    shown = post(f"/rounds/{rnd.pk}/generate/", {})
+    copy = WorkbookCopy.objects.filter(round=rnd).first()
+    msgs = [str(m) for m in get_messages(shown.wsgi_request)]
+    assert copy is not None and copy.file, msgs
+    assert client.get(f"/rounds/copy/{copy.pk}/download/").status_code == 200
+    assert not any(u.startswith("/admin/") for u in seen)
+
+
+# Step 18 (stage 4c): a coordinator quotes the failed assets' defects.
+
+def test_18_quote(world, client):
+    """Stage 4c. From the scenario's open defects at DEMO-S1 (first contract), a coordinator builds a quote with a remedial line,
+    a labour line in an after-hours band and a part, leaves one needs_inspection defect off, issues it with a client reference,
+    and approves it; the quoted defects are approved.
+
+    By hand: remedial 150.00 x 2 = 300.00; labour: contract rate for the role, all bands, 100.00 x after-hours 1.5 = 150.00 an
+    hour, 2 hours (minimum 1) = 300.00; part: cost 40.00 + 10% = 44.00 x 3 = 132.00. Subtotal 732.00, GST (added) 73.20,
+    total 805.20."""
+    from django.contrib.auth.models import Group
+
+    from sara.core.models import ClassGroup
+    from sara.modules.pricing.models import ContractLabourRate, LabourClass, LabourRole, RateLine, WorkType
+    from sara.modules.quotes import outputs
+    from sara.modules.quotes.models import Quote
+
+    site = Site.objects.get(code="DEMO-S1")
+    contract = Contract.objects.get(number="DEMO-001")
+    contract.gst_setting, contract.parts_markup_pct, contract.require_client_ref = "exclusive", Decimal("10"), True
+    contract.save()
+    mine = list(Defect.objects.filter(status="open", round__contract=contract, asset__site=site, needs_inspection=False)
+                .order_by("pk"))
+    assert len(mine) >= 2
+    quoted, left = mine[0], mine[1]
+    inspect = Defect.objects.create(asset=quoted.asset, round=quoted.round, severity=quoted.severity,
+                                    description="Bracket may be loose", needs_inspection=True)
+    rl = RateLine.objects.update_or_create(contract=contract, kind="remedial", asset_class=quoted.asset.asset_class,
+                                           frequency=None, variant="", defaults=dict(
+                                           unit_price=Decimal("150.00"), description="Replace bracket"))[0]
+    role = LabourRole.objects.create(labour_class=LabourClass.objects.get_or_create(name="S18 Tech")[0], name="S18 Technician",
+                                     default_rate=Decimal("80"), min_charge_hours=Decimal("1"))
+    after = WorkType.objects.create(name="S18 After hours", multiplier=Decimal("1.5"))
+    ContractLabourRate.objects.create(contract=contract, role=role, work_type=None, explicit_rate=Decimal("100"))
+
+    user = get_user_model().objects.create_user("s18_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    seen = []
+
+    def post(url, data):
+        seen.append(url)
+        r = client.post(url, data)
+        assert r.status_code == 302, (url, data, r.content.decode()[-1500:])
+        return r
+
+    page = client.get(f"/quotes/new/?contract={contract.pk}&site={site.pk}").content.decode()
+    assert "To be quoted after inspection" in page and "Bracket may be loose" in page
+    assert f'name="defect" value="{inspect.pk}"' not in page  # it has no tick box
+    r = post("/quotes/new/", {"contract": contract.pk, "site": site.pk, "defect": [quoted.pk], "create": "1"})
+    quote = Quote.objects.get()
+    assert r["Location"] == f"/quotes/{quote.pk}/" and quote.status == "draft"
+    url = f"/quotes/{quote.pk}/"
+    post(url, {"_action": "add_defects", "defect": [inspect.pk]})  # refused with a message, nothing added
+    assert quote.quote_defects.count() == 1
+    post(url, {"_action": "add_line", "kind": "remedial", "defect": quoted.pk, "qty": "2", "rate_line": rl.pk})
+    post(url, {"_action": "add_line", "kind": "labour", "defect": quoted.pk, "role": role.pk, "work_type": after.pk,
+               "hours": "2"})
+    post(url, {"_action": "add_line", "kind": "part", "description": "Bracket", "cost": "40.00", "qty": "3"})
+    labour = quote.lines.get(kind="labour")
+    assert (labour.unit_price, labour.billed_hours, labour.line_total) == (Decimal("150.00"), Decimal("2.00"), Decimal("300.00"))
+    assert "all time bands" in labour.rate_rule
+    post(url, {"_action": "issue"})  # no client reference: refused
+    quote.refresh_from_db()
+    assert quote.status == "draft"
+    post(url, {"_action": "header", "client_ref": "PO-18", "notes": "internal"})
+    post(url, {"_action": "issue"})
+    quote.refresh_from_db(); quoted.refresh_from_db(); left.refresh_from_db(); inspect.refresh_from_db()
+    assert (quote.status, quoted.status, left.status, inspect.status) == ("issued", "quoted", "open", "open")
+    shown = client.get(url).content.decode()
+    assert "732.00" in shown and "73.20" in shown and "805.20" in shown
+    report = __import__("sara.modules.reports.data", fromlist=["data"]).defects(site.pk, status="quoted")
+    cols, rows = report["sections"][0]["columns"], report["sections"][0]["rows"]
+    assert [(r[cols.index("Quote")], r[cols.index("Quote status")]) for r in rows] == [(quote.number, "Issued")]
+    post(url, {"_action": "approve"})
+    quote.refresh_from_db(); quoted.refresh_from_db()
+    assert (quote.status, quoted.status) == ("approved", "approved")
+    pdf = client.get(f"/quotes/{quote.pk}/pdf/")
+    assert pdf["Content-Type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+    assert b"internal" not in outputs.pdf(quote)
+    assert not any(u.startswith("/admin/") for u in seen)
+
+
+# Step 19 (stage 4c): a rate card import prices what had no rate.
+
+def test_19_rate_card_import(world, client):
+    """Stage 4c. The round's 12M link is unpriced again (its rate line and billing line removed); a fictional rate card sheet
+    (service and remedial lines, one class text the system does not know, resolved once in the preview) is imported into the
+    contract, and Price again bills that one link at the imported price."""
+    from django.contrib.auth.models import Group
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from sara.modules.register_import.tests.xlsx import workbook
+
+    rid, contract = world["round_id"], Contract.objects.get(number="DEMO-001")
+    cls, f12, variant = world["unpriced_rate"]
+    asset_class = Asset.objects.get(asset_ref=world["unpriced_ref"]).asset_class
+    assert pricing_api.delete_rate_line(contract.pk, "service", cls, f12, variant) == 1
+    BillingLine.objects.filter(round_id=rid, asset_ref=world["unpriced_ref"], frequency_code="12M").delete()
+    assert [x["asset_ref"] for x in billing_api.unpriced_links(rid)] == [world["unpriced_ref"]]
+
+    head = ["Item", "Frequency", "Kind", "Variant", "Price", "Description", "SOR"]
+    rows = [head, ["Acme Unit Type Z", "12M", "", variant, "$7.50", "", ""],
+            [asset_class.name, "", "remedial", variant, "210", "Replace unit", "SOR-19"],
+            [asset_class.name, "6M", "", variant, "n/a", "", ""]]
+    user = get_user_model().objects.create_user("s19_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    r = client.post("/reference-import/rate-card/", {"contract": contract.pk,
+                                                    "file": SimpleUploadedFile("card.xlsx", workbook(rows))})
+    assert r.status_code == 302
+    url = r["Location"]
+    post = {"columns_posted": "1", "contract": contract.pk, "sheet": "Register", "heading_row": "1", "col_asset_class": "Item",
+            "col_frequency": "Frequency", "col_kind": "Kind", "col_variant": "Variant", "col_unit_price": "Price",
+            "col_description": "Description", "col_sor_code": "SOR"}
+    resolve = client.post(url, {**post, "action": "resolve"}).content.decode()
+    assert "Acme Unit Type Z" in resolve  # the unknown class text is asked about once
+    post.update(resolve_posted="1", cls_0=asset_class.pk, cls_1=asset_class.pk, cls_2=asset_class.pk,
+                freq_0=f12, freq_1=Frequency.objects.get(code="6M").pk)
+    preview = client.post(url, {**post, "action": "preview"}).content.decode()
+    assert "not a number" in preview
+    assert "2 new, 0 changed" in preview
+    r = client.post(url, {**post, "action": "apply"})
+    assert r.status_code == 302
+    assert pricing_api.find_rate(contract, "service", cls, f12, variant) == Decimal("7.50")
+    assert billing_api.price_again(rid) == 1 and billing_api.price_again(rid) == 0
+    line = BillingLine.objects.get(round_id=rid, asset_ref=world["unpriced_ref"], frequency_code="12M")
+    assert line.unit_price == Decimal("7.50")
+    assert billing_api.unpriced_links(rid) == []
+
+
+# Step 22 (stage 4c-2): a quote is filled onto the customer's own quote template.
+
+def test_22_quote_on_customer_template(world, client, update_golden):
+    """Stage 4c-2. The step 18 quote (approved, one defect: remedial 150.00 x 2, labour 2 h at 150.00, part 3 x 44.00) is
+    filled onto a fictional customer quote template through the fill screen. Per defect row: SOR rate applied 300.00 (the
+    remedial line total, 150.00 x 2), labour hours 2 at 150.00 an hour. The part was added to the whole quote, so the defect
+    row has no material cost. The three formula columns are carried down
+    and the table covers the header row and the one row; SARA does not write them."""
+    from django.contrib.auth.models import Group
+
+    from sara.modules.customer_reports.models import TemplateColumn, TemplateHeaderCell
+    from sara.modules.quotes.models import Quote
+
+    quote = Quote.objects.get()
+    site = quote.site
+    tpl = _upload(site.client, "S22 quote", "quote", "customer_quote_template.xlsx", "Quote", 9)
+    for cell, key in (("B3", "quote_client_ref"), ("B4", "quote_issued_on"), ("B5", "contract_number"), ("B6", "site_name")):
+        TemplateHeaderCell.objects.create(template=tpl, cell=cell, source_key=key)
+    for letter, key, kind in (("B", "asset_ref", "text"), ("H", "description", "text"), ("N", "quote_sor_rate", "number"),
+                              ("O", "quote_labour_hours", "number"), ("P", "quote_labour_rate", "number"),
+                              ("Q", "quote_material_qty", "number"), ("R", "quote_material_unit_cost", "number"),
+                              ("U", "quote_when", "text")):
+        TemplateColumn.objects.create(template=tpl, letter=letter, source_key=key, output_type=kind)
+    user = get_user_model().objects.create_user("s22_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    resp = client.post("/customer-reports/fill/", {"kind": "quote", "quote": quote.pk, "template": tpl.pk})
+    assert resp.status_code == 200 and resp["Content-Type"].endswith("spreadsheetml.sheet")
+    sheet = _normalised_sheet(resp.content, "Quote", last_row=10)
+    cells = sheet["cells"]
+    assert cells["B3"] == "PO-18" and cells["B5"] == "DEMO-001"
+    assert (cells["N9"], cells["O9"], cells["P9"]) == (300, 2, 150)  # SOR rate applied is the remedial line total (150 x 2)
+    assert not any(c.startswith("A") and int(c[1:]) > 8 for c in cells)  # the customer's own ID column is not ours to fill
+    assert all(cells[f"{c}9"].startswith("=") for c in "VWX") and "V10" not in cells  # formulas stay, one row written
+    parts, _order = _parts(resp.content)
+    assert 'ref="A8:X9"' in parts["xl/tables/table1.xml"].decode()
+    _golden(update_golden, "customer_quote_s22_fill.json", sheet)
+
+
+# Step 23 (stage 4c-2): the customer's FM company returns the asset register with its own IDs.
+
+def test_23_client_asset_ids_returned(world, client):
+    """Stage 4c-2. The asset register export of DEMO-S1 is 'returned' with a Client asset ID added to three rows: two matched
+    by barcode and one by site asset ref (the file has no Site column; the site is chosen on the screen). After the import
+    the register shows the IDs, nothing else on those assets has changed, and the handover fill carries them."""
+    from django.contrib.auth.models import Group
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from openpyxl import Workbook
+
+    from sara.core.fields import field_for_role
+
+    site = Site.objects.get(code="DEMO-S1")
+    from sara.core.models import Field
+
+    for role, label in (("barcode", "Barcode"), ("site_ref", "Site asset ref"), ("client_asset_id", "Client asset ID")):
+        if field_for_role(role) is None:
+            Field.objects.create(label=label, type="text", role=role, audience="customer")
+    barcode_key, ref_key = field_for_role("barcode").key, field_for_role("site_ref").key
+    id_key = field_for_role("client_asset_id").key
+    assets = list(Asset.objects.filter(site=site, status="active").order_by("asset_ref")[:3])
+    for n, a in enumerate(assets):
+        a.values = {**{k: v for k, v in (a.values or {}).items() if k != id_key},
+                    (ref_key if n == 2 else barcode_key): f"S23-{n}"}
+        a.save()
+    snapshot = {a.pk: (a.asset_class_id, a.location_id, a.status, {k: v for k, v in a.values.items() if k != id_key})
+                for a in assets}
+
+    user = get_user_model().objects.create_user("s23_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    export = client.get(f"/reports/asset-register/?site={site.pk}&export=xlsx")
+    assert export.status_code == 200
+    src = load_workbook(io.BytesIO(export.content)).worksheets[0]
+    heads = next(([c.value for c in row] for row in src.iter_rows(max_row=8) if "Asset ref" in [c.value for c in row]), [])
+    assert "Asset ref" in heads and "Client asset ID" in heads  # the customer copy of the export carries the ID column
+    out = Workbook()
+    ws = out.active
+    ws.title = "Register"
+    ws.append(["Barcode", "Site asset ref", "Client asset ID"])
+    ws.append(["S23-0", None, "FM-100"])
+    ws.append(["S23-1", None, "FM-101"])
+    ws.append([None, "S23-2", "FM-102"])
+    ws.append(["S23-NOPE", None, "FM-103"])
+    buf = io.BytesIO()
+    out.save(buf)
+
+    r = client.post("/reference-import/asset-ids/", {"client": site.client.pk, "site": site.pk,
+                                                     "file": SimpleUploadedFile("returned.xlsx", buf.getvalue())})
+    assert r.status_code == 302
+    url = r["Location"]
+    post = {"columns_posted": "1", "client": site.client.pk, "site": site.pk, "sheet": "Register", "heading_row": "1",
+            "col_client_asset_id": "Client asset ID", "col_barcode": "Barcode", "col_site_ref": "Site asset ref"}
+    page = client.post(url, {**post, "action": "preview"}).content.decode()
+    assert "Will set" in page and "Not found" in page
+    resp = client.post(url, {**post, "action": "apply"})
+    assert resp.status_code == 302 and "3 set" in client.get(resp["Location"]).content.decode()
+    for n, a in enumerate(assets):
+        a.refresh_from_db()
+        assert a.values[id_key] == f"FM-10{n}"
+        before = snapshot[a.pk]
+        assert (a.asset_class_id, a.location_id, a.status, {k: v for k, v in a.values.items() if k != id_key}) == before
+    assert AuditEntry.objects.filter(model="core.Asset", object_id=str(assets[0].pk), action="update").exists()
+
+    # the handover fill carries the IDs: a column mapped to the client asset ID
+    from sara.modules.customer_reports.models import TemplateColumn
+
+    rid = world["round_id"]
+    tpl = _upload(site.client, "S23 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=tpl, letter="A", source_key="asset_ref")
+    TemplateColumn.objects.create(template=tpl, letter="C", source_key="client_asset_id")
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200
+    sheet = load_workbook(io.BytesIO(resp.content))["Asset Data"]
+    carried = {sheet.cell(row=r, column=1).value: sheet.cell(row=r, column=3).value for r in range(11, 40)
+               if sheet.cell(row=r, column=1).value}
+    for n, a in enumerate(assets):
+        if a.asset_ref in carried:
+            assert carried[a.asset_ref] == f"FM-10{n}"
+    assert any(str(v).startswith("FM-10") for v in carried.values())
+
+
+def _admin(client, name):
+    from django.contrib.auth.models import Group
+
+    user = get_user_model().objects.create_user(name, password="***")
+    user.groups.add(Group.objects.get(name="Admin"))
+    client.force_login(user)
+
+
+def _package_upload(client, blob):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    r = client.post("/packages/import/", {"action": "upload", "file": SimpleUploadedFile("p.sarapack", blob)})
+    assert r.status_code == 302
+    return r["Location"]
+
+
+def test_20_definitions_package(world, client):
+    """Stage 4d. An Admin exports every definitions section through the shell, uploads the file to the same install:
+    everything previews as same; a changed frequency previews as a clash, is kept on a plain Import and takes the
+    file's value when chosen. Nothing is deleted."""
+    import zipfile
+
+    _admin(client, "s20_admin")
+    page = client.get("/packages/export/").content.decode()
+    keys = re.findall(r'name="s_([a-z_]+)"', page)
+    assert {"class_tree", "fields", "frequencies", "value_lists", "task_list_presets"} <= set(keys)
+    resp = client.post("/packages/export/", {"name": "Scenario defs", **{f"s_{k}": "on" for k in keys}})
+    assert resp.status_code == 200 and resp["Content-Disposition"].endswith('.sarapack"')
+    blob = resp.content
+    assert "manifest.json" in zipfile.ZipFile(io.BytesIO(blob)).namelist()
+    counts = (Frequency.objects.count(), Asset.objects.count())
+    url = _package_upload(client, blob)
+    preview = client.get(url).content.decode()
+    assert "0 clash" in preview and "Keep mine" not in preview
+    freq = Frequency.objects.order_by("months").first()
+    months = freq.months
+    Frequency.objects.filter(pk=freq.pk).update(months=months + 200)
+    url = _package_upload(client, blob)
+    page = client.get(url).content.decode()
+    assert "1 clash" in page
+    client.post(url, {"action": "import", **{f"s_{i}": "on" for i in range(len(keys))}})
+    freq.refresh_from_db()
+    assert freq.months == months + 200
+    url = _package_upload(client, blob)
+    page = client.get(url).content.decode()
+    select = re.search(r'name="(c_\d+_\d+)"', page).group(1)
+    client.post(url, {"action": "import", **{f"s_{i}": "on" for i in range(len(keys))}, select: "file"})
+    freq.refresh_from_db()
+    assert freq.months == months
+    assert (Frequency.objects.count(), Asset.objects.count()) == counts
+
+
+def test_21_client_setup_package(world, client):
+    """Stage 4d. The scenario client's setup is exported from the shell and imported into the same install: every
+    section previews as same, Import changes nothing and the source install's customer templates keep their workbooks.
+    (The second-database rebuild is the accept test in tests/test_packages_roundtrip.py; this step runs the screens.)"""
+    from sara.modules.customer_reports.models import CustomerTemplate
+
+    _admin(client, "s21_admin")
+    site = Site.objects.get(code="DEMO-S1")
+    code = site.client.code
+    page = client.get(f"/packages/export-client/?client={code}").content.decode()
+    keys = re.findall(r'name="s_([a-z_]+)"', page)
+    assert {"sites", "contracts", "rate_lines", "customer_templates"} <= set(keys)
+    resp = client.post("/packages/export-client/", {"client": code, **{f"s_{k}": "on" for k in keys}})
+    assert resp.status_code == 200
+    templates = CustomerTemplate.objects.filter(client__code=code).count()
+    assets = Asset.objects.count()
+    url = _package_upload(client, resp.content)
+    page = client.get(url).content.decode()
+    assert "0 clash" in page and "1 clash" not in page
+    client.post(url, {"action": "import", **{f"s_{i}": "on" for i in range(80)}})
+    assert CustomerTemplate.objects.filter(client__code=code).count() == templates
+    assert Asset.objects.count() == assets
+    assert Site.objects.filter(code="DEMO-S1").exists()
+
+
+def test_24_backup_and_move(world, tmp_path, settings):
+    """Stage 4a6. The scenario install is backed up and restored into a second, empty database (as when an install moves
+    to a Windows laptop): the row counts, the scenario's reports and the stored round workbook come out the same there."""
+    import hashlib
+    import shutil
+    import uuid
+
+    import psycopg
+
+    from sara.core import backup
+    from sara.modules.reports import data
+    from sara.modules.rounds.models import WorkbookCopy
+
+    if not (shutil.which("pg_dump") and shutil.which("pg_restore")):
+        pytest.skip("pg_dump / pg_restore are not installed here")
+    rid, copy_id = world["round_id"], world["copy_id"]
+    site = Site.objects.get(code="DEMO-S1")
+    settings.SARA_BACKUP_DIR = tmp_path / "backups"
+
+    def snapshot():
+        stored = WorkbookCopy.objects.get(pk=copy_id).file
+        with stored.open("rb") as fh:
+            workbook = hashlib.sha256(fh.read()).hexdigest()
+        return {
+            "counts": backup.row_counts(),
+            "assurance": data.assurance(rid),
+            "defects": data.defects(site.pk),
+            "billing": data.billing(rid),
+            "register": data.asset_register(site.pk),
+            "workbook": workbook,
+        }
+
+    before = snapshot()
+    assert before["counts"]["core_asset"] and before["workbook"]
+    path = backup.create_backup()
+
+    cfg = connection.settings_dict
+    name = f"{cfg['NAME']}_move_{uuid.uuid4().hex[:6]}"
+    admin = psycopg.connect(dbname="postgres", user=cfg.get("USER") or None, password=cfg.get("PASSWORD") or None,
+                            host=cfg.get("HOST") or None, port=cfg.get("PORT") or None, autocommit=True)
+    admin.execute(f'CREATE DATABASE "{name}"')
+    original_name, original_media = cfg["NAME"], settings.MEDIA_ROOT
+    try:
+        target = {**cfg, "NAME": name}
+        new_media = tmp_path / "laptop" / "media"
+        backup.restore_backup(path, db=target, media_root=new_media, keep_safety_in=tmp_path / "laptop" / "backups",
+                              migrate=False)
+        # Point the application at the restored database and media, read the same things, then point it back.
+        connection.close()
+        cfg["NAME"] = name
+        settings.MEDIA_ROOT = new_media
+        try:
+            after = snapshot()
+        finally:
+            connection.close()
+            cfg["NAME"] = original_name
+            settings.MEDIA_ROOT = original_media
+    finally:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        admin.close()
+    assert after == before

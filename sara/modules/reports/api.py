@@ -41,7 +41,7 @@ def provider(key: str):
 
 def defect_ids(site_id: int, **filters) -> list[int]:
     """Defect ids in the Defect Report's order; filters are the report's: contract_id, group_id, building, status
-    (default "open"), max_rank."""
+    (default "open,quoted,approved"; a comma list of statuses, "" for all), max_rank."""
     from . import data
 
     return data.defect_ids(site_id, **filters)

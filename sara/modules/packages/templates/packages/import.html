@@ -1,0 +1,38 @@
+{% extends "sara/base.html" %}
+{% block title %}Import package - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here=crumb_here %}
+<h1>Import package</h1>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+{% if step == "upload" %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <input type="hidden" name="action" value="upload">
+  <label>Package file (.sarapack) <input type="file" name="file" accept=".sarapack,.zip"></label>
+  <button type="submit" class="btn">Upload</button>
+</form>
+<p>Nothing is changed until you press Import on the next page. <a href="{% url 'packages:export' %}">Export a package</a> instead.</p>
+{% elif step == "done" %}
+<table class="grid"><thead><tr><th>Section</th><th>New</th><th>Updated</th><th>Kept mine</th><th>Same</th></tr></thead>
+<tbody>{% for r in results %}<tr><td>{{ r.label }}</td><td>{{ r.new }}</td><td>{{ r.updated }}</td><td>{{ r.kept }}</td><td>{{ r.same }}</td></tr>{% endfor %}</tbody></table>
+{% else %}
+<p><strong>{{ package.name }}</strong> ({{ package.layer }}){% if package.description %}: {{ package.description }}{% endif %}</p>
+{% for u in unknown %}<p class="errorlist" role="alert">This SARA does not know the section '{{ u.label }}'; it will not be imported.</p>{% endfor %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="import">
+  {% for si, sec in summary %}{% if sec.known %}
+  <h2><label><input type="checkbox" name="s_{{ si }}" checked> {{ sec.label }}</label></h2>
+  <p>{{ sec.new }} new, {{ sec.same }} same, {{ sec.clash }} clash.
+  {% if sec.clash %}<label><input type="checkbox" name="all_{{ si }}" value="file"> Use the file's for every clash</label>{% endif %}</p>
+  {% if sec.clash %}
+  <table class="grid"><thead><tr><th>Row</th><th>Field</th><th>Mine</th><th>File</th><th>Use</th></tr></thead><tbody>
+  {% for row in sec.rows %}{% if row.status == "clash" %}{% for d in row.diff %}<tr>
+    <td>{% if forloop.first %}{{ row.label }}{% endif %}</td><td>{{ d.field }}</td><td>{{ d.mine }}</td><td>{{ d.file }}</td>
+    <td>{% if forloop.first %}<select name="c_{{ si }}_{{ forloop.parentloop.counter0 }}" aria-label="Choice for {{ row.label }}"><option value="mine" selected>Keep mine</option><option value="file">Use the file's</option></select>{% endif %}</td></tr>{% endfor %}{% endif %}{% endfor %}
+  </tbody></table>
+  {% endif %}{% endif %}{% endfor %}
+  <button type="submit" class="btn">Import</button>
+</form>
+{% endif %}
+</div>
+{% endblock %}

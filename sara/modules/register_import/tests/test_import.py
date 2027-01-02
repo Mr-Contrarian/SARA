@@ -297,3 +297,10 @@ def test_delete_site_runs_removes_runs_files_and_unused_created_classes(world):
     assert world["cam"].pk and AssetClass.objects.filter(pk=world["cam"].pk).exists()
     Location.objects.filter(site=world["site"]).delete()
     world["site"].delete()  # the run no longer blocks the site (ImportRun.site is PROTECT)
+
+
+def test_import_adds_an_unknown_make_as_needs_review(world):
+    Manufacturer.objects.create(name="Acme")
+    importer.run_import(stage(world, [row(b="B1", make="Zed"), row(b="B2", make="acme")]))
+    assert Manufacturer.objects.get(name="Zed").needs_review is True
+    assert Manufacturer.objects.get(name="Acme").needs_review is False

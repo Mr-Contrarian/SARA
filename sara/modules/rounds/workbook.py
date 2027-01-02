@@ -456,7 +456,11 @@ def build(copy, template, version: int, generated_at: datetime):
                 f = c.field
                 if f.type == Field.Type.LIST:
                     name_ = "SARA_Manufacturers" if f.role == Field.Role.MANUFACTURER else vl_name(f.value_list.key)
-                    add_dv(c.key, name_)
+                    if f.role == Field.Role.MANUFACTURER:  # any typed make is accepted (spec 13, stage 4b)
+                        add_dv(c.key, name_, style="warning", title="Make not in the register",
+                               message="That make is not in the register. Check the spelling; it is accepted as typed.")
+                    else:
+                        add_dv(c.key, name_)
                 elif f.type == Field.Type.YESNO:
                     add_dv(c.key, "SARA_YesNo")
                 elif f.type == Field.Type.DATE:

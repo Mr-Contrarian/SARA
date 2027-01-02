@@ -1,0 +1,13 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Client asset IDs imported - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="Result" %}
+<h1>Client asset IDs imported {% help_icon "reference-import.import-client-asset-ids" %}</h1>
+<p>{{ result.client }}: {{ result.set }} set, {{ result.changed }} changed, {{ result.same }} already the same.
+  Not written: {{ result.left_unchanged }} differing ID{{ result.left_unchanged|pluralize }} not ticked, {{ result.not_found }} not found,
+  {{ result.conflict }} conflict{{ result.conflict|pluralize }}, {{ result.duplicate }} duplicate{{ result.duplicate|pluralize }},
+  {{ result.refused }} refused, {{ result.skipped }} blank row{{ result.skipped|pluralize }}.</p>
+<p><a class="btn" href="{% url 'reference_import:asset_ids' %}">Import another</a></p>
+</div>
+{% endblock %}

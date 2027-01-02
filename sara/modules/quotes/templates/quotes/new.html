@@ -1,0 +1,34 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}New quote - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+{% include "sara/_crumbs.html" with crumbs=crumbs crumb_here="New quote" %}
+<h1>New quote {% help_icon "quote-builder.new-quote" %}</h1>
+<form method="get" class="filter-form">
+  <label>Contract <select name="contract"><option value="">Choose...</option>
+    {% for c in contracts %}<option value="{{ c.pk }}"{% if contract and c.pk == contract.pk %} selected{% endif %}>{{ c.client.code }} / {{ c.number }} {{ c.name }}</option>{% endfor %}</select></label>
+  {% if contract %}<label>Site <select name="site"><option value="">Choose...</option>
+    {% for s in sites %}<option value="{{ s.pk }}"{% if site and s.pk == site.pk %} selected{% endif %}>{{ s.code }} {{ s.name }}</option>{% endfor %}</select></label>{% endif %}
+  {% if site %}
+  <label>Round <select name="round"><option value="">Any</option>{% for r in rounds %}<option value="{{ r.pk }}"{% if f.round == r.pk %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+  <label>Subsystem <select name="subsystem"><option value="">Any</option>{% for g in subsystems %}<option value="{{ g.pk }}"{% if f.subsystem == g.pk %} selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></label>
+  <label>Class group <select name="group"><option value="">Any</option>{% for g in groups %}<option value="{{ g.pk }}"{% if f.group == g.pk %} selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></label>
+  <label>Severity <select name="severity"><option value="">Any</option>{% for s in severities %}<option value="{{ s.pk }}"{% if f.severity == s.pk %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  {% endif %}
+  <button type="submit" class="btn">Show</button>
+</form>
+{% if contract and site %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="contract" value="{{ contract.pk }}"><input type="hidden" name="site" value="{{ site.pk }}">
+  <h2>Open defects</h2>
+  {% include "quotes/_defect_rows.html" with rows=addable pick=True %}
+  {% if inspect %}
+  <h2>To be quoted after inspection</h2>
+  <p>These defects need an inspection first and cannot be added.</p>
+  <table class="grid"><tbody>{% for d in inspect %}<tr><td>{{ d.asset.asset_ref|default:"" }}</td><td>{{ d.description }}</td><td>{{ d.severity }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+  <button type="submit" name="create" value="1" class="btn btn-primary">Create quote</button>
+</form>
+{% endif %}
+</div>
+{% endblock %}

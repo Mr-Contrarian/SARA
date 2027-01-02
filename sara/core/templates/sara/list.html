@@ -8,28 +8,7 @@
   {% include "sara/_actions.html" %}
 </div>
 {% if filters_html %}<div class="filters">{{ filters_html }}</div>{% endif %}
-<details class="column-chooser-wrap">
-  <summary>Columns {% help_icon "getting-around.lists-and-columns" %}</summary>
-  <form method="post" action="{% url 'grid_columns' screen.key %}" class="column-chooser">
-    {% csrf_token %}
-    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-    <ul>
-    {% for item in chooser %}
-      <li data-col="{{ item.column.key }}">
-        <label><input type="checkbox" name="show" value="{{ item.column.key }}"{% if item.checked %} checked{% endif %}> {{ item.column.label }}</label>
-        <input type="number" name="pos-{{ item.column.key }}" value="{{ item.position }}" min="1" aria-label="Position of {{ item.column.label }}">
-      </li>
-    {% endfor %}
-    </ul>
-    <button type="submit" class="btn">Save columns</button>
-  </form>
-  <form method="post" action="{% url 'grid_columns' screen.key %}" class="column-reset">
-    {% csrf_token %}
-    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-    <input type="hidden" name="columns" value="">
-    <button type="submit" class="btn">Reset to defaults</button>
-  </form>
-</details>
+{% include "sara/_chooser.html" %}
 <table class="grid" data-screen="{{ screen.key }}">
   <thead><tr>{% for c in columns %}<th data-col="{{ c.key }}"{% if c.numeric %} class="num"{% endif %}>{{ c.label }}</th>{% endfor %}</tr></thead>
   <tbody>

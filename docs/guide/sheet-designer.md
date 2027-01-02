@@ -41,3 +41,11 @@ A template has a version number that is written into each workbook. Change the v
 Four columns are for the technician's own use and for the quote, not for the customer: Tech notes, Material required, Labour required and Plant / equipment required. They sit after Date serviced on every sheet. Tech notes is free text that stays inside the company: it is imported with the result and never printed on a customer report. Material, labour and plant are the technician's estimate for fixing a defect, entered on the defect row, and feed the remedial quote in a later stage; in the defect admin they appear under the heading "Technician's estimate (internal)".
 
 These four are entry columns, like Result and Date serviced. A technician fills them in, so they stay unlocked, and they are left out of the row checksum: typing a note never marks the row as changed outside SARA. Templates that existed before this change gained the four columns right after Date serviced when SARA was upgraded, and nothing else in their order moved. Tech initials takes one set of initials or two joined with a slash, such as AB/CD, when two technicians worked the asset. The dropdown only warns when the text is not on the technician list, because the slash form cannot be listed. Result import reads the two sets as two technicians on one result. Generate the workbook again after the change so technicians get format 3.
+
+## Using the templates screen
+
+Open Contracts, then Sheet templates. Each row is a template; open its name to see its columns. Use the side panel to add a template or change its name, version and whether it is the contract's active template.
+
+## Using the columns screen
+
+The columns of a template are an ordered list. Drag a column (or use move up and down) to reorder it; the next generated workbook follows the new order. Click a cell to change the label, hidden, required or read only settings in place. Columns that cannot be hidden or read only refuse the change with the reason. Add a column at the foot by choosing its key; remove one with Delete.
