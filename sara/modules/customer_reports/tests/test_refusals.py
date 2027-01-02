@@ -80,7 +80,7 @@ def test_header_various_when_rows_differ():
         {"contract_number": "C1", "_wos": ["W1"]},
         {"contract_number": "C2", "_wos": ["W2"]},
     ])
-    assert out["contract_number"] == "Various" and out["work_orders"] == "Various"
+    assert out["contract_number"] == "Various" and out["work_orders"] == ["W1", "W2"]
     assert out["site_name"] == "Demo Site" and out["row_count"] == 2
 
 
@@ -90,8 +90,8 @@ def test_header_single_value_and_blank_rules():
         {"contract_number": "C1", "_wos": ["W1"]},
         {"contract_number": "", "_wos": []},  # a blank does not count as different
     ])
-    assert out["contract_number"] == "C1" and out["work_orders"] == "W1"
+    assert out["contract_number"] == "C1" and out["work_orders"] == ["W1"]
     blank = header([{"contract_number": "", "_wos": []}])
-    assert blank["contract_number"] == "" and blank["work_orders"] == ""  # all blank: left blank, never `Various`
+    assert blank["contract_number"] == "" and blank["work_orders"] == []  # all blank: left blank, never `Various`
     assert blank["report_date"] == date.today()
     assert rows._one_or_various([]) == ""

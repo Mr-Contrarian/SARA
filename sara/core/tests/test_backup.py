@@ -19,7 +19,15 @@ from sara.core import backup
 from sara.core.models import Client, CompanyDetails, Contract
 from sara.core.tests.helpers import make_asset, make_contract, make_site
 
-HAVE_PG_TOOLS = bool(shutil.which("pg_dump") and shutil.which("pg_restore"))
+def _have_pg_tools():
+    """The way the product finds them: SARA_PG_BIN first, then PATH."""
+    try:
+        return bool(backup.find_tool("pg_dump") and backup.find_tool("pg_restore"))
+    except backup.BackupError:
+        return False
+
+
+HAVE_PG_TOOLS = _have_pg_tools()
 needs_pg = pytest.mark.skipif(not HAVE_PG_TOOLS, reason="pg_dump / pg_restore are not installed here")
 
 
@@ -320,3 +328,21 @@ def test_backup_name_is_windows_safe():
     name = backup.backup_name('A/B: "C"?.', now)
     assert name.endswith(".sarabackup") and not set('<>:"/\\|?*') & set(name)
     assert backup.backup_name("", now).startswith("SARA-backup-install-")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX; on Windows the install folder's ACL does this")
+@needs_pg
+@pytest.mark.django_db(transaction=True)
+def test_backup_file_is_readable_by_its_owner_only(env):
+    populate()
+    path = backup.create_backup()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX")
+def test_private_sets_owner_only(tmp_path):
+    f = tmp_path / "x.sarabackup"
+    f.write_bytes(b"x")
+    f.chmod(0o644)
+    backup.private(f)
+    assert stat.S_IMODE(f.stat().st_mode) == 0o600

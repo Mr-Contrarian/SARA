@@ -16,6 +16,7 @@ from sara.modules.billing.tests.helpers import GOOD, W
 from sara.modules.reports import data
 from sara.modules.reports.excel import billing_csv, workbook_bytes
 from sara.modules.returns import api as returns_api
+from tests.layout_helpers import add_source, index_of
 
 pytestmark = pytest.mark.django_db
 
@@ -45,25 +46,35 @@ def test_asset_register_one_row_per_asset_and_customer_view(w):
     cols = rep["sections"][0]["columns"]
     rows = rep["sections"][0]["rows"]
     assert len(rows) == Asset.objects.filter(site=w.site).count()
-    assert cols[:6] == ["Asset ref", "Location", "Subsystem", "Class", "Status", "Last serviced"]
+    # The default layout (4a8 A4): no internal asset ref, no client group or class code.
+    assert cols[:10] == ["Location", "Class", "Description", "Barcode", "Serial", "Make", "Model", "Status",
+                         "Last serviced", "Work orders (all)"]
+    assert "Asset ref" not in cols and "Client group code" not in cols and "Client class code" not in cols
     cust = data.asset_register(w.site.pk, customer=True)["sections"][0]["columns"]
     assert len(cust) <= len(cols)
+    add_source(w.site.client_id, "asset_ref")
+    assert "Asset ref" not in data.asset_register(w.site.pk)["sections"][0]["columns"]  # Admins only
+    assert data.asset_register(w.site.pk, admin=True)["sections"][0]["columns"][-1] == "Asset ref"
 
 
 def test_asset_register_last_serviced(w):
     approved(w, 1)
-    rows = {r[0]: r for r in data.asset_register(w.site.pk)["sections"][0]["rows"]}
-    assert rows[w.refs[0]][5] == GOOD["date_serviced"]  # the date the result carries (GOOD is built at import; a run across midnight Perth differs from today)
-    assert rows[w.refs[1]][5] is None
+    add_source(w.site.client_id, "asset_ref")
+    rep = data.asset_register(w.site.pk, admin=True)
+    ref, served = index_of(rep, "Asset ref"), index_of(rep, "Last serviced")
+    rows = {r[ref]: r for r in rep["sections"][0]["rows"]}
+    assert rows[w.refs[0]][served] == GOOD["date_serviced"]  # the date the result carries (GOOD is built at import; a run across midnight Perth differs from today)
+    assert rows[w.refs[1]][served] in (None, "")
 
 
 def test_assurance_counts(w):
     approved(w, 3)
     rep = data.assurance(w.round_id)
     total = rep["sections"][0]["rows"]
-    due = sum(r[2] for r in total)
-    served = sum(r[3] for r in total)
-    missing = sum(r[6] for r in total)
+    assert rep["sections"][0]["columns"][3:5] == ["Due", "Serviced"]
+    due = sum(r[3] for r in total)
+    served = sum(r[4] for r in total)
+    missing = sum(r[7] for r in total)
     assert served == 3 and due == served + missing
     assert len(rep["sections"][1]["rows"]) == missing
     grouped = data.assurance(w.round_id, group_by="technician")
@@ -100,8 +111,14 @@ def test_excel_matches_page(w):
     rep = data.asset_register(w.site.pk)
     ws = load_workbook(io.BytesIO(workbook_bytes(rep))).active
     values = [[c for c in row] for row in ws.iter_rows(values_only=True)]
-    assert [rep["sections"][0]["columns"]] == [r for r in values if r[0] == "Asset ref"]
-    assert len([r for r in values if r[0] in w.refs]) == len(w.refs)
+    add_source(w.site.client_id, "asset_ref")
+    rep = data.asset_register(w.site.pk, admin=True)
+    ws = load_workbook(io.BytesIO(workbook_bytes(rep))).active
+    values = [[c for c in row] for row in ws.iter_rows(values_only=True)]
+    columns = rep["sections"][0]["columns"]
+    assert [columns] == [r for r in values if r[0] == columns[0]]
+    ref = columns.index("Asset ref")
+    assert len([r for r in values if r[ref] in w.refs]) == len(w.refs)
 
 
 def test_pages_roles_and_downloads(w, client):

@@ -1,6 +1,6 @@
 <form method="post" action="{% url 'customer_reports:action' tpl.pk 'headers' %}">{% csrf_token %}
 <table class="grid" id="header-cells">
-  <thead><tr><th>Cell</th><th>Source</th><th>Fixed text</th><th>Type</th><th>Remove</th></tr></thead>
+  <thead><tr><th>Cell</th><th>Source</th><th>Fixed text</th><th>Type</th><th>Join with</th><th>Remove</th></tr></thead>
   <tbody>
   {% for h in header_rows %}
   <tr data-header="{{ h.key }}">
@@ -12,6 +12,10 @@
     <td><input name="hfixed_{{ h.key }}" value="{{ h.values.fixed }}" maxlength="500">
       {% if h.errors.fixed %}<br><span class="errorlist" role="alert">{{ h.errors.fixed }}</span>{% endif %}</td>
     <td><select name="htype_{{ h.key }}">{% for value, label in output_types %}<option value="{{ value }}"{% if value == h.values.type %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+    <td>{% if not h.new %}<a href="{% url 'customer_reports:combine' tpl.pk h.key %}">{% if h.combined %}Combined ({{ h.combined }} parts): edit{% else %}Combine...{% endif %}</a><br>{% endif %}<input type="hidden" name="hopts_{{ h.key }}" value="1">
+      <input name="hjoin_{{ h.key }}" size="4" value="{{ h.values.join }}" placeholder="; ">
+      <label><input type="checkbox" name="hskip_{{ h.key }}"{% if h.values.skip_blanks %} checked{% endif %}> Skip blanks</label>
+      <label><input type="checkbox" name="hrep_{{ h.key }}"{% if h.values.remove_repeats %} checked{% endif %}> Remove repeats</label></td>
     <td>{% if not h.new %}<input type="checkbox" name="hdel_{{ h.key }}"{% if h.values.delete %} checked{% endif %}>{% else %}(new row){% endif %}</td>
   </tr>
   {% endfor %}

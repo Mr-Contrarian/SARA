@@ -59,8 +59,16 @@ def leave_out_rows(rows: list[dict], leave_out) -> tuple[list[dict], int]:
         wanted.add("")
     if not wanted:
         return rows, 0
-    kept = [r for r in rows if text_of(r.get(key, "")).strip().lower() not in wanted]
+    # a list-valued cell matches when any item does (an empty list is blank)
+    kept = [r for r in rows if not ({t.strip().lower() for t in cell_texts(r.get(key, ""))} & wanted)]
     return kept, len(rows) - len(kept)
+
+
+def cell_texts(value) -> list[str]:
+    """Every text a source value holds: a list gives one per item (one blank when empty), any other value one."""
+    if isinstance(value, (list, tuple)):
+        return [text_of(v) for v in value] or [""]
+    return [text_of(value)]
 
 
 def text_of(value) -> str:
@@ -149,7 +157,7 @@ class AssetValues:
             "site_code": site.code, "site_name": site.name,
             "level1": loc.level1, "level2": loc.level2, "level3": loc.level3, "level4": loc.level4,
             "client_name": self.client.name,
-            "work_orders": "; ".join(f"{w['frequency_code']}: {w['client_wo']}" for w in wos),
+            "work_orders": [w["client_wo"] for w in wos],  # plain numbers; the column joins them (4a7 brief 1.1)
             "last_serviced": last_serviced or "",
             "_loc": (site.name, (loc.level1, loc.level2, loc.level3, loc.level4)),
             "_wos": [w["client_wo"] for w in wos if w["client_wo"]],
@@ -172,6 +180,7 @@ def blank_asset_row(av: AssetValues, loc: Location | None = None) -> dict:
         row[f"work_order:{code}"] = ""
     row["_loc"] = (loc.site.name, (loc.level1, loc.level2, loc.level3, loc.level4)) if loc else ("", ("",) * 4)
     row["_wos"] = []
+    row["work_orders"] = []
     return row
 
 
@@ -181,10 +190,16 @@ def _asset_keys():
     return sources.ASSET + sources.REGISTER_ONLY
 
 
-def location_path(row: dict, include_site=True, site_sep="-", level_sep="/", level_seps=(None, None, None)) -> str:
-    """Site, then the levels. `level_seps` is the text before level 2, 3 and 4 (None = `level_sep`, "" = none).
+DEFAULT_PATH_JOIN = " / "  # used when the column or part has no Join with of its own (4a7 brief 2.5)
+
+
+def location_path(row: dict, include_site=True, site_sep=None, level_sep=None, level_seps=(None, None, None)) -> str:
+    """Site, then the levels. `level_sep` is the column's Join with (None or blank = ` / `); `site_sep` defaults to
+    it; `level_seps` is the text before level 2, 3 and 4 (None = `level_sep`, "" = none).
     Empty levels and levels equal to the import gap text `-` are skipped with the separator before them (6.3)."""
     site_name, levels = row.get("_loc", ("", ()))
+    level_sep = level_sep or DEFAULT_PATH_JOIN
+    site_sep = level_sep if site_sep is None else site_sep
     seps = (None, *level_seps)
     path = ""
     for i, level in enumerate(levels):
@@ -237,11 +252,11 @@ def round_handover(round_id: int, leave_out=None) -> Data:
             "serviced_yes_no": yes_no(d["result"] in SERVICED),
             "defect_yes_no": yes_no(a.pk in defect_assets),
             "date_serviced": d["date_serviced"] or "",
-            "technician_names": " / ".join(d["technician_names"]),
+            "technician_names": list(d["technician_names"]),
             "technician_initials": d["tech_initials"],
             "tech_notes": d["tech_notes"],
             "round_period": rnd.period_label,
-            "frequencies": ", ".join(d["frequency_codes"]),
+            "frequencies": list(d["frequency_codes"]),
             "contract_number": rnd.contract.number, "contract_name": rnd.contract.name,
             "is_new": yes_no(d["result"] == "New asset"),
         })
@@ -252,14 +267,24 @@ def round_handover(round_id: int, leave_out=None) -> Data:
 
 
 # -- asset register -------------------------------------------------------------------------------
-def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters=None) -> Data:
+def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters=None, *, levels=(), group_id=None,
+                   status="") -> Data:
+    """The register's rows. `levels` (one value per location level, blank = any), `group_id` (class group and below)
+    and `status` narrow the assets as the report page's own filters do (4a8 A5)."""
     site = Site.objects.select_related("client").filter(pk=site_id).first()
     if site is None:
         raise ScopeError("That site does not exist.")
     contract = Contract.objects.filter(pk=contract_id).first() if contract_id else None
-    assets = _sorted_assets(Asset.objects.filter(site_id=site_id).select_related(
-        "location", "site", "asset_class__group"))
-    assets = asset_filters_mod.apply(assets, asset_filters or {})
+    qs = Asset.objects.filter(site_id=site_id).select_related("location", "site", "asset_class__group")
+    for i, value in enumerate(levels, start=1):
+        if value:
+            qs = qs.filter(**{f"location__level{i}": value})
+    group = ClassGroup.objects.filter(pk=group_id).first() if group_id else None
+    if group is not None:
+        qs = qs.filter(asset_class__group_id__in={group.pk} | group.descendant_ids())
+    if status:
+        qs = qs.filter(status=status)
+    assets = asset_filters_mod.apply(_sorted_assets(qs), asset_filters or {})
     frequencies = list(Frequency.objects.values_list("pk", flat=True))
     wos = rules_api.asset_work_orders(
         site_id, _wo_items(assets), frequencies, date.today(), contract_id=contract_id)
@@ -315,6 +340,8 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
     frequencies = list(Frequency.objects.values_list("pk", flat=True))
     wos = rules_api.asset_work_orders(site.pk, _wo_items(assets), frequencies, date.today())
     served = returns_api.last_serviced([a.pk for a in assets])
+    source = registry.data_source(kinds.QUOTE)  # defects on a live quote (4a8 A4); quotes is never imported
+    quoted = source["defect_quotes"](list(found)) if source and source.get("defect_quotes") else {}
     round_wos: dict[int, dict[str, list[str]]] = {}
     rows = []
     for pk in ids:
@@ -324,7 +351,6 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
         else:
             row = blank_asset_row(av, d.location)
         rnd = d.round
-        wo_text = ""
         if rnd is not None and d.asset_id:
             if rnd.pk not in round_wos:
                 by_ref: dict[str, list[str]] = {}
@@ -333,7 +359,6 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
                         by_ref[w["asset_ref"]].append(w["client_wo"])
                 round_wos[rnd.pk] = by_ref
             wo_list = round_wos[rnd.pk].get(d.asset.asset_ref, [])
-            wo_text = ", ".join(wo_list)
         else:
             wo_list = []
         row.update({k: v for k, v in (extra or {}).get(pk, {}).items() if k != "_notes"})
@@ -344,7 +369,8 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
             "needs_inspection": yes_no(d.needs_inspection), "labour_required": d.labour_required,
             "material_required": d.material_required, "plant_required": d.plant_required,
             "raised_date": d.created_at.date(), "round_period": rnd.period_label if rnd else "",
-            "round_work_orders": wo_text,
+            "round_work_orders": list(wo_list),
+            "defect_quote": quoted.get(pk, ("", ""))[0], "defect_quote_status": quoted.get(pk, ("", ""))[1],
             "contract_number": rnd.contract.number if rnd else "", "contract_name": rnd.contract.name if rnd else "",
         })
         row["_wos"] = wo_list
@@ -411,6 +437,26 @@ def billing_summary(round_id: int) -> Data:
     return Data(out, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
 
 
+def _summary_rows(counts, site_names: dict, contract, period: str) -> list[dict]:
+    return [{
+        "site_code": c["site_code"], "site_name": site_names.get(c["site_code"], ""), "client_wo": c["client_wo"],
+        "subsystem": c["subsystem"], "class": c["class_name"], "frequency": c["frequency_code"],
+        "serviced": int(c["serviced"]), "passed": int(c["passed"]), "failed": int(c["failed"]),
+        "not_tested": int(c["not_tested"]),
+        "contract_number": contract.number if contract else "", "contract_name": contract.name if contract else "",
+        "round_period": period,
+        "_wos": [c["client_wo"]] if c["frequency_code"] != "-" and c["client_wo"] else [],
+    } for c in counts]
+
+
+def service_summary_rows(client_id: int, contract_id=None, site_ids=None, date_from=None, date_to=None) -> list[dict]:
+    """The Service summary report's rows for a client (4a8 A5): counts over its sites, one dict per count row."""
+    contract = Contract.objects.filter(pk=contract_id, client_id=client_id).first() if contract_id else None
+    counts = returns_api.service_counts(client_id, contract_id, site_ids, date_from, date_to)
+    names = dict(Site.objects.filter(client_id=client_id).values_list("code", "name"))
+    return _summary_rows(counts, names, contract, "")
+
+
 def service_summary(scope: dict) -> Data:
     """The Service summary (4a5-1 brief 4.3, 7.14): returns.api.service_counts rows, sorted as the report sorts
     them. Scope {round_id} counts one round's results; {site_id, contract_id=None} counts all results of the site's
@@ -429,19 +475,9 @@ def service_summary(scope: dict) -> Data:
         if scope.get("contract_id") and (contract is None or contract.client_id != site.client_id):
             raise ScopeError("That contract does not exist for the site's client.")
         period, round_id = "", None
-    rows = []
     counts = returns_api.service_counts(site.client_id, contract.pk if contract else None, [site.pk],
                                         round_id=round_id)
-    for c in counts:
-        rows.append({
-            "site_code": c["site_code"], "site_name": site.name, "client_wo": c["client_wo"],
-            "subsystem": c["subsystem"], "class": c["class_name"], "frequency": c["frequency_code"],
-            "serviced": int(c["serviced"]), "passed": int(c["passed"]), "failed": int(c["failed"]),
-            "not_tested": int(c["not_tested"]),
-            "contract_number": contract.number if contract else "", "contract_name": contract.name if contract else "",
-            "round_period": period,
-            "_wos": [c["client_wo"]] if c["frequency_code"] != "-" and c["client_wo"] else [],
-        })
+    rows = _summary_rows(counts, {site.code: site.name}, contract, period)
     header = _header(rows, site, contract, period, site.client)
     return Data(rows, header, (site.code, period or date.today().isoformat()), site.client_id)
 
@@ -475,7 +511,7 @@ def _header(rows, site, contract, period, client, use_last=False) -> dict:
         "contract_number": over_rows("contract_number", contract.number if contract else ""),
         "contract_name": over_rows("contract_name", contract.name if contract else ""),
         "round_period": over_rows("round_period", period),
-        "work_orders": _one_or_various(wos),
+        "work_orders": list(dict.fromkeys(w for w in wos if w)),  # plain list; the cell joins it (4a7 brief 1.1)
         "date_serviced": max(dates) if dates else "",
         "report_date": date.today(),
         "row_count": len(rows),
@@ -497,3 +533,13 @@ def build(kind: str, scope: dict, leave_out=None) -> Data:
     if kind == kinds.SERVICE_SUMMARY:
         return service_summary(scope)
     return billing(scope.get("round_id"))
+
+
+def asset_row(asset_id: int) -> dict:
+    """The source row of one asset (the Asset lookup card, 4a8 B3): the register's row with its work orders and
+    last serviced date."""
+    asset = Asset.objects.select_related("location", "site", "asset_class__group").get(pk=asset_id)
+    frequencies = list(Frequency.objects.values_list("pk", flat=True))
+    wos = rules_api.asset_work_orders(asset.site_id, _wo_items([asset]), frequencies, date.today())
+    served = returns_api.last_serviced([asset.pk])
+    return AssetValues(asset.site.client_id).values(asset, wos.get(asset.pk, []), served.get(asset.pk))

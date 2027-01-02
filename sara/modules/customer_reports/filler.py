@@ -5,7 +5,7 @@ import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from . import package, rows, sources
+from . import combine, package, rows, sources
 from .models import CustomerTemplate, read_file
 
 EPOCH = date(1899, 12, 30)
@@ -68,10 +68,16 @@ def typed(value, output_type: str, value_map: dict | None = None):
 
 
 def column_value(col, row: dict):
+    """The column's source value for a row: a list-valued source comes back joined by the column's own rules
+    (4a7 brief 1.3); a location path uses the column's Join with as its level separator when it has one. A combined
+    column is its parts joined by the column's Join with (brief 2)."""
+    if col.parts is not None:
+        return combine.combined(col.parts, row, col.join_with, col.skip_blanks)
     if col.source_key == "location_path":
-        return rows.location_path(row, col.path_include_site, col.path_site_separator, col.path_level_separator,
+        level_sep = col.path_level_separator if col.join_with is None else col.join_with
+        return rows.location_path(row, col.path_include_site, col.path_site_separator, level_sep,
                                   (col.path_separator_2, col.path_separator_3, col.path_separator_4))
-    return row.get(col.source_key, "")
+    return combine.render(row.get(col.source_key, ""), col.join_with, col.skip_blanks, col.remove_repeats)
 
 
 def fill_template(template: CustomerTemplate, data: rows.Data) -> tuple[bytes, dict]:
@@ -79,7 +85,7 @@ def fill_template(template: CustomerTemplate, data: rows.Data) -> tuple[bytes, d
     issues: list[dict] = []
     first = template.first_data_row
     for col in template.columns.all():
-        if not col.source_key and not col.fixed_text:
+        if not col.source_key and not col.fixed_text and col.parts is None:
             continue  # SARA writes nothing
         out = []
         for i, row in enumerate(data.rows):
@@ -87,17 +93,22 @@ def fill_template(template: CustomerTemplate, data: rows.Data) -> tuple[bytes, d
                 value, issue = typed(col.fixed_text, col.output_type)
             else:
                 kind_type = "number" if col.source_key in NUMERIC_SOURCES.get(template.kind, ()) else col.output_type
-                value, issue = typed(column_value(col, row), kind_type, col.value_map)
+                raw = column_value(col, row)
+                value, issue = typed(raw, kind_type, col.value_map)
             if issue:
-                shown = rows.text_of(column_value(col, row)) if col.source_key else col.fixed_text
+                shown = rows.text_of(raw) if col.source_key or col.parts is not None else col.fixed_text
                 issues.append({"row": first + i, "column": col.letter, "value": _clip(shown), "reason": issue})
             out.append(value)
         columns[col.letter] = out
     header = {}
     for cell in template.header_cells.all():
-        if not cell.source_key and not cell.fixed_text:
+        if not cell.source_key and not cell.fixed_text and cell.parts is None:
             continue
-        raw = cell.fixed_text if cell.fixed_text else data.header.get(cell.source_key, "")
+        if cell.parts is not None:
+            raw = combine.combined(cell.parts, data.header, cell.join_with, cell.skip_blanks)
+        else:
+            raw = cell.fixed_text if cell.fixed_text else combine.render(
+                data.header.get(cell.source_key, ""), cell.join_with, cell.skip_blanks, cell.remove_repeats)
         value, issue = typed(raw, cell.output_type)
         if issue:
             issues.append({"cell": cell.cell, "value": _clip(rows.text_of(raw)), "reason": issue})

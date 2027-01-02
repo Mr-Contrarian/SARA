@@ -54,8 +54,10 @@ def test_each_site_total_row_is_that_sites_own_and_the_grand_total_is_their_sum(
                              (RoundResult.Result.PASS, RoundResult.Result.FAIL)):
         RoundResult.objects.create(round=rnd, asset=asset, source_return_id=w.ret, result=result,
                                    date_serviced=date.today())
-    rows = data.service_summary(first.client_id)["sections"][0]["rows"]
-    totals = {r[0]: r[5:] for r in rows if str(r[0]).endswith(" total")}
+    section = data.service_summary(first.client_id)["sections"][0]
+    rows = section["rows"]
+    # Grouped by site (4a8): each site's heading row carries its row count and the sum of its counts.
+    totals = {r[0].split(" (")[0] + " total": r[5:] for i, r in enumerate(rows) if i in section["bold"] and "(" in str(r[0])}
     s1 = [sum(c[k] for c in returns_api.service_counts(first.client_id, site_ids=[first.pk])) for k in KEYS]
     assert s1[0] > 3 and totals == {"DEMO-S1 total": s1, "DEMO-S2 total": [2, 1, 1, 0]}  # S1: 3 results, 2 frequencies each
     assert rows[-1][0] == "Total" and rows[-1][5:] == [a + b for a, b in zip(s1, [2, 1, 1, 0])]

@@ -19,7 +19,12 @@
       {% for s in c.values.seps %}<br><label>before level {{ forloop.counter|add:1 }}
         <input name="psep{{ forloop.counter|add:1 }}_{{ c.letter }}" size="3" value="{{ s.text }}"></label>
         <label><input type="checkbox" name="psame{{ forloop.counter|add:1 }}_{{ c.letter }}"{% if s.same %} checked{% endif %}> Same as level separator</label>{% endfor %}
-      {% endif %}</td>
+      {% endif %}
+      <br><a href="{% url 'customer_reports:combine' tpl.pk c.letter %}">{% if c.combined %}Combined ({{ c.combined }} parts): edit{% else %}Combine...{% endif %}</a>
+      <input type="hidden" name="opts_{{ c.letter }}" value="1">
+      <label>Join with <input name="join_{{ c.letter }}" size="4" value="{{ c.values.join }}" placeholder="; "></label>
+      <label><input type="checkbox" name="skip_{{ c.letter }}"{% if c.values.skip_blanks %} checked{% endif %}> Skip blanks</label>
+      <label><input type="checkbox" name="rep_{{ c.letter }}"{% if c.values.remove_repeats %} checked{% endif %}> Remove repeats</label></td>
     <td><input name="fixed_{{ c.letter }}" value="{{ c.values.fixed }}" maxlength="500">
       {% if c.errors.fixed %}<br><span class="errorlist" role="alert">{{ c.errors.fixed }}</span>{% endif %}</td>
     <td><textarea name="map_{{ c.letter }}" rows="2" cols="22" placeholder="SARA value = customer word">{{ c.values.map }}</textarea>

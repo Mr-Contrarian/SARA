@@ -17,6 +17,7 @@ from sara.modules.reports import data
 from sara.modules.reports.excel import workbook_bytes
 from sara.modules.rounds import api as rounds_api
 from sara.modules.work_order_rules.models import WorkOrderRule
+from tests.layout_helpers import add_source
 from sara.core.tests.helpers import contract_for
 
 pytestmark = pytest.mark.django_db
@@ -40,8 +41,8 @@ def labels(user):
 
 
 def test_reports_menu_comes_from_the_providers(w):
-    assert labels(user_in("Coordinator")) == ["Asset Register", "Assurance Report", "Defect Report", "Billing Report", "Service summary"]
-    assert labels(user_in("Viewer")) == ["Asset Register", "Assurance Report", "Defect Report", "Service summary"]
+    assert labels(user_in("Coordinator")) == ["Asset lookup", "Asset Register", "Assurance Report", "Defect Report", "Billing Report", "Service summary"]
+    assert labels(user_in("Viewer")) == ["Asset lookup", "Asset Register", "Assurance Report", "Defect Report", "Service summary"]
     assert [r["key"] for r in registry.report_menu(user_in("Admin"))] == ["asset_register", "assurance", "defects", "billing", "service_summary"]
 
 
@@ -70,6 +71,7 @@ def test_viewer_gets_403_on_billing_and_csv_and_always_customer_view(w, client):
 def test_customer_view_and_excel_leave_out_internal_fields(w, client):
     field = Field.objects.create(key="secret_note", label="Secret internal tag", audience="internal", order=900)
     field.applies_to_groups.set(ClassGroup.objects.all())
+    add_source(w.site.client_id, "field:secret_note")  # a layout may list an internal field; the customer view hides it
     internal = data.asset_register(w.site.pk)["sections"][0]["columns"]
     customer = data.asset_register(w.site.pk, customer=True)["sections"][0]["columns"]
     assert "Secret internal tag" in internal and "Secret internal tag" not in customer

@@ -7,6 +7,7 @@ from sara.core import asset_filters
 from sara.core.models import AssetClass, ClassGroup
 from sara.core.tests.helpers import make_asset, make_contract, make_site
 from sara.modules.reports import data
+from tests.layout_helpers import add_source, index_of
 
 pytestmark = pytest.mark.django_db
 
@@ -26,7 +27,8 @@ def site():
 
 
 def refs(report):
-    return {r[0] for r in report["sections"][0]["rows"]}
+    i = index_of(report, "Asset ref")
+    return {r[i] for r in report["sections"][0]["rows"]}
 
 
 def test_parse_keeps_only_set_filters_and_ignores_junk():
@@ -37,7 +39,8 @@ def test_parse_keeps_only_set_filters_and_ignores_junk():
 
 
 def test_filters_combine_case_blind_substring(site):
-    run = lambda **f: refs(data.asset_register(site.pk, asset_filters=asset_filters.parse(f)))
+    add_source(site.client_id, "asset_ref")
+    run = lambda **f: refs(data.asset_register(site.pk, admin=True, asset_filters=asset_filters.parse(f)))
     assert run() == {site.a.asset_ref, site.b.asset_ref, site.c.asset_ref}
     assert run(make="AXIS") == {site.a.asset_ref, site.c.asset_ref}
     assert run(make="axis", **{"class": site.cam.pk}) == {site.a.asset_ref}
@@ -59,7 +62,8 @@ def test_class_choices_follow_the_chosen_group(site):
 
 def test_report_page_filters_and_passes_them_to_the_fill_link(client, site):
     u = get_user_model().objects.create_user("coord")
-    u.groups.add(Group.objects.get(name="Coordinator"))
+    u.groups.add(Group.objects.get(name="Admin"))  # the internal asset ref is for Admins
+    add_source(site.client_id, "asset_ref")
     client.force_login(u)
     page = client.get(f"/reports/asset-register/?site={site.pk}&make=bosch&barcode=blank").content.decode()
     assert site.b.asset_ref in page and site.a.asset_ref not in page

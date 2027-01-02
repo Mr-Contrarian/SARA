@@ -94,8 +94,17 @@ def test_backups_screen_is_admin_only_and_lists_checks(client, settings, tmp_pat
     assert "Backups" in client.get("/").content.decode()
 
 
+def _have_pg_dump():
+    from sara.core import backup
+
+    try:
+        return bool(backup.find_tool("pg_dump"))  # the way the product finds it (SARA_PG_BIN, then PATH)
+    except backup.BackupError:
+        return False
+
+
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.skipif(not (__import__("shutil").which("pg_dump")), reason="pg_dump is not installed here")
+@pytest.mark.skipif(not _have_pg_dump(), reason="pg_dump is not installed here")
 def test_back_up_now_button_writes_a_backup(client, settings, tmp_path):
     settings.SARA_BACKUP_DIR = tmp_path / "b"
     settings.MEDIA_ROOT = tmp_path / "m"

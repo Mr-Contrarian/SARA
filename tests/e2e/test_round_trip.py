@@ -478,17 +478,19 @@ def test_8_reports(world):
     nto = [r for r in results.values() if r.result == "Not tested - other"]
     report = data.assurance(rid)
     rows = report["sections"][0]["rows"]
-    assert (sum(r[2] for r in rows), sum(r[3] for r in rows), sum(r[4] for r in rows), sum(r[5] for r in rows),
-            sum(r[6] for r in rows)) == (len(due), len(served), len(nta), len(nto), len(due) - len(results))
+    assert report["sections"][0]["columns"][3:9] == ["Due", "Serviced", "Not tested - no access", "Not tested - other",
+                                                  "Not reported", "Coverage %"]  # the default Assurance layout (4a8)
+    assert (sum(r[3] for r in rows), sum(r[4] for r in rows), sum(r[5] for r in rows), sum(r[6] for r in rows),
+            sum(r[7] for r in rows)) == (len(due), len(served), len(nta), len(nto), len(due) - len(results))
     ac = next(r for r in rows if r[1] == "Access Control")
-    assert ac[7] == (f"{ac[3] / ac[2] * 100:.1f}%" if ac[2] else "-")
+    assert ac[8] == (f"{ac[4] / ac[3] * 100:.1f}%" if ac[3] else "-")
     listed = report["sections"][1]["rows"] if len(report["sections"]) > 1 else []
     assert len(listed) == len(due) - len(results)
     grouped = data.assurance(rid, group_by="technician")["sections"][0]["rows"]
     inits = {r[2]: r for r in grouped if r[1] == "Access Control" and r[2] not in ("", "Total")}
     assert {"AB", "CD"} <= set(inits)
     total = next(r for r in grouped if r[1] == "Access Control" and r[2] == "Total")
-    assert total[4] == ac[3]  # the two-technician row counts once in the subsystem total
+    assert total[4] == ac[4]  # the two-technician row counts once in the subsystem total
 
     # Defect report: internal shows the estimate; customer does not; tech notes never.
     internal = data.defects(site.pk)["sections"][0]
@@ -524,11 +526,13 @@ def test_8_reports(world):
     assert "Needs a longer bracket" not in body
 
     # Asset register: the moved asset at its typed room, work orders per frequency.
-    reg = data.asset_register(site.pk)["sections"][0]
-    row = next(r for r in reg["rows"] if r[0] == refs[MOVED])
-    assert row[1] == "Block A / Ground / Plant Room"
-    wo = row[reg["columns"].index("Work orders")]
-    assert wo and all(": " in part for part in wo.split("; "))
+    from tests.layout_helpers import add_source
+    add_source(site.client_id, "asset_ref")  # the internal ref is an Admin-only extra on the default layout (4a8 A4)
+    reg = data.asset_register(site.pk, admin=True)["sections"][0]
+    row = next(r for r in reg["rows"] if r[reg["columns"].index("Asset ref")] == refs[MOVED])
+    assert row[0] == "Block A / Ground / Plant Room"
+    wo = row[reg["columns"].index("Work orders (all)")]
+    assert wo and all(part.startswith("C-") for part in wo.split("; "))  # plain client work order numbers (4a7)
     assert len(wo.split("; ")) == len(rules_api.asset_work_orders(
         site.pk, [(Asset.objects.get(asset_ref=refs[MOVED]).pk,) + tuple(
             Asset.objects.filter(asset_ref=refs[MOVED]).values_list("asset_class_id", "location_id"))[0]],
@@ -779,7 +783,7 @@ def test_10_customer_templates(world, client, update_golden):
     out = resp.content
     sheet = _normalised_sheet(out, "Defects", last_row=14)
     assert sheet["cells"]["B6"] == "Various" and sheet["cells"]["B7"] == site.name  # spans two contracts
-    assert sheet["cells"]["B4"] == "Various"
+    assert sheet["cells"]["B4"] == "C-DEMO-S1-ACC-6M; C-DEMO-S1-ACC-12M; ELE-6M"  # 4a7: plain numbers, joined by the cell
     assert all(sheet["cells"].get(f"C{r}") for r in range(10, 15)) and "C15" not in sheet["cells"]
     assert {sheet["cells"][f"G{r}"] for r in range(10, 15)} <= {"Critical", "Major", "Minor", "Cosmetic"}
     ranks = [Defect.objects.get(pk=pk).severity.rank for pk in ids]
@@ -807,7 +811,9 @@ def test_10_customer_templates(world, client, update_golden):
 
     # The demo reset removes the templates and their files.
     assert zipfile.is_zipfile(io.BytesIO(filled))
-    assert cr_api.delete_client_templates(demo_client.pk) == 3
+    from sara.modules.customer_reports.models import CustomerTemplate
+    layouts_made = CustomerTemplate.objects.filter(client=demo_client, layout_report__gt="").count()
+    assert cr_api.delete_client_templates(demo_client.pk) == 3 + layouts_made  # the report layouts go too (4a8)
 
 
 REGISTER_FIXTURE = TEMPLATE_FIXTURES / "register_import.xlsx"
@@ -1910,7 +1916,10 @@ def test_23_client_asset_ids_returned(world, client):
                 for a in assets}
 
     user = get_user_model().objects.create_user("s23_coord", password="***")
-    user.groups.add(Group.objects.get(name="Coordinator"))
+    user.groups.add(Group.objects.get(name="Admin"))  # the internal asset ref column is for Admins (4a8 A4)
+    from tests.layout_helpers import add_source
+    add_source(site.client_id, "asset_ref")
+    add_source(site.client_id, "client_asset_id")
     client.force_login(user)
     export = client.get(f"/reports/asset-register/?site={site.pk}&export=xlsx")
     assert export.status_code == 200
@@ -2053,7 +2062,10 @@ def test_24_backup_and_move(world, tmp_path, settings):
     from sara.modules.reports import data
     from sara.modules.rounds.models import WorkbookCopy
 
-    if not (shutil.which("pg_dump") and shutil.which("pg_restore")):
+    try:
+        backup.find_tool("pg_dump")
+        backup.find_tool("pg_restore")
+    except backup.BackupError:
         pytest.skip("pg_dump / pg_restore are not installed here")
     rid, copy_id = world["round_id"], world["copy_id"]
     site = Site.objects.get(code="DEMO-S1")
@@ -2101,3 +2113,112 @@ def test_24_backup_and_move(world, tmp_path, settings):
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.close()
     assert after == before
+
+
+def test_25_combined_columns(world, client):
+    """Stage 4a7. A fictional customer handover template gets two combined columns set up on the Combine screen, not in
+    code: a location description (site / level 1 / level 2 / level 3 / level 4 joined with ' / ') and labelled work
+    orders (the 3M work order with '3M: ' before it, the 6M one with '6M: ', joined with '; '). The fill writes the
+    expected text for every asset row, blanks left out with no doubled separators, and the plain `work_orders` source
+    fills numbers only."""
+    from django.contrib.auth.models import Group
+
+    from sara.modules.customer_reports.models import TemplateColumn
+
+    site = Site.objects.get(code="DEMO-S1")
+    rid = world["round_id"]
+    user = get_user_model().objects.create_user("s25_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    tpl = _upload(site.client, "S25 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=tpl, letter="A", source_key="asset_ref")
+    TemplateColumn.objects.create(template=tpl, letter="E", source_key="work_orders")
+
+    def part(**kw):
+        return kw
+
+    def combine(letter, parts, join):
+        count = len(parts)
+        data = {"count": count, "do": "save", "join_with": join, "skip_blanks": "on"}
+        for i, p in enumerate(parts):
+            for f in ("source", "fixed", "before", "after", "join"):
+                data[f"{f}_{i}"] = p.get(f, "")
+        assert client.post(f"/customer-reports/{tpl.pk}/combine/{letter}/", data).status_code == 302
+
+    combine("C", [part(source=k) for k in ("site_name", "level1", "level2", "level3", "level4")], " / ")
+    combine("D", [part(source="work_order:3M", before="3M: "), part(source="work_order:6M", before="6M: ")], "; ")
+    assert TemplateColumn.objects.get(template=tpl, letter="C").parts[0] == {"source": "site_name"}
+
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200
+    sheet = load_workbook(io.BytesIO(resp.content))["Asset Data"]
+    records = [(sheet.cell(row=r, column=1).value, sheet.cell(row=r, column=3).value,
+                sheet.cell(row=r, column=4).value, sheet.cell(row=r, column=5).value) for r in range(11, 80)
+               if sheet.cell(row=r, column=1).value]
+    assert records
+    by_ref = {a.asset_ref: a for a in Asset.objects.filter(site=site)}
+    for ref, where, labelled, numbers in records:
+        loc = by_ref[ref].location
+        levels = [site.name] + [x for x in (loc.level1, loc.level2, loc.level3, loc.level4) if x]
+        assert where == " / ".join(levels)  # blank levels are left out, no doubled separator
+        assert numbers == "C-DEMO-S1-ACC-6M; C-DEMO-S1-ACC-12M"  # numbers only, joined by the default "; "
+        assert labelled == "6M: C-DEMO-S1-ACC-6M"  # the asset has no 3M work order: its part and label are left out
+
+
+def test_26_report_layouts(world, client):
+    """Stage 4a8. Edit the scenario client's Asset Register layout on the layout screen (drop a column, relabel another,
+    add a barcode column at the end), export Excel and check the columns follow it."""
+    from django.contrib.auth.models import Group
+
+    from sara.modules.customer_reports import api as cr_api
+
+    site = Site.objects.get(code="DEMO-S1")
+    user = get_user_model().objects.create_user("s26_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    layout = cr_api.report_layout(site.client_id, "asset_register")
+    cols = cr_api.ordered_columns(layout)
+    offered = {k for k, _, _ in cr_api.layout_sources("asset_register", admin=False)}
+    kept = [c for c in cols[1:] if c.source_key in offered]  # a column whose field was retired since is dropped by hand
+    post = {"count": str(len(kept) + 1), "name": layout.name, "q": f"site={site.pk}", "do": "save", "group_by": ""}
+    for i, c in enumerate(kept):
+        post.update({f"id_{i}": str(c.pk), f"src_{i}": c.source_key, f"head_{i}": "Where it is" if i == 0 else c.heading,
+                     f"type_{i}": c.output_type, f"np_{i}": "0", f"join_{i}": c.join_with or "", f"skip_{i}": "on", f"rep_{i}": "on"})
+    n = len(kept)
+    post.update({f"id_{n}": "", f"src_{n}": "barcode", f"head_{n}": "Tag", f"type_{n}": "text", f"np_{n}": "0",
+                 f"join_{n}": "", f"skip_{n}": "on", f"rep_{n}": "on"})
+    resp = client.post(f"/customer-reports/layout/{layout.pk}/", post)
+    assert resp.status_code == 302, resp.context["errors"]
+    export = client.get(f"/reports/asset-register/?site={site.pk}&export=xlsx")
+    sheet = load_workbook(io.BytesIO(export.content)).worksheets[0]
+    headings = [c.value for c in next(r for r in sheet.iter_rows() if "Tag" in [c.value for c in r])]
+    assert headings[0] == "Where it is" and headings[-1] == "Tag"
+    assert len(headings) == len(kept) + 1
+
+
+def test_27_asset_lookup(world, client):
+    """Stage 4a8. Find a scenario asset by barcode, then by site > building > room, and check the card's location."""
+    from django.contrib.auth.models import Group
+
+    from sara.core import fields as core_fields
+
+    site = Site.objects.get(code="DEMO-S1")
+    user = get_user_model().objects.create_user("s27_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    key = core_fields.role_keys()["barcode"]
+    asset = next(a for a in Asset.objects.filter(site=site).select_related("location") if (a.values or {}).get(key))
+    loc = asset.location
+    barcode = asset.values[key]
+    page = client.get("/reports/lookup/", {"find": barcode}).content.decode()
+    if page.count('id="lookup-card"') == 0:  # the scenario repeats some barcodes: pick the asset from the list
+        page = client.get("/reports/lookup/", {"asset": asset.pk}).content.decode()
+    assert 'id="lookup-card"' in page and loc.level1 in page
+    names = [n for n in site.level_names() if n]
+    want = {"site": site.pk, "level1": loc.level1}
+    if loc.level2:
+        want["level2"] = loc.level2
+    listing = client.get("/reports/lookup/", want).content.decode()
+    assert f"?asset={asset.pk}" in listing
+    card = client.get("/reports/lookup/", {"asset": asset.pk}).content.decode()
+    assert f"{names[0]}: {loc.level1}" in card and site.name in card
