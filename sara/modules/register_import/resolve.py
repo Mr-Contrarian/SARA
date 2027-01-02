@@ -22,7 +22,8 @@ from django.core.exceptions import ValidationError
 
 from sara.core.fields import ValueCleaner
 from sara.core.models import (
-    AssetClass, AssetClassAlias, ClassGroup, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias,
+    AssetClass, AssetClassAlias, ClassGroup, ClassPairAlias, ClientClassCode, Field, Location, Manufacturer,
+    ManufacturerAlias,
 )
 
 from .models import LEVELS, ImportAlias
@@ -166,6 +167,8 @@ class _World:
         self.classes = list(AssetClass.objects.select_related("group"))
         self.class_by_id = {c.pk: c for c in self.classes}
         self.class_aliases = {a.alias.strip().lower(): a.asset_class_id for a in AssetClassAlias.objects.all()}
+        self.pair_aliases = {(a.subsystem_text.strip().lower(), a.class_text.strip().lower()): a.asset_class_id
+                             for a in ClassPairAlias.objects.all()}
         self.list_aliases = {
             (a.field_key, a.source_text.strip().lower()): a.target
             for a in ImportAlias.objects.filter(mapping=mapping, kind=ImportAlias.Kind.LIST_VALUE)
@@ -345,7 +348,9 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
     waiting = False  # the subsystem text is not known yet and waits for an answer
     if sub_text is not None:
         root = world.roots.get(sub_text.strip().lower())
-        if root is None and class_text is not None and class_text.strip().lower() not in world.class_aliases:
+        pair = (sub_text.strip().lower(), (class_text or "").strip().lower())
+        if root is None and class_text is not None and pair not in world.pair_aliases \
+                and class_text.strip().lower() not in world.class_aliases:
             root = _unknown_subsystem(world, sub_text, answers)
             if root is None:
                 entry = world.pending_subsystems.setdefault(
@@ -358,7 +363,8 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
         err(class_heading, "Class is blank.")
     else:
         p.class_name = class_text
-        aliased = world.class_aliases.get(class_text.strip().lower())
+        aliased = world.pair_aliases.get(((sub_text or "").strip().lower(), class_text.strip().lower())) \
+            or world.class_aliases.get(class_text.strip().lower())
         if aliased is not None:
             cls = world.class_by_id[aliased]
         elif waiting:

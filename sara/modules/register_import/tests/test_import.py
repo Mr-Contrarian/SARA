@@ -8,7 +8,7 @@ from django.core.files.base import ContentFile
 from openpyxl import load_workbook
 
 from sara.core.models import (
-    Asset, AssetClass, AssetClassAlias, AuditEntry, ClassGroup, ClientClassCode, Defect, Location, Manufacturer,
+    Asset, AssetClass, AssetClassAlias, AuditEntry, ClassGroup, ClassPairAlias, ClientClassCode, Defect, Location, Manufacturer,
     ManufacturerAlias, SeverityLevel, ValueListItem,
 )
 from sara.core.tests.helpers import make_contract, make_site
@@ -98,7 +98,7 @@ def test_answers_create_use_and_add_and_are_saved_as_aliases(world):
     ptz = AssetClass.objects.get(name="PTZ camera")
     assert set(Asset.objects.filter(pk__in=done.asset_ids).values_list("asset_class_id", flat=True)) == {
         world["cam"].pk, ptz.pk}
-    assert AssetClassAlias.objects.filter(alias__iexact="Dom camera", asset_class=world["cam"]).exists()
+    assert ClassPairAlias.objects.filter(class_text__iexact="Dom camera", asset_class=world["cam"]).exists()
     assert ManufacturerAlias.objects.filter(alias__iexact="Acmee", manufacturer=acme).exists()
     assert Manufacturer.objects.filter(name="Zed").exists()
     assert ValueListItem.objects.filter(value="6").exists()

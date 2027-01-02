@@ -10,7 +10,7 @@ from openpyxl import Workbook
 
 from sara.core.assets import create_assets, create_locations
 from sara.core.models import (
-    Asset, AssetClass, AssetClassAlias, ClassGroup, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, Site,
+    Asset, AssetClass, ClassGroup, ClassPairAlias, ClientClassCode, Field, Location, Manufacturer, ManufacturerAlias, Site,
     ValueListItem,
 )
 
@@ -95,9 +95,10 @@ def _save_aliases(mapping, answers, remember=None):
             continue
         text = answer.get("text") or key.partition("|")[2]
         try:
-            AssetClassAlias(asset_class_id=answer["class_id"], alias=text).save()
+            ClassPairAlias(asset_class_id=answer["class_id"], subsystem_text=answer.get("subsystem_text", key.partition("|")[0]),
+                           class_text=text).save()
         except ValidationError:
-            pass  # the spelling is already a name or alias; nothing to remember
+            pass  # the pair is already an alias; nothing to remember
     for key, answer in (answers.get("manufacturers") or {}).items():
         if answer.get("action") != "use" or not answer.get("manufacturer_id") or not wanted("manufacturers", key):
             continue

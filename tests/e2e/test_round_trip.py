@@ -960,7 +960,8 @@ def test_11_register_import(world, client, update_golden, tmp_path):
     assert Asset.objects.filter(site=s3).count() == 34
     assert Manufacturer.objects.filter(name="Zentrix Security").exists()
     assert AssetClass.objects.filter(name="Demo Thermal Camera", group=cctv).exists()
-    assert AssetClassAlias.objects.filter(asset_class=camera, alias__iexact="Fixed Cammera").exists()  # alias saved
+    from sara.core.models import ClassPairAlias
+    assert ClassPairAlias.objects.filter(asset_class=camera, class_text__iexact="Fixed Cammera").exists()  # pair alias saved (4a11)
     assert ClientClassCode.objects.filter(client=demo_client, code="AC-THER").exists()
     mapping = run.mapping
     assert mapping.aliases.filter(target="5").exists()  # the condition answer is kept per mapping

@@ -282,6 +282,38 @@ class AssetClassAlias(Timestamped):
         super().save(*args, **kwargs)
 
 
+class ClassPairAlias(Timestamped):
+    """An imported (subsystem text, class text) pair that means a class (stage 4a11 B2). Keyed on the pair, so
+    'Other' under one subsystem never remaps 'Other' elsewhere; a pair alias wins over a global AssetClassAlias.
+    An empty subsystem text is a pair too (rows whose subsystem is blank)."""
+
+    asset_class = models.ForeignKey(AssetClass, on_delete=models.CASCADE, related_name="pair_aliases")
+    subsystem_text = models.CharField(max_length=150, blank=True, default="")
+    class_text = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ["subsystem_text", "class_text"]
+        constraints = [models.UniqueConstraint(Lower(Trim("subsystem_text")), Lower(Trim("class_text")),
+                                               name="uniq_class_pair_alias")]
+
+    def __str__(self):
+        return f"{self.subsystem_text or '(no subsystem)'} / {self.class_text}"
+
+    def clean(self):
+        self.subsystem_text = " ".join((self.subsystem_text or "").split())
+        self.class_text = " ".join((self.class_text or "").split())
+        if not self.class_text:
+            raise ValidationError({"class_text": "A class alias cannot be blank."})
+        clash = ClassPairAlias.objects.filter(subsystem_text__iexact=self.subsystem_text,
+                                              class_text__iexact=self.class_text).exclude(pk=self.pk).first()
+        if clash is not None:
+            raise ValidationError(f"'{self}' is already an alias of {clash.asset_class.name}.")
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+
 class ClientClassCode(Timestamped):
     """The client's own classification code for a subsystem/group or a class (spec 5a, ClientClassCode).
 

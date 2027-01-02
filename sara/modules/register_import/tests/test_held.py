@@ -3,7 +3,7 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from sara.core import registry
-from sara.core.models import Asset, AssetClass, AssetClassAlias, ClassGroup, ValueListItem
+from sara.core.models import Asset, AssetClass, ClassGroup, ClassPairAlias, ValueListItem
 from sara.modules.register_import import held, importer
 from sara.modules.register_import.models import HeldRow
 
@@ -77,7 +77,7 @@ def test_assign_an_existing_class_imports_the_row_and_it_leaves_the_list(client,
     assert Asset.objects.filter(asset_class=world["cam"]).count() == 2
     assert not run.held_rows.filter(state="held").exists()
     assert set(run.held_rows.values_list("asset_id_made", flat=True)) == set(Asset.objects.values_list("pk", flat=True))
-    assert not AssetClassAlias.objects.exists()  # remember is off by default
+    assert not ClassPairAlias.objects.exists()  # remember is off by default
     assert "Nothing is outstanding" in client.get("/register-import/outstanding/").content.decode()
 
 
@@ -87,7 +87,7 @@ def test_assign_with_remember_saves_an_alias(client, world):  # noqa: F811
     client.post("/register-import/outstanding/", {
         "site": world["site"].pk, "rows": [run.held_rows.get().pk], "do": "assign", "a_sub": world["root"].pk,
         "a_class": world["cam"].pk, "remember": "on"})
-    assert AssetClassAlias.objects.filter(asset_class=world["cam"]).exists()
+    assert ClassPairAlias.objects.filter(asset_class=world["cam"], class_text="Other").exists()
 
 
 def test_assign_creates_a_class_under_the_chosen_subsystem(client, world):  # noqa: F811
