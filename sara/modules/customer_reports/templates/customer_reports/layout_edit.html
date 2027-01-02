@@ -1,0 +1,59 @@
+{% extends "sara/base.html" %}{% load help %}
+{% block title %}Edit layout - {{ layout.name }} - SARA{% endblock %}
+{% block content %}
+<div class="page-pad">
+<h1>Edit layout: {{ label }}{% if not is_default %} ({{ layout.name }}){% endif %} {% help_icon "customer-templates.report-layouts" %}</h1>
+<p>{{ layout.client.name }}. The report page, its Excel export and its PDF all show these columns in this order.{% if report_url %} <a href="{{ report_url }}">Back to the report</a>{% endif %}</p>
+{% for message in messages %}<p class="msg" role="status">{{ message }}</p>{% endfor %}
+<form method="post" id="layout-form">{% csrf_token %}
+  <input type="hidden" name="count" value="{{ count }}"><input type="hidden" name="q" value="{{ q }}">
+  {% if errors.columns %}<p class="errorlist" role="alert">{{ errors.columns }}</p>{% endif %}
+  <table class="grid" id="layout-columns">
+    <thead><tr><th>#</th><th>Source</th><th>Heading</th><th>Output</th><th>Join list with</th><th>Skip blanks</th><th>Remove repeats</th><th></th></tr></thead>
+    <tbody>
+    {% for i, c in cols %}
+    <tr data-col="{{ i }}">
+      <td>{{ forloop.counter }}<input type="hidden" name="id_{{ i }}" value="{{ c.id }}"><input type="hidden" name="np_{{ i }}" value="{{ c.parts }}"></td>
+      <td>{% if c.parts %}Combined ({{ c.parts }} parts) <input type="hidden" name="src_{{ i }}" value="">{% else %}
+        <select name="src_{{ i }}"><option value="">(choose)</option>
+        {% for group, items in source_groups %}<optgroup label="{{ group }}">{% for key, slabel in items %}<option value="{{ key }}"{% if key == c.source %} selected{% endif %}>{{ slabel }}</option>{% endfor %}</optgroup>{% endfor %}</select>{% endif %}
+        {% if c.error %}<span class="errorlist" role="alert">{{ c.error }}</span>{% endif %}</td>
+      <td><input name="head_{{ i }}" value="{{ c.heading }}" maxlength="100" placeholder="(source label)"></td>
+      <td><select name="type_{{ i }}">{% for v, l in output_types %}<option value="{{ v }}"{% if v == c.type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+      <td><input name="join_{{ i }}" value="{{ c.join }}" size="4" maxlength="40" placeholder="; "></td>
+      <td><input type="checkbox" name="skip_{{ i }}"{% if c.skip_blanks %} checked{% endif %}></td>
+      <td><input type="checkbox" name="rep_{{ i }}"{% if c.remove_repeats %} checked{% endif %}></td>
+      <td><button name="do" value="up_{{ i }}" class="btn">Up</button> <button name="do" value="down_{{ i }}" class="btn">Down</button>
+        <button name="do" value="remove_{{ i }}" class="btn">Remove</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><button name="do" value="add" class="btn">Add column</button></p>
+
+  <h2>Sort, group and filters</h2>
+  <p><label>Report name <input name="name" value="{{ settings.name }}" maxlength="100"></label>
+    {% if errors.name %}<span class="errorlist" role="alert">{{ errors.name }}</span>{% endif %}
+    {% if is_default %}<span class="muted">The default layout of the report.</span>{% endif %}</p>
+  {% for s, d in settings.sort %}<p><label>Sort {{ forloop.counter }}
+    <select name="sort_{{ forloop.counter0 }}"><option value="">(none)</option>{% for key, slabel in sort_sources %}<option value="{{ key }}"{% if key == s %} selected{% endif %}>{{ slabel }}</option>{% endfor %}</select></label>
+    <label><input type="checkbox" name="desc_{{ forloop.counter0 }}"{% if d %} checked{% endif %}> Largest first</label></p>{% endfor %}
+  {% if errors.sort %}<p class="errorlist" role="alert">{{ errors.sort }}</p>{% endif %}
+  <p><label>Group by <select name="group_by"><option value="">(no grouping)</option>{% for key, slabel in sort_sources %}<option value="{{ key }}"{% if key == settings.group_by %} selected{% endif %}>{{ slabel }}</option>{% endfor %}</select></label>
+    {% if errors.group_by %}<span class="errorlist" role="alert">{{ errors.group_by }}</span>{% endif %}</p>
+  <fieldset><legend>Filters the report offers</legend>
+    {% for key, flabel in filter_choices %}<label><input type="checkbox" name="filters" value="{{ key }}"{% if key in settings.filters %} checked{% endif %}> {{ flabel }}</label> {% endfor %}
+    {% if errors.offered_filters %}<p class="errorlist" role="alert">{{ errors.offered_filters }}</p>{% endif %}</fieldset>
+
+  <p><button name="do" value="preview" class="btn">Preview</button>
+    <button name="do" value="save" class="btn btn-primary">Save</button>
+    <button name="do" value="reset" class="btn" onclick="return confirm('Put this layout back to the default columns?')">Reset to default</button></p>
+  <p><label>Save as new report <input name="new_name" maxlength="100"></label> <button name="do" value="save_as" class="btn">Save as new report</button>
+    {% if errors.new_name %}<span class="errorlist" role="alert">{{ errors.new_name }}</span>{% endif %}</p>
+</form>
+{% if preview_note %}<p>{{ preview_note }}</p>{% endif %}
+{% if preview %}<h2>Preview (first rows)</h2>
+<div class="report-scroll"><table class="report-table" id="layout-preview"><thead><tr>{% for c in preview.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in preview.rows %}<tr>{% for v in r %}<td>{{ v|default_if_none:"" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+</div>
+{% endblock %}

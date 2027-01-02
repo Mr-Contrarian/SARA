@@ -10,6 +10,7 @@ from sara.core.models import Field
 from . import defaults, filler, kinds, rows, sources
 from .errors import FillRefused
 from .models import CustomerTemplate, TemplateFill
+from .xlsx import col_letters
 
 __all__ = ["fill", "file_name", "delete_client_templates", "FillRefused", "layout_sources", "get_layout", "layouts_for",
            "layout_columns", "save_as_new", "ensure_default_layouts", "report_layout", "render_layout", "register_rows",
@@ -94,8 +95,17 @@ def layouts_for(client_id: int, report: str = "") -> list[CustomerTemplate]:
 def layout_columns(template: CustomerTemplate, *, admin: bool = False, customer: bool = False) -> list[dict]:
     """The layout's columns in order as {key, heading, column} for the report builders. A column whose source the
     viewer may not see is dropped; a blank heading is the source's label."""
+    return columns_from(template, template.columns.order_by("pk"), admin=admin, customer=customer)
+
+
+def ordered_columns(template: CustomerTemplate):
+    return list(template.columns.order_by("pk"))
+
+
+def columns_from(template: CustomerTemplate, columns, *, admin: bool = False, customer: bool = False) -> list[dict]:
+    """`layout_columns` for any list of column objects (the editor previews columns it has not saved yet)."""
     out = []
-    for col in template.columns.order_by("pk"):
+    for col in columns:
         if col.parts is None and not col.source_key and not col.fixed_text:
             continue
         if col.source_key and not _source_allowed(col.source_key, admin, customer):
@@ -164,6 +174,21 @@ def save_as_new(layout_id: int, name: str) -> CustomerTemplate:
         col.template = new
         col.save()
     return new
+
+
+@transaction.atomic
+def reset_layout(layout_id: int) -> CustomerTemplate:
+    """Put a layout back to the shipped default (columns, sort, group by, offered filters); its name stays."""
+    from .models import TemplateColumn
+
+    layout = CustomerTemplate.objects.get(pk=layout_id, layout_report__gt="")
+    spec = defaults.default_spec(layout.layout_report, Field.objects.filter(active=True).order_by("order", "key"))
+    layout.columns.all().delete()
+    layout.sort, layout.group_by, layout.offered_filters = spec["sort"], spec["group_by"], spec["offered_filters"]
+    layout.save()
+    TemplateColumn.objects.bulk_create([
+        TemplateColumn(template=layout, letter=col_letters(n), **col) for n, col in enumerate(spec["columns"], start=1)])
+    return layout
 
 
 def delete_client_templates(client_id: int) -> int:

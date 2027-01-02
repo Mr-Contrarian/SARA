@@ -21,6 +21,7 @@
   {% url "customer_reports:fill" as fill_url %}
   {% if report %}<a class="btn" href="?{{ export_query }}">Export to Excel</a> {% help_icon "reports.excel-export" %}
   {% if has_layout %}<a class="btn" href="?{{ pdf_query }}">Export to PDF</a>{% endif %}
+  {% if edit_layout_url %}<a class="btn" href="{{ edit_layout_url }}">Edit layout</a>{% endif %}
   {% if fill_url and perms.customer_reports.change_customertemplate and key != "service_summary" %}<a class="btn" href="{{ fill_url }}?{{ fill_query }}">Customer template</a>{% endif %}
   {% if key == "billing" %}<a class="btn" href="?{{ extra.csv_query }}">Export billing CSV</a> {% help_icon "billing.billing-csv-export" %}{% endif %}{% endif %}
 </form>

@@ -2,6 +2,7 @@
 from datetime import date
 from decimal import Decimal
 
+from django.urls import reverse
 from django.core.exceptions import PermissionDenied
 from django.contrib import messages
 from django.http import Http404, HttpResponse
@@ -126,6 +127,15 @@ def _page(request, key, title, filters, builder, extra=None, client_id=None):
         resp["Content-Disposition"] = f'attachment; filename="{key}.pdf"'
         return resp
     paging = _paginate(request, report) if key in LAYOUT_REPORTS else None
+    edit_url = ""
+    if key in LAYOUT_REPORTS and client_id and request.user.has_perm("customer_reports.change_customertemplate"):
+        from urllib.parse import urlencode
+        api = registry.module_api("report_layouts")
+        layout = api.report_layout(client_id, key, _layout_id(request))
+        base = request.GET.copy()
+        for drop in ("page", "export"):
+            base.pop(drop, None)
+        edit_url = reverse("customer_reports:layout", args=[layout.pk]) + "?" + urlencode({"q": base.urlencode()})
     query = request.GET.copy()
     query.pop("page", None)
     pdf_query = query.copy()
@@ -137,7 +147,7 @@ def _page(request, key, title, filters, builder, extra=None, client_id=None):
     fill_query["kind"] = TEMPLATE_KINDS.get(key, "")
     ctx = {"fill_query": fill_query.urlencode(), "provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
            "viewer": is_viewer(request.user), "export_query": query.urlencode(), "pdf_query": pdf_query.urlencode(),
-           "paging": paging, "has_layout": key in LAYOUT_REPORTS, "cell": cell_text,
+           "paging": paging, "edit_layout_url": edit_url, "has_layout": key in LAYOUT_REPORTS, "cell": cell_text,
            "key": key, "extra": extra or {}, "help_key": HELP_KEYS[key]}
     return render(request, "reports/report.html", ctx)
 
