@@ -181,3 +181,45 @@ def test_no_javascript_pick_fills_the_class_list_on_the_server(client, world):  
     assert f'<option value="{world["cam"].pk}">Dome camera</option>' in page
     assert "style=" not in page
     assert ValueListItem is not None and fire_root() is not None
+
+
+def test_reupload_does_not_duplicate_rows_held_by_an_earlier_run(client, world):  # noqa: F811
+    imported(world, [row(b="B1", cls="Other", bc="XB1")])
+    run2 = stage(world, [row(b="B1", cls="Other", bc="XB1"), row(b="B2", bc="XB2")])
+    client.force_login(user_in("Coordinator"))
+    page = client.get(f"/register-import/{run2.pk}/preview/").content.decode()
+    assert "Already held from run #" in page and "barcode XB1" in page
+    plan = importer.plan_for(run2)[1]
+    assert {e.row for e in plan.errors} == {2}
+
+
+def test_reupload_without_a_key_warns_that_the_earlier_run_still_holds_rows(world):  # noqa: F811
+    r1 = imported(world, [row(b="B1", cls="Other")])
+    run2 = stage(world, [row(b="B1", cls="Other")])
+    _, plan = importer.plan_for(run2)
+    assert any(f"Run #{r1.pk} still holds rows" in w for w in plan.warnings)
+    assert not plan.errors
+
+
+def test_held_rows_are_in_no_register_or_count(client, world):  # noqa: F811
+    imported(world, [row(b="B1"), row(b="B2", cls="Other", bc="XB2")])
+    client.force_login(user_in("Coordinator"))
+    assert Asset.objects.filter(site=world["site"]).count() == 1
+    for url in (f"/assets/?site={world['site'].pk}", "/"):
+        assert b"XB2" not in client.get(url).content
+
+
+def test_outstanding_screen_query_count_is_flat(client, world):  # noqa: F811
+    from tests.query_guard import assert_flat
+    run = imported(world, [row(b="B0", cls="Other")])
+    client.force_login(user_in("Coordinator"))
+    made = [0]
+
+    def grow(n):
+        for _ in range(n):
+            made[0] += 1
+            HeldRow.objects.create(
+                run=run, number=100 + made[0], cells={"Type": f"T{made[0] % 3}"}, location=f"R{made[0]}",
+                class_text=f"T{made[0] % 3}", open_answers=[{"kind": "class", "key": f"|t{made[0] % 3}", "label": "x"}])
+
+    assert_flat(client, f"/register-import/outstanding/?site={world['site'].pk}", grow)

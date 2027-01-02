@@ -40,12 +40,28 @@ def delete_stale_run(run):
         storage.delete(name)
 
 
+def _earlier_held(run):
+    """{(role, lower text): (run id, row number)} over the site's held rows of other runs (brief A4)."""
+    found = {}
+    for h in HeldRow.objects.filter(run__site_id=run.site_id, state=HeldRow.State.HELD).exclude(run=run):
+        for role, text in (("barcode", h.barcode), ("site_ref", h.site_ref)):
+            if text.strip():
+                found.setdefault((role, text.strip().lower()), (h.run_id, h.number))
+    return found
+
+
 def plan_for(run):
     """Read the run's file again and analyse it with the run's mapping, answers and skip flag."""
     with run.file.open("rb") as handle:
         data = handle.read()
     sheet = reader.read(data, run.sheet_name, run.heading_row)
-    plan = resolve.analyse(sheet, run.mapping, run.site, run.answers, run.skip_errors)
+    plan = resolve.analyse(sheet, run.mapping, run.site, run.answers, run.skip_errors, _earlier_held(run))
+    same = list(HeldRow.objects.filter(run__site_id=run.site_id, run__file_name=run.file_name,
+                                       state=HeldRow.State.HELD).exclude(run=run).values_list("run_id", flat=True)[:1])
+    if same and any(not r.raw.get("barcode") and not r.raw.get("site_ref") for r in plan.rows):
+        plan.warnings.append(
+            f"Run #{same[0]} still holds rows from a file with this name; rows without a barcode or site asset "
+            f"ref cannot be matched against them, so check Outstanding from import before importing.")
     return sheet, plan
 
 

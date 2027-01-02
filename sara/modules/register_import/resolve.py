@@ -237,10 +237,12 @@ class _World:
         return wanted in self._retired[fld.pk]
 
 
-def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_errors: bool = False) -> Plan:
+def analyse(sheet: SheetData, mapping, site, answers: dict | None = None, skip_errors: bool = False,
+            earlier_held: dict | None = None) -> Plan:
     """Read every row of `sheet` through `mapping` for `site`; `answers` are the resolve-step answers so far."""
     answers = answers or {}
     world = _World(mapping, site)
+    world.held_before = earlier_held or {}
     plan = Plan(skip_errors=skip_errors)
     targets = {}  # target -> heading (single targets)
     field_headings = {}  # key -> heading
@@ -473,6 +475,12 @@ def _row(world, plan, p, row, targets, field_headings, answers, pending_classes,
             unique_seen[ukey] = p.number
         values[key] = resolved
     p.values = values
+    for role in ("barcode", "site_ref"):  # a re-upload must not duplicate a row an earlier run still holds (4a11 A4)
+        seen = world.held_before.get((role, p.raw.get(role, "").lower())) if p.raw.get(role) else None
+        if seen:
+            err(next((h for k, h in field_headings.items() if getattr(world.fields.get(k), "role", "") == role), role),
+                f"Already held from run #{seen[0]} row {seen[1]} "
+                                              f"({role.replace('_', ' ')} {p.raw[role]}); assign or discard it there.")
     if not world.substitute and cls is not None and cls.container and not str(_barcode(world, values)).strip():
         err(targets_barcode_heading(world, field_headings), "A container needs a barcode.")
 
