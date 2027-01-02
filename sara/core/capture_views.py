@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
 from . import capture, filterbar, screens
+from .fields import role_keys
 from .models import Asset, AssetClass, ClassGroup, Location, Site
 from .roles import require_perm
 from .screens import Column, ListScreen
@@ -59,21 +60,13 @@ def count_for_user(user) -> int:
     return len(needing_capture())
 
 
-def _row(a, labels):
+def _row(a, labels, keys):
+    """One list row; `keys` is {role: field key}, looked up once per request (fields.role_keys)."""
     values = a.values or {}
     return {"site": a.site.code, "location": " / ".join(a.location.path()), "asset_class": a.asset_class.name,
-            "description": str(values.get(_key("description"), "") or ""),
-            "barcode": str(values.get(_key("barcode"), "") or ""), "missing": ", ".join(labels),
+            "description": str(values.get(keys.get("description", ""), "") or ""),
+            "barcode": str(values.get(keys.get("barcode", ""), "") or ""), "missing": ", ".join(labels),
             "url": reverse("asset_record", args=[a.pk])}
-
-
-
-
-
-def _key(role):
-    from .fields import role_keys
-
-    return role_keys().get(role, "")
 
 
 @require_perm("core.view_asset")
@@ -95,20 +88,21 @@ def capture_next_visit(request):
     found = needing_capture(site_id=site.pk if site else None, group_id=bar.int("group"),
                             class_id=bar.int("asset_class"),
                             levels=[bar[f"level{i}"] for i in range(1, 5)], missing=bar["missing"])
+    keys = role_keys()
     if request.GET.get("export") == "xlsx":
-        return _export(found)
+        return _export(found, keys)
     summary = format_html(
         '<p class="capture-counts">{} asset(s) need capture. {}</p>', len(found),
         format_html_join(" ", "<span>{}: {}</span>", sorted(counts.items())))
     export = request.get_full_path() + ("&" if request.GET else "?") + "export=xlsx"
     actions = [{"label": "Export to Excel", "url": export, "method": "get"}]
     return screens.render_list(
-        request, CAPTURE, [_row(a, labels) for a, labels in found],
+        request, CAPTURE, [_row(a, labels, keys) for a, labels in found],
         filters_html=format_html("{}{}", bar.html(), summary), actions=actions,
         empty="Nothing needs capturing.", crumbs=[("Home", "/")])
 
 
-def _export(found):
+def _export(found, keys):
     from openpyxl import Workbook
 
     wb = Workbook()
@@ -116,7 +110,7 @@ def _export(found):
     ws.title = "Capture next visit"
     ws.append(["Site", "Location", "Class", "Description", "Barcode", "What is missing"])
     for a, labels in found:
-        r = _row(a, labels)
+        r = _row(a, labels, keys)
         ws.append([r["site"], r["location"], r["asset_class"], r["description"], r["barcode"], r["missing"]])
     buf = BytesIO()
     wb.save(buf)

@@ -47,3 +47,22 @@ def test_value_arriving_removes_the_asset_and_the_home_tile_counts(world):
     b.values = {**b.values, "barcode": "B2"}
     b.save()
     assert shell.capture_next_visit(world["user"]) == []
+
+
+def test_role_keys_are_looked_up_once_per_request_not_per_asset(client, world):
+    """4a10 fix 1: the Field role/key lookup ran once per asset row; it is now one query whatever the count."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    url = reverse("capture_next_visit")
+
+    def field_queries():
+        with CaptureQueriesContext(connection) as ctx:
+            assert client.get(url, {"site": world["site"].pk}).status_code == 200
+        return sum('SELECT "core_field"."role" AS "role"' in q["sql"] for q in ctx.captured_queries)
+
+    few = field_queries()
+    for i in range(10):
+        make_asset(world["site"], values={"serial": f"X{i}"})
+    many = field_queries()
+    assert many == few <= 1, (few, many)
