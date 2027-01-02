@@ -126,3 +126,15 @@ def test_register_and_defect_report_class_lookups_do_not_grow_with_the_classes(c
     client.force_login(get_user_model().objects.create_superuser("plain-admin", password="x"))
     world = PlainWorld()
     assert_flat(client, f"/reports/{path}/?site={world.site.pk}", world.grow, small=20)
+
+
+BUDGETS = {"capture": 30}  # measured 27  # measured count plus a small margin (4a11 D2)
+
+
+def test_capture_next_visit_stays_within_its_query_budget(client, world):
+    from tests.query_guard import count_queries
+    world.grow(20)
+    url = SCREENS["capture"](world)
+    count_queries(client, url)  # warm-up
+    used = count_queries(client, url)
+    assert used <= BUDGETS["capture"], used

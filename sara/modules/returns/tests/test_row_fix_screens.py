@@ -101,8 +101,9 @@ def test_apply_to_similar_over_60_rows_is_fast(w):
     t = time.monotonic()
     resp = post(client, "no_access", w, base, apply_to_similar="1", apply_to_similar_of=e.pk)
     took = time.monotonic() - t
-    assert took < 5, took
+    from tests.timing import limit
+    assert took < limit(5), took
     assert any(m.startswith("Changed to no access: ") for m in messages_of(resp))
     t = time.monotonic()
     page(client, w)
-    assert time.monotonic() - t < 5
+    assert time.monotonic() - t < limit(5)

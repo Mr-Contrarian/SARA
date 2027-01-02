@@ -100,7 +100,8 @@ def test_preview_queries_do_not_grow_with_exceptions(world):
     api.reject(small, user)
     big = _bulk(world, user, 2000)
     took, queries = _render(client, big)
-    assert took < 5 and queries <= small_queries + 5, (took, queries, small_queries)
+    from tests.timing import limit
+    assert took < limit(5) and queries <= small_queries + 5, (took, queries, small_queries)
 
 
 def test_site_ref_falls_back_to_the_matched_assets_value(w):

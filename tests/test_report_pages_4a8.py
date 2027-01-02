@@ -101,9 +101,10 @@ def test_asset_register_of_853_assets_is_fast_and_within_a_query_budget(site, dj
     Asset.objects.bulk_create([Asset(site=site, location=loc, asset_class=first.asset_class,
                                      values={"description": f"d{i}"}, asset_ref=f"T-{i:04d}") for i in range(852)])
     started = time.perf_counter()
-    with django_assert_max_num_queries(120):
+    with django_assert_max_num_queries(101):  # measured 96 (4a11 D2)
         report = data.asset_register(site.pk)
-    assert time.perf_counter() - started < 1.0
+    from tests.timing import limit
+    assert time.perf_counter() - started < limit(1.0)
     assert len(report["sections"][0]["rows"]) == 853
 
 

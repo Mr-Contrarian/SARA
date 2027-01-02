@@ -249,7 +249,8 @@ def test_1500_rows_preview_and_import_in_under_20_seconds(world):
         done = importer.run_import(run)
     elapsed = time.monotonic() - start
     assert done.counts["assets"] == 1500
-    assert elapsed < 20, f"preview {preview_time:.1f}s + import {time.monotonic() - mid:.1f}s"
+    from tests.timing import limit
+    assert elapsed < limit(20), f"preview {preview_time:.1f}s + import {time.monotonic() - mid:.1f}s"
     assert len(preview_queries) < 60, len(preview_queries)
     assert len(import_queries) < 120, len(import_queries)  # the import analyses again, then writes in batches
     # every asset and location has its audit entry and a ref from one block
