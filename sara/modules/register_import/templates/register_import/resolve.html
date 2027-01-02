@@ -31,11 +31,11 @@
     <td>{% if c.subsystem %}{{ c.subsystem }} / {% endif %}{{ c.name }}
       <input type="hidden" name="c{{ forloop.counter0 }}_key" value="{{ c.key }}"><input type="hidden" name="c{{ forloop.counter0 }}_text" value="{{ c.name }}"></td>
     <td class="num">{{ c.rows }}</td>
-    <td><select name="c{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use">Use class</option>{% if can_create_class %}<option value="create">Create class</option>{% endif %}</select>
-      <select name="c{{ forloop.counter0 }}_class" aria-label="Class to use"><option value="">Class...</option>{% for k in c.classes %}<option value="{{ k.pk }}">{{ k.group.name }} / {{ k.name }}</option>{% endfor %}</select>
+    <td><select name="c{{ forloop.counter0 }}_action"><option value="">Decide later</option><option value="use"{% if c.action == "use" %} selected{% endif %}>Use class</option>{% if can_create_class %}<option value="create"{% if c.action == "create" %} selected{% endif %}>Create class</option>{% endif %}</select>
+      {% include "register_import/_class_picker.html" with p=c.picker %}
       {% if can_create_class %}<input name="c{{ forloop.counter0 }}_name" value="{{ c.name }}" aria-label="New class name">
       <select name="c{{ forloop.counter0 }}_group" aria-label="Group of the new class">{% for gid, path in c.groups %}<option value="{{ gid }}">{{ path }}</option>{% endfor %}</select>{% endif %}</td></tr>
-  {% endfor %}</tbody></table>{% endif %}
+  {% endfor %}</tbody></table>{{ class_map|json_script:"class-map" }}<script src="/static/core/class_picker.js"></script>{% endif %}
   {% if pending_items %}<h2>List values not known</h2>
   {% include "register_import/_apply_all.html" with table="resolve-items" label="list values" %}
   <table class="grid" id="resolve-items"><thead><tr><th>Field</th><th>In the file</th><th>Rows</th><th>Answer</th></tr></thead><tbody>
