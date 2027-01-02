@@ -2104,3 +2104,53 @@ def test_24_backup_and_move(world, tmp_path, settings):
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.close()
     assert after == before
+
+
+def test_25_combined_columns(world, client):
+    """Stage 4a7. A fictional customer handover template gets two combined columns set up on the Combine screen, not in
+    code: a location description (site / level 1 / level 2 / level 3 / level 4 joined with ' / ') and labelled work
+    orders (the 3M work order with '3M: ' before it, the 6M one with '6M: ', joined with '; '). The fill writes the
+    expected text for every asset row, blanks left out with no doubled separators, and the plain `work_orders` source
+    fills numbers only."""
+    from django.contrib.auth.models import Group
+
+    from sara.modules.customer_reports.models import TemplateColumn
+
+    site = Site.objects.get(code="DEMO-S1")
+    rid = world["round_id"]
+    user = get_user_model().objects.create_user("s25_coord", password="***")
+    user.groups.add(Group.objects.get(name="Coordinator"))
+    client.force_login(user)
+    tpl = _upload(site.client, "S25 handover", "round_handover", "customer_handover_template.xlsx", "Asset Data", 11)
+    TemplateColumn.objects.create(template=tpl, letter="A", source_key="asset_ref")
+    TemplateColumn.objects.create(template=tpl, letter="E", source_key="work_orders")
+
+    def part(**kw):
+        return kw
+
+    def combine(letter, parts, join):
+        count = len(parts)
+        data = {"count": count, "do": "save", "join_with": join, "skip_blanks": "on"}
+        for i, p in enumerate(parts):
+            for f in ("source", "fixed", "before", "after", "join"):
+                data[f"{f}_{i}"] = p.get(f, "")
+        assert client.post(f"/customer-reports/{tpl.pk}/combine/{letter}/", data).status_code == 302
+
+    combine("C", [part(source=k) for k in ("site_name", "level1", "level2", "level3", "level4")], " / ")
+    combine("D", [part(source="work_order:3M", before="3M: "), part(source="work_order:6M", before="6M: ")], "; ")
+    assert TemplateColumn.objects.get(template=tpl, letter="C").parts[0] == {"source": "site_name"}
+
+    resp = client.post("/customer-reports/fill/", {"kind": "round_handover", "round": rid, "template": tpl.pk})
+    assert resp.status_code == 200
+    sheet = load_workbook(io.BytesIO(resp.content))["Asset Data"]
+    records = [(sheet.cell(row=r, column=1).value, sheet.cell(row=r, column=3).value,
+                sheet.cell(row=r, column=4).value, sheet.cell(row=r, column=5).value) for r in range(11, 80)
+               if sheet.cell(row=r, column=1).value]
+    assert records
+    by_ref = {a.asset_ref: a for a in Asset.objects.filter(site=site)}
+    for ref, where, labelled, numbers in records:
+        loc = by_ref[ref].location
+        levels = [site.name] + [x for x in (loc.level1, loc.level2, loc.level3, loc.level4) if x]
+        assert where == " / ".join(levels)  # blank levels are left out, no doubled separator
+        assert numbers == "C-DEMO-S1-ACC-6M; C-DEMO-S1-ACC-12M"  # numbers only, joined by the default "; "
+        assert labelled == "6M: C-DEMO-S1-ACC-6M"  # the asset has no 3M work order: its part and label are left out
