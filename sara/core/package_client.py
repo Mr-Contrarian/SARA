@@ -10,7 +10,7 @@ from .packages import CLIENT, PackageError, Provider, save_model
 DEFS = ("class_tree", "frequencies", "value_lists", "severity_presets")
 CLIENT_FIELDS = ("name", "notes", "active")
 SITE_FIELDS = ("name", "address", "access_notes", "level1_name", "level2_name", "level3_name", "level4_name",
-               "ref_prefix")
+               "ref_prefix", "capture_blank_levels")
 CODE_FIELDS = ("code", "barcode_required", "make_required", "model_required", "serial_required", "is_group")
 CONTRACT_FIELDS = ("name", "number", "start_date", "end_date", "status", "parts_markup_pct", "markup_on_hire",
                    "gst_setting", "multi_frequency_rule", "require_client_ref")

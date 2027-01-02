@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from sara.core.models import ClientClassCode, Defect, SeverityLevel, SeverityScale
+from sara.core.models import ClientClassCode, Defect, Field, SeverityLevel, SeverityScale
 from sara.core.tests.helpers import make_asset, make_site, make_contract
 from sara.modules.customer_reports import rows
 
@@ -209,6 +209,7 @@ def test_to_capture_source_is_a_list_of_labels_and_empties_when_captured():
     site = make_site(contract)
     a = make_asset(site)
     ClientClassCode.objects.create(client=site.client, asset_class=a.asset_class, code="CC", serial_required=True)
+    Field.objects.filter(role="serial", active=True).update(capture_on_site=True)  # 4a12: only flagged fields list
     assert "to_capture" in {k for k, _, _ in sources.sources_for("asset_register")}
     assert rows.asset_register(site.pk).rows[0]["to_capture"][0] == "Serial"
     a.values = {**(a.values or {}), "serial": "S1"}

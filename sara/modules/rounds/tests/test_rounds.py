@@ -83,7 +83,7 @@ def test_default_template_created_once_with_all_keys(world):
 
     fields = api.column_keys()[len(CORE_KEYS):]
     assert [f.key for f in tpl.fields.order_by("order")] == CORE_KEYS[:7] + fields + CORE_KEYS[7:]
-    assert all(f.label == "" and f.read_only == (f.key in ("client_asset_id", "to_capture", "open_defects"))
+    assert all(f.label == "" and f.read_only == (f.key in ("client_asset_id", "open_defects"))
                for f in tpl.fields.all())
     required = {f.key for f in tpl.fields.filter(required=True)}
     assert required == {"result", "tech_initials", "date_serviced"}

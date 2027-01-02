@@ -25,10 +25,11 @@ FIELDS = ListScreen(
     key="class_library.fields", title="Fields", help_key="fields-and-value-lists.using-the-fields-screen",
     columns=[Column("label", "Label"), Column("key", "Key"), Column("type", "Type"), Column("value_list", "Value list"),
              Column("applies_to_groups", "Only on subsystem or group"), Column("audience", "Seen by"),
-             Column("capture_on_site", "Capture on site when blank"), Column("active", "Active")],
+             Column("capture_on_site", "Capture on site when blank"), Column("capture_rule", "Capture rule"),
+             Column("active", "Active")],
     default_columns=["label", "key", "type", "value_list", "applies_to_groups", "audience", "active"],
     model="core.Field",
-    editable=("label", "type", "value_list", "applies_to_groups", "audience", "capture_on_site", "active"),
+    editable=("label", "type", "value_list", "applies_to_groups", "audience", "capture_on_site", "capture_rule", "active"),
     can_add=True, add_fields=("key", "label", "type", "value_list", "applies_to_groups", "audience"),
     order_field="order", can_delete=True, display={"applies_to_groups": _groups_text},
 )

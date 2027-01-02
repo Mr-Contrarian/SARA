@@ -2246,7 +2246,7 @@ def _return_and_approve(cid, workbook, user):
 
 def test_28_capture_next_visit(world, client):
     """A scenario asset missing its serial (a field flagged 'Capture on site when blank') is listed on Capture next
-    visit, the next round's workbook names it in To capture and shades its Serial cell, the return fills the serial,
+    visit, the next round's workbook shades its Serial cell and comments it, the return fills the serial,
     the review counts it captured and the list drops it."""
     from django.contrib.auth.models import Group
 
@@ -2278,15 +2278,15 @@ def test_28_capture_next_visit(world, client):
         found = False
         for ws in wb.worksheets:
             keys = {c.value: c.column for c in ws[1] if c.value}
-            if "to_capture" not in keys or serial.key not in keys:
+            if serial.key not in keys:
                 continue
             for r in range(3, ws.max_row + 1):
                 if ws.cell(row=r, column=1).value == asset.asset_ref:
                     found = True
-                    assert "Serial" in ws.cell(row=r, column=keys["to_capture"]).value
+                    assert ws.cell(row=r, column=keys[serial.key]).comment.text == "Missing: capture on site"
                     assert ws.cell(row=r, column=keys[serial.key]).fill.start_color.rgb[-6:] == CAPTURE_FILL.start_color.rgb[-6:]
-                    assert ws.protection.sheet and ws.cell(row=r, column=keys["to_capture"]).protection.locked
-        assert found, "the asset is on no sheet with a To capture column"
+                    assert ws.protection.sheet
+        assert found, "the asset is on no sheet with a Serial column"
         # the technician fills the serial and reports the asset
         sheet = next(ws.title for ws in wb.worksheets if ws.cell(row=1, column=1).value and any(
             ws.cell(row=r, column=1).value == asset.asset_ref for r in range(3, ws.max_row + 1)))

@@ -12,6 +12,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from openpyxl import Workbook
+from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Font, PatternFill, Protection
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
@@ -20,7 +21,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from sara.core import capture
 from sara.core.models import (
-    Asset, AssetClass, ClassGroup, Defect, Field, Location, Manufacturer, SeverityLevel, Technician,
+    DEFAULT_CAPTURE_MISSING_TEXT, Asset, AssetClass, ClassGroup, CompanyDetails, Defect, Field, Location, Manufacturer,
+    SeverityLevel, Technician,
 )
 from sara.modules.class_library.api import list_task_lists
 from sara.modules.work_order_rules.api import covered_group_frequencies, covered_pairs, covered_subsystems
@@ -78,8 +80,8 @@ HELP_LINES = [
 
 CAPTURE_HELP = [
     "",
-    "To capture: the details this asset is still missing in SARA. The cells to fill are shaded light yellow; fill them in on site.",
-    "The To capture and Open defects columns are read-only. Open defects lists the defects still open on the asset",
+    "Shaded cells: a detail this asset is still missing in SARA. The cell is light yellow and carries a comment; fill it in on site.",
+    "The Open defects column is read-only. It lists the defects still open on the asset",
     "(D number, status, description): check them while you are there.",
 ]
 CAPTURE_FILL = PatternFill("solid", start_color="FFF2CC", end_color="FFF2CC")  # the same on every sheet
@@ -338,8 +340,8 @@ def build(copy, template, version: int, generated_at: datetime):
         list_cols.append((vl_name(key), used_lists[key].current_items()))
 
     rules = capture.Rules(site.client_id)
+    missing_text = CompanyDetails.load().capture_missing_text or DEFAULT_CAPTURE_MISSING_TEXT
     to_fill = {a.pk: rules.missing_keys(a) for a in assets}
-    to_say = {a.pk: rules.missing(a) for a in assets}
     live: dict[int, list] = {}
     for d in Defect.objects.filter(asset__in=assets, status__in=LIVE_DEFECTS).order_by("pk"):
         live.setdefault(d.asset_id, []).append(f"D{d.pk} {d.get_status_display().lower()}: {d.description}")
@@ -401,9 +403,6 @@ def build(copy, template, version: int, generated_at: datetime):
                 elif c.key == "rate_variant":
                     value = asset.rate_variant or None
                     text = value or ""
-                elif c.key == "to_capture":
-                    value = text = ", ".join(to_say[asset.pk]) or None
-                    text = text or ""
                 elif c.key == "open_defects":
                     value = "\n".join(live.get(asset.pk, [])) or None
                     text = value or ""
@@ -419,7 +418,9 @@ def build(copy, template, version: int, generated_at: datetime):
                 if c.read_only or c.key in ROUND_INFO_KEYS:
                     locked_cols.add(c.key)
                 if c.key in to_fill[asset.pk] and value is None:
-                    ws.cell(row=r, column=col_of[c.key]).fill = CAPTURE_FILL
+                    cell = ws.cell(row=r, column=col_of[c.key])
+                    cell.fill = CAPTURE_FILL
+                    cell.comment = Comment(missing_text, "SARA")  # 4a12 A4: the setting under Company details
             chk = row_checksum(asset.asset_ref, pairs)
             _put(ws, r, 1, asset.asset_ref)
             _put(ws, r, 2, chk)
@@ -546,7 +547,7 @@ def build(copy, template, version: int, generated_at: datetime):
     cond_field = next((c.field for cols in sheet_cols.values() for c in cols if c.key == "condition" and c.field), None)
     if cond_field is not None and cond_field.help_text:  # brief 4a4 section 10.1 / 11.4
         help_lines.insert(help_lines.index(NEW_ASSET_HELP) + 1, f"Condition: {cond_field.help_text}")
-    if any(c.key == "to_capture" for cols in sheet_cols.values() for c in cols):
+    if any(c.key == "open_defects" for cols in sheet_cols.values() for c in cols):
         at = help_lines.index("Do not delete rows or sheets. A deleted row counts as not reported.")
         help_lines[at:at] = CAPTURE_HELP[1:] + [""]
     for i, line in enumerate(help_lines, start=1):

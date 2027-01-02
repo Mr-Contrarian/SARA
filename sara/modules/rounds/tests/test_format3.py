@@ -29,6 +29,8 @@ def world():
     scale = SeverityScale.objects.create(name="S", contract=contract)
     SeverityLevel.objects.create(scale=scale, rank=1, name="Minor")
     site = make_site(contract, code="F3S")
+    site.capture_blank_levels = True  # 4a12 A3: a site setting, off by default
+    site.save()
     loc = Location.objects.create(site=site, level1="Block A", level2="Ground", level3="Main")
     cctv = AssetClass.objects.get_or_create(group=ClassGroup.objects.get(name="CCTV", parent__isnull=True), name="F3 Cam")[0]
     acs = AssetClass.objects.get_or_create(group=ClassGroup.objects.get(name="Access Control", parent__isnull=True), name="F3 Rdr")[0]
@@ -152,19 +154,45 @@ def test_tasks_sheet_supersede_applies_to_a_covered_class_with_no_assets_on_the_
     assert spare_rows("supersede") == [("12M", "Spare annual")]
 
 
-def test_to_capture_column_fill_and_help_line(world):
-    """4a9 A.2: the read-only To capture column names what is missing; the missing cells get the light fill."""
+def test_no_to_capture_column_cells_are_shaded_with_a_comment_and_help_line(world):
+    """4a12 A4: the To capture column is gone; a missing cell is shaded and carries the Company details comment."""
     ws = world["wb"]["CCTV"]
     keys = [c.value for c in ws[1]]
-    col = keys.index("to_capture") + 1
-    assert [c.value for c in ws[2]][col - 1] == "To capture"
-    text = ws.cell(row=3, column=col).value
-    assert text == "Room"  # the test asset's location has levels 1 to 3
-    assert ws.cell(row=3, column=col).protection.locked  # read-only
-    assert keys.index("open_defects") > keys.index("to_capture")
-    level4 = keys.index("level4") + 1
-    assert ws.cell(row=3, column=level4).fill.start_color.rgb.endswith("FFF2CC")
+    assert "to_capture" not in keys and "to_capture" not in ROUND_ENTRY_KEYS and "to_capture" not in CORE_KEYS
+    assert keys.index("open_defects") > keys.index("date_serviced")
+    cell = ws.cell(row=3, column=keys.index("level4") + 1)  # the test asset's location has levels 1 to 3 only
+    assert cell.fill.start_color.rgb.endswith("FFF2CC")
+    assert cell.comment is not None and cell.comment.text == "Missing: capture on site"
     assert ws.cell(row=3, column=keys.index("level1") + 1).fill.fill_type is None
+    assert ws.cell(row=3, column=keys.index("level1") + 1).comment is None
     help_text = "\n".join(str(c.value) for c in world["wb"]["Help"]["A"])
-    assert "To capture" in help_text and "Open defects" in help_text
-    assert "to_capture" in ROUND_ENTRY_KEYS and "open_defects" in ROUND_ENTRY_KEYS  # left out of the checksum
+    assert "Shaded cells" in help_text and "Open defects" in help_text and "To capture" not in help_text
+    assert "open_defects" in ROUND_ENTRY_KEYS  # left out of the checksum
+
+
+def test_level_cells_are_not_shaded_when_the_site_setting_is_off(world):
+    from sara.core.models import Site
+
+    Site.objects.filter(code="F3S").update(capture_blank_levels=False)
+    from sara.modules.rounds import api as rounds_api
+
+    (cid,) = [world["cid"]]
+    rounds_api.generate(cid)
+    wb = load_workbook(io.BytesIO(WorkbookCopy.objects.get(pk=cid).file.read()))
+    ws = wb["CCTV"]
+    keys = [c.value for c in ws[1]]
+    assert ws.cell(row=3, column=keys.index("level4") + 1).fill.fill_type is None
+
+
+def test_the_comment_text_is_the_company_details_setting(world):
+    from sara.core.models import CompanyDetails
+
+    details = CompanyDetails.load()
+    details.capture_missing_text = "Fill me in (fictional)"
+    details.save()
+    from sara.modules.rounds import api as rounds_api
+
+    rounds_api.generate(world["cid"])
+    ws = load_workbook(io.BytesIO(WorkbookCopy.objects.get(pk=world["cid"]).file.read()))["CCTV"]
+    keys = [c.value for c in ws[1]]
+    assert ws.cell(row=3, column=keys.index("level4") + 1).comment.text == "Fill me in (fictional)"

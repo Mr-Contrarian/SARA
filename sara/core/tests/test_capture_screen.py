@@ -7,7 +7,7 @@ from django.urls import reverse
 from openpyxl import load_workbook
 
 from sara.core import shell
-from sara.core.models import ClientClassCode, Location
+from sara.core.models import ClientClassCode, Field, Location
 from sara.core.tests.helpers import make_asset, make_contract, make_site
 
 pytestmark = pytest.mark.django_db
@@ -21,6 +21,7 @@ def world(client):
     loc = Location.objects.create(site=site, level1="B1", level2="L1", level3="A1", level4="R1")
     a = make_asset(site, location=loc, values={"barcode": "BC1"})
     b = make_asset(site, location=loc, values={"serial": "S2"})
+    Field.objects.filter(role__in=["serial", "barcode"], active=True).update(capture_on_site=True)  # 4a12 A2
     ClientClassCode.objects.create(client=site.client, asset_class=a.asset_class, code="CC",
                                    serial_required=True, barcode_required=True)
     return {"site": site, "a": a, "b": b, "user": user}

@@ -75,7 +75,7 @@ class SiteForm(forms.ModelForm):
     class Meta:
         model = Site
         fields = ("client", "code", "name", "address", "access_notes", "level1_name", "level2_name",
-                  "level3_name", "level4_name", "ref_prefix")
+                  "level3_name", "level4_name", "ref_prefix", "capture_blank_levels")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
