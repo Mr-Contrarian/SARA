@@ -2396,7 +2396,7 @@ def test_30_held_rows(world, client, tmp_path):
     zentrix = Manufacturer.objects.get(name="Zentrix Security")
     client.post(f"/register-import/{run_id}/resolve/", {
         "n_classes": 0, "n_items": 0, "n_makes": 1, "m0_key": "zentrix securty", "m0_text": "Zentrix Securty",
-        "m0_make": zentrix.pk})
+        "m0_alias": "on", "m0_make": zentrix.pk})  # 4a12 C3: the Is alias tick
     assert client.post(f"/register-import/{run_id}/preview/", {"action": "import"}).status_code == 302
     run.refresh_from_db()
     assert run.status == "imported" and run.counts["assets"] == 0
