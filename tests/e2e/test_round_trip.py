@@ -478,17 +478,19 @@ def test_8_reports(world):
     nto = [r for r in results.values() if r.result == "Not tested - other"]
     report = data.assurance(rid)
     rows = report["sections"][0]["rows"]
-    assert (sum(r[2] for r in rows), sum(r[3] for r in rows), sum(r[4] for r in rows), sum(r[5] for r in rows),
-            sum(r[6] for r in rows)) == (len(due), len(served), len(nta), len(nto), len(due) - len(results))
+    assert report["sections"][0]["columns"][3:9] == ["Due", "Serviced", "Not tested - no access", "Not tested - other",
+                                                  "Not reported", "Coverage %"]  # the default Assurance layout (4a8)
+    assert (sum(r[3] for r in rows), sum(r[4] for r in rows), sum(r[5] for r in rows), sum(r[6] for r in rows),
+            sum(r[7] for r in rows)) == (len(due), len(served), len(nta), len(nto), len(due) - len(results))
     ac = next(r for r in rows if r[1] == "Access Control")
-    assert ac[7] == (f"{ac[3] / ac[2] * 100:.1f}%" if ac[2] else "-")
+    assert ac[8] == (f"{ac[4] / ac[3] * 100:.1f}%" if ac[3] else "-")
     listed = report["sections"][1]["rows"] if len(report["sections"]) > 1 else []
     assert len(listed) == len(due) - len(results)
     grouped = data.assurance(rid, group_by="technician")["sections"][0]["rows"]
     inits = {r[2]: r for r in grouped if r[1] == "Access Control" and r[2] not in ("", "Total")}
     assert {"AB", "CD"} <= set(inits)
     total = next(r for r in grouped if r[1] == "Access Control" and r[2] == "Total")
-    assert total[4] == ac[3]  # the two-technician row counts once in the subsystem total
+    assert total[4] == ac[4]  # the two-technician row counts once in the subsystem total
 
     # Defect report: internal shows the estimate; customer does not; tech notes never.
     internal = data.defects(site.pk)["sections"][0]
@@ -524,11 +526,13 @@ def test_8_reports(world):
     assert "Needs a longer bracket" not in body
 
     # Asset register: the moved asset at its typed room, work orders per frequency.
-    reg = data.asset_register(site.pk)["sections"][0]
-    row = next(r for r in reg["rows"] if r[0] == refs[MOVED])
-    assert row[1] == "Block A / Ground / Plant Room"
-    wo = row[reg["columns"].index("Work orders")]
-    assert wo and all(": " in part for part in wo.split("; "))
+    from tests.layout_helpers import add_source
+    add_source(site.client_id, "asset_ref")  # the internal ref is an Admin-only extra on the default layout (4a8 A4)
+    reg = data.asset_register(site.pk, admin=True)["sections"][0]
+    row = next(r for r in reg["rows"] if r[reg["columns"].index("Asset ref")] == refs[MOVED])
+    assert row[0] == "Block A / Ground / Plant Room"
+    wo = row[reg["columns"].index("Work orders (all)")]
+    assert wo and all(part.startswith("C-") for part in wo.split("; "))  # plain client work order numbers (4a7)
     assert len(wo.split("; ")) == len(rules_api.asset_work_orders(
         site.pk, [(Asset.objects.get(asset_ref=refs[MOVED]).pk,) + tuple(
             Asset.objects.filter(asset_ref=refs[MOVED]).values_list("asset_class_id", "location_id"))[0]],
@@ -807,7 +811,9 @@ def test_10_customer_templates(world, client, update_golden):
 
     # The demo reset removes the templates and their files.
     assert zipfile.is_zipfile(io.BytesIO(filled))
-    assert cr_api.delete_client_templates(demo_client.pk) == 3
+    from sara.modules.customer_reports.models import CustomerTemplate
+    layouts_made = CustomerTemplate.objects.filter(client=demo_client, layout_report__gt="").count()
+    assert cr_api.delete_client_templates(demo_client.pk) == 3 + layouts_made  # the report layouts go too (4a8)
 
 
 REGISTER_FIXTURE = TEMPLATE_FIXTURES / "register_import.xlsx"
@@ -1910,7 +1916,10 @@ def test_23_client_asset_ids_returned(world, client):
                 for a in assets}
 
     user = get_user_model().objects.create_user("s23_coord", password="***")
-    user.groups.add(Group.objects.get(name="Coordinator"))
+    user.groups.add(Group.objects.get(name="Admin"))  # the internal asset ref column is for Admins (4a8 A4)
+    from tests.layout_helpers import add_source
+    add_source(site.client_id, "asset_ref")
+    add_source(site.client_id, "client_asset_id")
     client.force_login(user)
     export = client.get(f"/reports/asset-register/?site={site.pk}&export=xlsx")
     assert export.status_code == 200

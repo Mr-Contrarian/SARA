@@ -22,8 +22,11 @@ def test_counts_serviced_passed_and_totals(w):  # noqa: F811
     assert all(c["serviced"] == c["passed"] + c["failed"] for c in counts)
     rep = data.service_summary(cid)
     rows = rep["sections"][0]["rows"]
-    assert rows[-1][0] == "Total" and rows[-2][0].endswith("total")
+    bold = rep["sections"][0]["bold"]
+    assert rows[-1][0] == "Total" and rows[-2][0] == "DEMO-S1"  # grouped by site: a heading row per site (4a8)
     assert rows[-1][5] == sum(c["serviced"] for c in counts)
+    heading = next(r for i, r in enumerate(rows) if i in bold and r[0].startswith("DEMO-S1 ("))
+    assert heading[5] == rows[-1][5]
 
 
 def test_date_filter_and_round_filter(w):  # noqa: F811

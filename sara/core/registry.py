@@ -39,7 +39,7 @@ logger = logging.getLogger("sara.shell")
 # Exception provider interface: see the module docstring.
 DEFAULT = {
     "name": "", "menu": [], "needs_you": [], "help_pages": [], "report_providers": [], "data_sources": [], "exception_providers": [],
-    "asset_history": [], "move_impact": [], "package_providers": [],
+    "asset_history": [], "move_impact": [], "package_providers": [], "apis": {},
 }
 
 # The fixed section order and names of spec 11c rule 2.
@@ -103,6 +103,19 @@ def move_impact(asset_ids, location_id):
             except Exception:
                 logger.exception("Move impact provider %s failed", path)
     return items
+
+
+def module_api(key):
+    """A module's public api registered in `sara_module["apis"][key]` (a dotted module path), imported here so the
+    consumer never imports the providing module (4a8: reports reach the layouts of customer_reports this way).
+    None when no installed module registered it."""
+    from importlib import import_module
+
+    for m in modules():
+        path = m["apis"].get(key)
+        if path:
+            return import_module(path)
+    return None
 
 
 def data_source(kind):

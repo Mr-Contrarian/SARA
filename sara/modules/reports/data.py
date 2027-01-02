@@ -18,9 +18,22 @@ import sara.modules.returns.api as returns_api
 import sara.modules.rounds.api as rounds_api
 import sara.modules.work_order_rules.api as rules_api
 from sara.core import asset_filters as asset_filters_mod
+from sara.core import registry
 from sara.core.models import (
     Asset, ClassGroup, ClientClassCode, Contract, Defect, Field, Frequency, Location, Round, SeverityLevel, Site,
 )
+
+class _Layouts:
+    """The report layouts api of customer_reports, found through the registry (reports never imports that module)."""
+
+    def __getattr__(self, name):
+        module = registry.module_api("report_layouts")
+        if module is None:
+            raise RuntimeError("No module provides report layouts.")
+        return getattr(module, name)
+
+
+layouts_api = _Layouts()
 
 SERVICED = ("Pass", "Fail - defect raised")
 NOT_TESTED = ("Not tested - no access", "Not tested - other")
@@ -53,53 +66,15 @@ def _section(heading, columns, rows, bold=()) -> dict:
 
 
 # -- Asset Register (6.3) -----------------------------------------------------------------------
-def asset_register(site_id: int, *, levels=(), group_id=None, status="", customer=False, on: date | None = None,
-                   asset_filters=None) -> dict:
-    on = on or date.today()
+def asset_register(site_id: int, *, levels=(), group_id=None, status="", customer=False, admin=False, layout_id=None,
+                   on: date | None = None, asset_filters=None) -> dict:
+    """Columns, order, labels, sort and grouping come from the client's layout (4a8); this only finds the rows."""
     site = Site.objects.get(pk=site_id)
-    qs = Asset.objects.filter(site_id=site_id).select_related("location", "asset_class__group")
-    for i, value in enumerate(levels, start=1):
-        if value:
-            qs = qs.filter(**{f"location__level{i}": value})
-    if group_id:
-        qs = qs.filter(asset_class__group_id__in={group_id} | ClassGroup.objects.get(pk=group_id).descendant_ids())
-    if status:
-        qs = qs.filter(status=status)
-    assets = sorted(asset_filters_mod.apply(qs, asset_filters or {}),
-                    key=lambda a: (a.location.path(), a.asset_class.name, a.asset_ref))
-
-    roots = _roots()
-    fields = list(Field.objects.filter(active=True).order_by("order", "key"))
-    if customer:
-        fields = [f for f in fields if f.audience == Field.Audience.CUSTOMER]
-    client_id_field = next((f for f in fields if f.role == "client_asset_id"), None)
-    other_fields = [f for f in fields if f.role != "client_asset_id"]
-
-    codes = list(ClientClassCode.objects.filter(client_id=site.client_id))
-    by_class = {c.asset_class_id: c.code for c in codes if c.asset_class_id}
-    by_group = {c.class_group_id: c.code for c in codes if c.class_group_id}
-
-    frequencies = list(Frequency.objects.values_list("pk", flat=True))
-    wos = rules_api.asset_work_orders(
-        site_id, [(a.pk, a.asset_class_id, a.location_id) for a in assets], frequencies, on)
-    served = returns_api.last_serviced([a.pk for a in assets])
-
-    columns = ["Asset ref", "Location", "Subsystem", "Class", "Status", "Last serviced"]
-    if client_id_field:
-        columns.append("Client asset ID")
-    columns += ["Client group code", "Client class code", "Work orders"] + [f.label for f in other_fields]
-    rows = []
-    for a in assets:
-        root = roots[a.asset_class.group_id]
-        row = [a.asset_ref, _path(a.location), root.name, a.asset_class.name, a.get_status_display(),
-               served.get(a.pk)]
-        if client_id_field:
-            row.append(a.values.get(client_id_field.key, ""))
-        row += [by_group.get(root.pk, ""), by_class.get(a.asset_class_id, ""),
-                "; ".join(f"{w['frequency_code']}: {w['client_wo']}" for w in wos[a.pk])]
-        row += [_value(a.values.get(f.key)) for f in other_fields]
-        rows.append(row)
-    return _report("Asset Register", f"{site.code} {site.name}", sections=[_section("", columns, rows)])
+    layout = layouts_api.report_layout(site.client_id, "asset_register", layout_id)
+    found = layouts_api.register_rows(site_id, levels=levels, group_id=group_id, status=status,
+                                      asset_filters=asset_filters)
+    section = layouts_api.render_layout(layout, found, admin=admin, customer=customer)
+    return _report("Asset Register", f"{site.code} {site.name}", sections=[section])
 
 
 def _value(value):
@@ -111,7 +86,7 @@ def _value(value):
 
 
 # -- Assurance Report (6.4) -----------------------------------------------------------------------
-def assurance(round_id: int, *, group_by="") -> dict:
+def assurance(round_id: int, *, group_by="", customer=False, admin=False, layout_id=None) -> dict:
     rnd = Round.objects.select_related("site", "contract").get(pk=round_id)
     info = rounds_api.round_assets(round_id)
     assets = {a["asset_id"]: a for a in info["assets"]}
@@ -154,19 +129,20 @@ def assurance(round_id: int, *, group_by="") -> dict:
             for key in key_of(res):
                 groups[sub][key][slot] += 1
 
-    columns = ["Site", "Subsystem"] + (["Group"] if group_by else []) + [
-        "Due", "Serviced", "Not tested - no access", "Not tested - other", "Not reported", "Coverage %"]
-    rows, bold = [], set()
+    found = []
     for sub in sorted(per):
         p = per[sub]
         coverage = f"{p['served'] / p['due'] * 100:.1f}%" if p["due"] else "-"
-        bold.add(len(rows))
-        rows.append([rnd.site.code, sub] + (["Total"] if group_by else []) + [
-            p["due"], p["served"], p["nta"], p["nto"], p["missing"], coverage])
+        found.append({"site_code": rnd.site.code, "subsystem": sub, "group": "Total" if group_by else "",
+                      "due": p["due"], "serviced": p["served"], "not_tested_no_access": p["nta"],
+                      "not_tested_other": p["nto"], "not_reported": p["missing"], "coverage": coverage, "_bold": True})
         for key in sorted(groups.get(sub, {})):
             g = groups[sub][key]
-            rows.append(["", sub, key, "", g["served"], g["nta"], g["nto"], "", ""])
-    sections = [_section("", columns, rows, bold)]
+            found.append({"site_code": "", "subsystem": sub, "group": key, "due": "", "serviced": g["served"],
+                          "not_tested_no_access": g["nta"], "not_tested_other": g["nto"], "not_reported": "",
+                          "coverage": ""})
+    layout = layouts_api.report_layout(rnd.site.client_id, "assurance", layout_id)
+    sections = [layouts_api.render_layout(layout, found, admin=admin, customer=customer)]
     if missing:
         listed = [[refs[pk], _path_of(assets[pk]["location_id"]), sub_of[pk]] for pk in missing]
         sections.append(_section("Not reported", ["Asset ref", "Location", "Subsystem"], listed))
@@ -218,33 +194,25 @@ def defect_ids(site_id: int, **filters) -> list[int]:
 
 def defects(
     site_id: int, *, contract_id=None, group_id=None, building="", status=DEFAULT_STATUS, max_rank=None, customer=False,
+    admin=False, layout_id=None,
 ) -> dict:
     """Open, quoted and approved defects (by default) at a site over every contract of its client, narrowed by the optional filters (6.1 to 6.4)."""
     site = Site.objects.get(pk=site_id)
     items = _defect_items(site_id, contract_id=contract_id, group_id=group_id, building=building, status=status,
                           max_rank=max_rank)
-    where = _where
-    columns = ["Priority", "Severity", "Contract", "Description", "Asset", "Location", "Status", "Needs inspection",
-               "Round", "Raised", "Quote", "Quote status"]
-    quoted = quotes_api.defect_quotes([d.pk for d in items])
-    if not customer:
-        columns += ["Material required", "Labour required", "Plant required"]
-    rows = []
-    for d in items:
-        row = [d.severity.rank, d.severity.name, d.round.contract.name if d.round_id else "-", d.description,
-               d.asset.asset_ref if d.asset_id else "", _path(where(d)), d.get_status_display(),
-               "Yes" if d.needs_inspection else "No", f"{d.round}" if d.round_id else "", d.created_at.date(),
-               *quoted.get(d.pk, ("", ""))]
-        if not customer:
-            row += [d.material_required, d.labour_required, d.plant_required]
-        rows.append(row)
+    layout = layouts_api.report_layout(site.client_id, "defects", layout_id)
+    filters = {"contract_id": contract_id, "group_id": group_id, "building": building, "status": status,
+               "max_rank": max_rank}
+    found = layouts_api.defect_rows(site_id, **filters)
+    section = layouts_api.render_layout(layout, found, admin=admin, customer=customer)
     contract = Contract.objects.get(pk=contract_id).name if contract_id else "All"
     priority = dict(PRIORITY_CHOICES).get(str(max_rank), "All") if max_rank else "All"
     heading = " | ".join([
         f"Contract: {contract}", f"Priority: {priority}",
         f"Class group: {ClassGroup.objects.get(pk=group_id).path() if group_id else 'All'}",
         f"Building: {building or 'All'}", f"Status: {', '.join(dict(Defect.Status.choices).get(s, s) for s in _status_names(status)) or 'All'}"])
-    return _report("Defect Report", f"{site.code} {site.name}", sections=[_section(heading, columns, rows)])
+    section["heading"] = heading
+    return _report("Defect Report", f"{site.code} {site.name}", sections=[section])
 
 
 def contracts_at_site(site_id: int) -> list[tuple[str, str]]:
@@ -319,43 +287,21 @@ def _billing_exceptions(rnd, lines, results) -> list[list]:
 
 
 # -- Service summary (4a5-1 brief 4) --------------------------------------------------------------
-SUMMARY_COLUMNS = ["Site", "Client WO", "Subsystem", "Class", "Frequency", "Serviced", "Passed", "Failed", "Not tested"]
-
-
 def service_summary(client_id: int, *, contract_id=None, site_ids=None, date_from: date | None = None,
-                    date_to: date | None = None) -> dict:
+                    date_to: date | None = None, customer=False, admin=False, layout_id=None) -> dict:
     """Serviced, passed, failed and not tested per site, client WO, subsystem, class and frequency, with a total row
     per site and a grand total. The counts are returns.api.service_counts."""
     from sara.core.models import Client
 
     client = Client.objects.get(pk=client_id)
-    counts = returns_api.service_counts(client_id, contract_id, site_ids, date_from, date_to)
-    rows, bold = [], set()
-    grand = [0, 0, 0, 0]
-
-    def total_row(label, tot):
-        bold.add(len(rows))
-        rows.append([label, "", "", "", "", *tot])
-
-    site_total = [0, 0, 0, 0]
-    current = None
-    for c in counts:
-        if current is not None and c["site_id"] != current:
-            total_row(f"{site_code} total", site_total)
-            site_total = [0, 0, 0, 0]
-        current, site_code = c["site_id"], c["site_code"]
-        nums = [c["serviced"], c["passed"], c["failed"], c["not_tested"]]
-        rows.append([c["site_code"], c["client_wo"], c["subsystem"], c["class_name"], c["frequency_code"], *nums])
-        for i, n in enumerate(nums):
-            site_total[i] += n
-            grand[i] += n
-    if current is not None:
-        total_row(f"{site_code} total", site_total)
-        total_row("Total", grand)
+    layout = layouts_api.report_layout(client_id, "service_summary", layout_id)
+    found = layouts_api.service_summary_rows(client_id, contract_id, site_ids, date_from, date_to)
+    section = layouts_api.render_layout(layout, found, admin=admin, customer=customer)
     parts = [f"Contract: {Contract.objects.get(pk=contract_id).name if contract_id else 'All'}",
              f"Sites: {', '.join(Site.objects.filter(pk__in=site_ids).order_by('code').values_list('code', flat=True)) if site_ids else 'All'}",
              f"From: {date_from.isoformat() if date_from else '-'}", f"To: {date_to.isoformat() if date_to else '-'}"]
-    return _report("Service summary", client.name, sections=[_section(" | ".join(parts), SUMMARY_COLUMNS, rows, bold)])
+    section["heading"] = " | ".join(parts)
+    return _report("Service summary", client.name, sections=[section])
 
 
 # -- filters --------------------------------------------------------------------------------------

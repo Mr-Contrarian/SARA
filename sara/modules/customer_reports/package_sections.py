@@ -10,11 +10,13 @@ from sara.core.packages import CLIENT, PackageError, Provider, save_model
 from .models import CustomerTemplate, TemplateColumn, TemplateHeaderCell, read_file
 
 NAMES = ("kind", "sheet_name", "first_data_row", "active", "filter_source", "filter_values")
+LAYOUT = ("layout_report", "is_default", "sort", "group_by", "offered_filters")  # a report layout has no workbook (4a8 A8)
+LAYOUT_DEFAULTS = {"layout_report": "", "is_default": False, "sort": [], "group_by": "", "offered_filters": []}  # a package made before 4a8
 JOIN = ("join_with", "skip_blanks", "remove_repeats", "parts")
 HEADER = ("source_key", "fixed_text", "output_type", *JOIN)
 COLUMN = ("source_key", "fixed_text", "value_map", "output_type", "path_include_site", "path_site_separator",
-          "path_level_separator", "path_separator_2", "path_separator_3", "path_separator_4", *JOIN)
-JOIN_DEFAULTS = {"join_with": None, "skip_blanks": True, "remove_repeats": True, "parts": None}  # a package made before 4a7
+          "path_level_separator", "path_separator_2", "path_separator_3", "path_separator_4", "heading", *JOIN)
+JOIN_DEFAULTS = {"join_with": None, "skip_blanks": True, "remove_repeats": True, "parts": None, "heading": ""}  # a package made before 4a7
 
 
 def file_name(data):
@@ -34,14 +36,15 @@ class CustomerTemplates(Provider):
         out = []
         for t in self._templates(scope).order_by("name"):
             out.append({
-                "name": t.name, **plain(t, NAMES), "file": file_name(read_file(t.file)),
+                "name": t.name, **plain(t, NAMES), **plain(t, LAYOUT),
+                "file": file_name(read_file(t.file)) if t.file else "",
                 "header_cells": [{"cell": h.cell, **plain(h, HEADER)} for h in t.header_cells.order_by("cell")],
                 "columns": [{"letter": c.letter, **plain(c, COLUMN)} for c in t.columns.order_by("letter")]})
         return out
 
     def export_files(self, scope=None):
         files = {}
-        for t in self._templates(scope):
+        for t in self._templates(scope).exclude(file=""):
             data = read_file(t.file)
             files[file_name(data)] = data
         return files
@@ -51,14 +54,17 @@ class CustomerTemplates(Provider):
 
     def write(self, row, existing, install):
         client = install_client(install)
-        data = (install.get("files") or {}).get(row["file"])
-        if data is None:
+        layout = bool(row.get("layout_report"))
+        data = (install.get("files") or {}).get(row["file"]) if row.get("file") else None
+        if data is None and not layout:
             raise PackageError(f"The workbook '{row['file']}' is not in the file.")
         obj = CustomerTemplate.objects.filter(client=client, name=row["name"]).first() \
             or CustomerTemplate(client=client, name=row["name"])
         for name in NAMES:
             setattr(obj, name, row[name])
-        if not obj.pk or file_name(read_file(obj.file)) != row["file"]:
+        for name in LAYOUT:
+            setattr(obj, name, row.get(name, LAYOUT_DEFAULTS[name]))
+        if not layout and (not obj.pk or file_name(read_file(obj.file)) != row["file"]):
             obj.file.save(f"{row['name']}.xlsx", ContentFile(data), save=False)
         save_model(obj, validate=False)  # save() validates the workbook itself
         for h in row["header_cells"]:

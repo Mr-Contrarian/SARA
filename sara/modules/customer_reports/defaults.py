@@ -27,6 +27,8 @@ def _col(source, heading=""):
     col = {"source_key": source, "heading": heading, "output_type": output}
     if source == "location_path":  # the report's path: levels only, joined by " / " (the column's own Join with)
         col.update(join_with=" / ", path_include_site=False)
+    if source == "work_orders":  # today's register output: the numbers joined by "; " (the column's own Join with)
+        col["join_with"] = "; "
     return col
 
 

@@ -13,6 +13,7 @@ class CustomerReportsConfig(AppConfig):
         ],
         "help_pages": ["customer-templates"],
         "report_providers": [],
+        "apis": {"report_layouts": "sara.modules.customer_reports.api"},
         "exception_providers": [],
         "package_providers": ["sara.modules.customer_reports.package_sections.CustomerTemplates"],
     }

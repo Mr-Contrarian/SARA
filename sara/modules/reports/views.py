@@ -9,12 +9,13 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 
 import sara.modules.billing.api as billing_api
-from sara.core import asset_filters
+from sara.core import asset_filters, registry
 from sara.core.models import ClassGroup, Field, Round
 from sara.core.roles import require_perm
 
 from . import api, data
 from .excel import billing_csv, cell_text, workbook_bytes
+from .pdf import report_pdf
 
 HELP_KEYS = {"asset_register": "reports.asset-register", "assurance": "reports.assurance-report",
              "defects": "reports.defect-report", "billing": "reports.billing-report",
@@ -22,12 +23,29 @@ HELP_KEYS = {"asset_register": "reports.asset-register", "assurance": "reports.a
 TEMPLATE_KINDS = {"asset_register": "asset_register", "assurance": "round_handover", "defects": "defects",
                   "billing": "billing"}  # the Service summary has no round filter: its template fill is by round
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PAGE_ROWS = 100  # rows a page on screen; Excel and PDF carry every row
+LAYOUT_REPORTS = ("asset_register", "assurance", "defects", "service_summary")
 
 
 def is_viewer(user) -> bool:
     """A Viewer sees customer reports only (brief 6.2)."""
     names = set(user.groups.values_list("name", flat=True))
     return not user.is_superuser and "Admin" not in names and "Coordinator" not in names
+
+
+def is_admin(user) -> bool:
+    """Only an Admin may add or see the internal asset ref in a report (4a8 A4)."""
+    return user.is_superuser or user.groups.filter(name="Admin").exists()
+
+
+def _layout_id(request):
+    return _int(request, "layout")
+
+
+def _who(request) -> dict:
+    """The audience and layout keywords every layout report takes."""
+    return {"customer": audience(request) == "customer", "admin": is_admin(request.user),
+            "layout_id": _layout_id(request)}
 
 
 def audience(request) -> str:
@@ -55,21 +73,71 @@ def _choices(request, name, choices):
     return {"name": name, "choices": choices, "value": request.GET.get(name, "")}
 
 
-def _page(request, key, title, filters, builder, extra=None):
+def _client_of_site(site_id):
+    from sara.core.models import Site
+
+    return Site.objects.filter(pk=site_id).values_list("client_id", flat=True).first() if site_id else None
+
+
+def _client_of_round(round_id):
+    return Round.objects.filter(pk=round_id).values_list("site__client_id", flat=True).first() if round_id else None
+
+
+def _layout_filter(request, key, client_id):
+    """The Layout select of a layout report: the client's default and its saved copies (4a8 A3)."""
+    layouts = registry.module_api("report_layouts").layouts_for(client_id, key) if client_id else []
+    if len(layouts) < 2:
+        return None
+    return dict(_choices(request, "layout", [(str(t.pk), t.name) for t in layouts if not t.is_default]),
+                label="Layout", blank="Default")
+
+
+def _paginate(request, report):
+    """The first section's rows a page at a time (100 a page); the other sections are small. Returns the page dict."""
+    if report is None or not report["sections"]:
+        return None
+    section = report["sections"][0]
+    total = len(section["rows"])
+    pages = max(1, -(-total // PAGE_ROWS))
+    number = min(max(_int(request, "page") or 1, 1), pages)
+    start = (number - 1) * PAGE_ROWS
+    section["bold"] = {i - start for i in section["bold"] if start <= i < start + PAGE_ROWS}
+    section["rows"] = section["rows"][start:start + PAGE_ROWS]
+    prev, nxt = request.GET.copy(), request.GET.copy()
+    prev["page"], nxt["page"] = number - 1, number + 1
+    return {"number": number, "pages": pages, "total": total, "prev": prev.urlencode() if number > 1 else "",
+            "next": nxt.urlencode() if number < pages else ""}
+
+
+def _page(request, key, title, filters, builder, extra=None, client_id=None):
     provider = _provider(key)
+    if key in LAYOUT_REPORTS:
+        layout_filter = _layout_filter(request, key, client_id)
+        if layout_filter:
+            filters = [*filters, layout_filter]
     report = builder() if all(f["value"] for f in filters if f.get("required")) else None
-    if request.GET.get("export") == "xlsx" and report is not None:
+    export = request.GET.get("export")
+    if export == "xlsx" and report is not None:
         resp = HttpResponse(workbook_bytes(report), content_type=XLSX)
         resp["Content-Disposition"] = f'attachment; filename="{key}.xlsx"'
         return resp
+    if export == "pdf" and report is not None and key in LAYOUT_REPORTS:
+        resp = HttpResponse(report_pdf(report), content_type="application/pdf")
+        resp["Content-Disposition"] = f'attachment; filename="{key}.pdf"'
+        return resp
+    paging = _paginate(request, report) if key in LAYOUT_REPORTS else None
     query = request.GET.copy()
+    query.pop("page", None)
+    pdf_query = query.copy()
+    pdf_query["export"] = "pdf"
     query["export"] = "xlsx"
     fill_query = request.GET.copy()  # link to the customer template fill screen (a URL, no import; 4a3 10.9)
     for name in ("export", "view", "group_by"):
         fill_query.pop(name, None)
     fill_query["kind"] = TEMPLATE_KINDS.get(key, "")
     ctx = {"fill_query": fill_query.urlencode(), "provider": provider, "title": title, "filters": filters, "report": report, "audience": audience(request),
-           "viewer": is_viewer(request.user), "export_query": query.urlencode(), "cell": cell_text,
+           "viewer": is_viewer(request.user), "export_query": query.urlencode(), "pdf_query": pdf_query.urlencode(),
+           "paging": paging, "has_layout": key in LAYOUT_REPORTS, "cell": cell_text,
            "key": key, "extra": extra or {}, "help_key": HELP_KEYS[key]}
     return render(request, "reports/report.html", ctx)
 
@@ -109,7 +177,7 @@ def asset_register(request):
                 for n, label in (("make", "Make"), ("model", "Model"), ("q", "Find"))]
     return _page(request, "asset_register", "Asset Register", filters, lambda: data.asset_register(
         site_id, levels=levels, group_id=_int(request, "group"), status=request.GET.get("status", ""),
-        customer=audience(request) == "customer", asset_filters=asset_filters.parse(request.GET)))
+        asset_filters=asset_filters.parse(request.GET), **_who(request)), client_id=_client_of_site(site_id))
 
 
 @require_perm("core.view_asset")
@@ -120,7 +188,8 @@ def assurance(request):
                dict(_choices(request, "group_by", [("date", "Date serviced"), ("technician", "Technician initials")]),
                     label="Group by")]
     return _page(request, "assurance", "Assurance Report", filters,
-                 lambda: data.assurance(rid, group_by=request.GET.get("group_by", "")))
+                 lambda: data.assurance(rid, group_by=request.GET.get("group_by", ""), **_who(request)),
+                 client_id=_client_of_round(rid))
 
 
 @require_perm("core.view_asset")
@@ -147,7 +216,7 @@ def defects(request):
     filters.append(dict(_choices(request, "priority", data.PRIORITY_CHOICES), label="Priority"))
     return _page(request, "defects", "Defect Report", filters, lambda: data.defects(
         site_id, contract_id=_int(request, "contract"), group_id=_int(request, "group"), building=building,
-        status=status, max_rank=_int(request, "priority"), customer=audience(request) == "customer"))
+        status=status, max_rank=_int(request, "priority"), **_who(request)), client_id=_client_of_site(site_id))
 
 
 @require_perm("billing.view_billingline")
@@ -207,7 +276,7 @@ def service_summary(request):
     filters.append({"name": "date_to", "label": "Date to", "type": "date", "value": request.GET.get("date_to", "")})
     return _page(request, "service_summary", "Service summary", filters, lambda: data.service_summary(
         client_id, contract_id=_int(request, "contract"), site_ids=site_ids, date_from=_date(request, "date_from"),
-        date_to=_date(request, "date_to")))
+        date_to=_date(request, "date_to"), **_who(request)), client_id=client_id)
 
 
 def _can_price(user) -> bool:
