@@ -24,7 +24,10 @@ DATE_SOURCES = {"last_serviced", "raised_date"}
 
 def _col(source, heading=""):
     output = "date" if source in DATE_SOURCES else "number" if source in NUMBER_SOURCES else "text"
-    return {"source_key": source, "heading": heading, "output_type": output}
+    col = {"source_key": source, "heading": heading, "output_type": output}
+    if source == "location_path":  # the report's path: levels only, joined by " / " (the column's own Join with)
+        col.update(join_with=" / ", path_include_site=False)
+    return col
 
 
 def _role_field(fields, role):

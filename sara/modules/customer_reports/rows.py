@@ -267,14 +267,24 @@ def round_handover(round_id: int, leave_out=None) -> Data:
 
 
 # -- asset register -------------------------------------------------------------------------------
-def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters=None) -> Data:
+def asset_register(site_id: int, contract_id=None, leave_out=None, asset_filters=None, *, levels=(), group_id=None,
+                   status="") -> Data:
+    """The register's rows. `levels` (one value per location level, blank = any), `group_id` (class group and below)
+    and `status` narrow the assets as the report page's own filters do (4a8 A5)."""
     site = Site.objects.select_related("client").filter(pk=site_id).first()
     if site is None:
         raise ScopeError("That site does not exist.")
     contract = Contract.objects.filter(pk=contract_id).first() if contract_id else None
-    assets = _sorted_assets(Asset.objects.filter(site_id=site_id).select_related(
-        "location", "site", "asset_class__group"))
-    assets = asset_filters_mod.apply(assets, asset_filters or {})
+    qs = Asset.objects.filter(site_id=site_id).select_related("location", "site", "asset_class__group")
+    for i, value in enumerate(levels, start=1):
+        if value:
+            qs = qs.filter(**{f"location__level{i}": value})
+    group = ClassGroup.objects.filter(pk=group_id).first() if group_id else None
+    if group is not None:
+        qs = qs.filter(asset_class__group_id__in={group.pk} | group.descendant_ids())
+    if status:
+        qs = qs.filter(status=status)
+    assets = asset_filters_mod.apply(_sorted_assets(qs), asset_filters or {})
     frequencies = list(Frequency.objects.values_list("pk", flat=True))
     wos = rules_api.asset_work_orders(
         site_id, _wo_items(assets), frequencies, date.today(), contract_id=contract_id)
@@ -427,6 +437,26 @@ def billing_summary(round_id: int) -> Data:
     return Data(out, header, (rnd.site.code, rnd.period_label), rnd.site.client_id)
 
 
+def _summary_rows(counts, site_names: dict, contract, period: str) -> list[dict]:
+    return [{
+        "site_code": c["site_code"], "site_name": site_names.get(c["site_code"], ""), "client_wo": c["client_wo"],
+        "subsystem": c["subsystem"], "class": c["class_name"], "frequency": c["frequency_code"],
+        "serviced": int(c["serviced"]), "passed": int(c["passed"]), "failed": int(c["failed"]),
+        "not_tested": int(c["not_tested"]),
+        "contract_number": contract.number if contract else "", "contract_name": contract.name if contract else "",
+        "round_period": period,
+        "_wos": [c["client_wo"]] if c["frequency_code"] != "-" and c["client_wo"] else [],
+    } for c in counts]
+
+
+def service_summary_rows(client_id: int, contract_id=None, site_ids=None, date_from=None, date_to=None) -> list[dict]:
+    """The Service summary report's rows for a client (4a8 A5): counts over its sites, one dict per count row."""
+    contract = Contract.objects.filter(pk=contract_id, client_id=client_id).first() if contract_id else None
+    counts = returns_api.service_counts(client_id, contract_id, site_ids, date_from, date_to)
+    names = dict(Site.objects.filter(client_id=client_id).values_list("code", "name"))
+    return _summary_rows(counts, names, contract, "")
+
+
 def service_summary(scope: dict) -> Data:
     """The Service summary (4a5-1 brief 4.3, 7.14): returns.api.service_counts rows, sorted as the report sorts
     them. Scope {round_id} counts one round's results; {site_id, contract_id=None} counts all results of the site's
@@ -445,19 +475,9 @@ def service_summary(scope: dict) -> Data:
         if scope.get("contract_id") and (contract is None or contract.client_id != site.client_id):
             raise ScopeError("That contract does not exist for the site's client.")
         period, round_id = "", None
-    rows = []
     counts = returns_api.service_counts(site.client_id, contract.pk if contract else None, [site.pk],
                                         round_id=round_id)
-    for c in counts:
-        rows.append({
-            "site_code": c["site_code"], "site_name": site.name, "client_wo": c["client_wo"],
-            "subsystem": c["subsystem"], "class": c["class_name"], "frequency": c["frequency_code"],
-            "serviced": int(c["serviced"]), "passed": int(c["passed"]), "failed": int(c["failed"]),
-            "not_tested": int(c["not_tested"]),
-            "contract_number": contract.number if contract else "", "contract_name": contract.name if contract else "",
-            "round_period": period,
-            "_wos": [c["client_wo"]] if c["frequency_code"] != "-" and c["client_wo"] else [],
-        })
+    rows = _summary_rows(counts, {site.code: site.name}, contract, period)
     header = _header(rows, site, contract, period, site.client)
     return Data(rows, header, (site.code, period or date.today().isoformat()), site.client_id)
 

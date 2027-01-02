@@ -12,7 +12,8 @@ from .errors import FillRefused
 from .models import CustomerTemplate, TemplateFill
 
 __all__ = ["fill", "file_name", "delete_client_templates", "FillRefused", "layout_sources", "get_layout", "layouts_for",
-           "layout_columns", "save_as_new", "ensure_default_layouts"]
+           "layout_columns", "save_as_new", "ensure_default_layouts", "report_layout", "render_layout", "register_rows",
+           "defect_rows", "service_summary_rows"]
 
 
 def file_name(template: CustomerTemplate, name_parts: tuple[str, str]) -> str:
@@ -102,6 +103,41 @@ def layout_columns(template: CustomerTemplate, *, admin: bool = False, customer:
         heading = col.heading or (sources.label_of(template.kind, col.source_key) if col.source_key else col.fixed_text)
         out.append({"key": col.source_key, "heading": heading, "column": col})
     return out
+
+
+def report_layout(client_id: int, report: str, layout_id: int | None = None) -> CustomerTemplate:
+    """The layout a report page uses: the saved copy `layout_id` of this client's, else the client's default. A client
+    with no default layout gets its defaults made first (a client made while the receiver was off)."""
+    layout = get_layout(client_id, report, layout_id)
+    if layout is None and layout_id:
+        layout = get_layout(client_id, report)
+    if layout is None:
+        ensure_default_layouts(client_id)
+        layout = get_layout(client_id, report)
+    if layout is None:
+        raise FillRefused("This client has no layout for this report.")
+    return layout
+
+
+def render_layout(layout: CustomerTemplate, data_rows: list[dict], *, admin: bool = False, customer: bool = False) -> dict:
+    """One report section (heading, columns, rows, bold, keys) from the layout and the report's source rows."""
+    from . import render
+
+    return render.build_section(layout, layout_columns(layout, admin=admin, customer=customer), data_rows)
+
+
+def register_rows(site_id: int, *, levels=(), group_id=None, status="", asset_filters=None) -> list[dict]:
+    """Source rows of the Asset Register for a site, narrowed as the report's filters narrow it."""
+    return rows.asset_register(site_id, None, None, asset_filters, levels=levels, group_id=group_id, status=status).rows
+
+
+def defect_rows(site_id: int, **filters) -> list[dict]:
+    """Source rows of the Defect Report (filters: contract_id, group_id, building, status, max_rank)."""
+    return rows.defects({"site_id": site_id, **filters}).rows
+
+
+def service_summary_rows(client_id: int, contract_id=None, site_ids=None, date_from=None, date_to=None) -> list[dict]:
+    return rows.service_summary_rows(client_id, contract_id, site_ids, date_from, date_to)
 
 
 def ensure_default_layouts(client_id: int) -> int:
