@@ -30,8 +30,9 @@
   <p><label>Mapping name <input name="name" value="{{ values.name }}" maxlength="150"></label>
      <label>Gap text <input name="gap_text" value="{{ values.gap_text }}" maxlength="60"></label></p>
   <p><label>Repeated barcodes
-    <select name="repeated_barcodes"><option value="refuse"{% if values.repeated_barcodes == "refuse" %} selected{% endif %}>Refuse</option><option value="substitute"{% if values.repeated_barcodes == "substitute" %} selected{% endif %}>Substitute</option></select></label>
+    <select name="repeated_barcodes">{% for key, label, help in barcode_choices %}<option value="{{ key }}"{% if values.repeated_barcodes == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
      <label>Substitute column <select name="substitute_column"><option value="">None</option>{% for h in all_headings %}<option{% if h == values.substitute_column %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></label></p>
+  <ul class="help-lines" id="barcode-choice-help">{% for key, label, help in barcode_choices %}<li><strong>{{ label }}:</strong> {{ help }}</li>{% endfor %}</ul>
   <button type="submit" class="btn btn-primary">Save and continue</button>
   <a class="btn" href="{% url 'register_import:list' %}">Cancel</a>
 </form>

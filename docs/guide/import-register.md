@@ -22,6 +22,10 @@ A subsystem the file names that SARA does not know is listed first, and answered
 
 Each section (classes, list values, manufacturers) has an Apply to all control above its table: pick an action and press the button, and every row that offers that action is set to it. It runs in the page, with no request, and each row keeps its own list for changes. With scripts off it does nothing and the row lists still work.
 
+## Resolve screens
+
+Each row on Resolve and on Outstanding from import shows only what its chosen action needs. Decide later shows nothing more. Use class shows the subsystem list, then the classes of that subsystem. Create class shows the name (filled in) and the groups of the chosen subsystem. Without JavaScript every input shows and the Show classes button fills the class list; with it the button is hidden. For manufacturers, tick Is alias on a row to pick what it is an alias of: the closest spelling comes first, then the other new names, then the existing makes. Unticked, the make is created as a new manufacturer.
+
 ## Outstanding from import
 
 A row with an unknown subsystem, class or list value no longer blocks the import. It is held back: the other rows import, and the held rows are stored with the run. They are not assets, so no register, report, round, count or billing shows them. The preview says how many rows will be held and why, and the result links to Outstanding from import (Setup menu; the Home page also shows a tile with the count per site).
@@ -32,7 +36,7 @@ Uploading the same file again does not duplicate held rows: a row whose barcode 
 
 ## Barcodes
 
-A barcode already used by an active asset of the client, or repeated in the file, is a row error. Some files repeat one barcode on many assets. Choose Repeated barcodes: substitute on the mapping and name the column whose value replaces a repeated or missing barcode (for example the client's own asset ID); the result lists each barcode that was changed. A class set to require a barcode refuses a row with none. Condition is a number from 1 to 5, 1 the best; any other value is a row error.
+A barcode already used by an active asset of the client, or repeated in the file, is a row error. Some files repeat one barcode on many assets. The mapping's Repeated barcodes choice has three options, each with a line of help on the Map screen: Leave blank (the default for new mappings: a missing barcode stays blank, and in a group sharing one barcode the first row keeps it and the others are left blank, with no error), Substitute, and Refuse. Choose Repeated barcodes: substitute on the mapping and name the column whose value replaces a repeated or missing barcode (for example the client's own asset ID); the result lists each barcode that was changed. A class set to require a barcode refuses a row with none. Condition is a number from 1 to 5, 1 the best; any other value is a row error.
 
 ## Gap text
 
@@ -40,7 +44,7 @@ A blank location level followed by a filled one is filled with the mapping's gap
 
 ## Skipped rows
 
-The preview lists every row error with its row number, heading and message. Tick Skip rows with errors to import the rest. Download skipped rows gives the skipped rows as they were in the file, with a last column Why skipped.
+The preview lists every row error with its row number, heading and message. Tick Skip rows with errors to import the rest; Import uses the box as it is when you press it, without pressing Update preview first. With row errors and the box unticked, Import still works and tells you which rows block it. Download skipped rows gives the skipped rows as they were in the file, with a last column Why skipped.
 
 ## Undo an import
 

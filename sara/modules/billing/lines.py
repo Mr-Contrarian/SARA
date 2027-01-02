@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from sara.core import fields as core_fields
+from sara.core.audit import acting, write_created
 from sara.core.models import Asset, AuditEntry, ClassGroup, ClientClassCode, Frequency, Round
 import sara.modules.pricing.api as pricing_api
 import sara.modules.returns.api as returns_api
@@ -64,6 +66,10 @@ class _Links:
             round_id, {wo["rule_id"] for r in self.results for wo in r["work_orders"]})
         self.codes = _Codes(self.contract)
         self.assets = {a.pk: a for a in Asset.objects.filter(pk__in=[r["asset_id"] for r in self.results])}
+        keys = core_fields.role_keys()  # once: each asset's value() would otherwise look its field up again
+        for a in self.assets.values():
+            a._role_keys = keys
+        self._rates = {}
 
     def __iter__(self):
         for r in self.results:
@@ -73,12 +79,17 @@ class _Links:
                     yield r, wo, rule
 
     def rate(self, r, wo):
-        return pricing_api.find_rate_line(
-            self.contract.pk, "service", r["class_id"], wo["frequency_id"], r["rate_variant"])
+        key = (r["class_id"], wo["frequency_id"], r["rate_variant"])
+        if key not in self._rates:  # a class and frequency have one rate: looked up once, not per row
+            self._rates[key] = pricing_api.find_rate_line(self.contract.pk, "service", *key)
+        return self._rates[key]
 
     def write(self, r, wo, rule, rate) -> None:
         """The one writer of an asset line: approval and Price again both come here."""
-        BillingLine.objects.create(
+        self.build(r, wo, rule, rate).save()
+
+    def build(self, r, wo, rule, rate) -> BillingLine:
+        return BillingLine(
             kind=BillingLine.Kind.ASSET, round_id=self.round_id, result_id=r["result_id"],
             frequency_id=wo["frequency_id"], work_order_rule_id=wo["rule_id"], rate_line_id=rate["id"],
             contract_number=self.contract.number, client_wo=rule["client_wo"], contractor_wo=rule["contractor_wo"],
@@ -95,14 +106,14 @@ class _Links:
 def write_asset_lines(return_id: int, round_id: int) -> int:
     """One line per billable per-asset work order link of a Pass or Fail result that has a rate (4.2)."""
     links = _Links(round_id, returns_api.approved_results(return_id))
-    written = 0
+    built = []
     for r, wo, rule in links:
         rate = links.rate(r, wo)
-        if rate is None:
-            continue
-        links.write(r, wo, rule, rate)
-        written += 1
-    return written
+        if rate is not None:
+            built.append(links.build(r, wo, rule, rate))
+    BillingLine.objects.bulk_create(built, batch_size=500)  # one block of lines and one of audit entries (4a12 D)
+    write_created(built, user=acting.get())
+    return len(built)
 
 
 def _unpriced(round_id: int):

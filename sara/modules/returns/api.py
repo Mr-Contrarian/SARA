@@ -932,22 +932,26 @@ def _apply(ret, evals, user):
                 or ManufacturerAlias.objects.filter(alias__iexact=text).exists()):
             ManufacturerAlias.objects.create(manufacturer_id=mid, alias=text)
 
-    # 4 to 7. results, work orders, defects, removals
+    # 4 to 7. results, work orders, defects, removals. Results, links and their audit entries go in as blocks
+    # (4a12 D): one insert each, not a handful of queries per row.
     freq = {f.pk: f for f in Frequency.objects.all()}
-    reported = set()
+    known_techs = set(Technician.objects.values_list("pk", flat=True))
+    reported, staged_results, staged_links, tech_links, freq_links = set(), [], [], [], []
+    tech_through, freq_through = RoundResult.technicians.through, RoundResult.frequencies.through
     for e in evals:
         if not e.result or e.asset is None or e.row.cells.get("_duplicate"):
             continue
-        res = RoundResult.objects.create(
+        res = RoundResult(
             round=rnd, asset=e.asset, source_return=ret, result=e.result, values=_plain(e.evidence),
             tech_initials=e.initials, date_serviced=e.date_serviced, tech_notes=e.notes)
-        res.technicians.set(Technician.objects.filter(pk__in=e.technician_ids))
+        staged_results.append(res)
+        tech_links.extend((res, t) for t in dict.fromkeys(e.technician_ids) if t in known_techs)
         if e.row.kind == ReturnRow.Kind.RESULT:
             reported.add(e.asset.pk)
         if e.result in (ev_mod.PASS, ev_mod.FAIL):
-            res.frequencies.set([freq[f] for f in e.frequency_ids])
+            freq_links.extend((res, freq[f].pk) for f in dict.fromkeys(e.frequency_ids))
             for fid, rid in e.work_orders:
-                ResultWorkOrder.objects.create(result=res, frequency=freq[fid], rule_id=rid)
+                staged_links.append(ResultWorkOrder(result=res, frequency=freq[fid], rule_id=rid))
                 counts["work_orders"] += 1
         counts["results"] += 1
         if e.defect:
@@ -964,6 +968,16 @@ def _apply(ret, evals, user):
             e.asset.status = Asset.Status.REMOVED
             e.asset.save()
             counts["removed"] += 1
+    RoundResult.objects.bulk_create(staged_results, batch_size=500)
+    write_created(staged_results, user=user)
+    for link in staged_links:
+        link.result_id = link.result.pk  # the results had no key when the links were made
+    ResultWorkOrder.objects.bulk_create(staged_links, batch_size=500)
+    write_created(staged_links, user=user)
+    tech_through.objects.bulk_create(
+        [tech_through(roundresult_id=r.pk, technician_id=t) for r, t in tech_links], batch_size=500)
+    freq_through.objects.bulk_create(
+        [freq_through(roundresult_id=r.pk, frequency_id=f) for r, f in freq_links], batch_size=500)
     counts["not_reported"] = len(ctx.copy_assets - reported)
     counts["defects_closed"] = _close_rectified_on_pass(evals, rnd, user)
 

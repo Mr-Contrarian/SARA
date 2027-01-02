@@ -146,6 +146,8 @@ def plain(obj, names):
 def assign(obj, row, names):
     """Set the plain fields from a row (text back to the field's own type)."""
     for name in names:
+        if name not in row:  # a package made before the field existed keeps the model's default
+            continue
         field = obj._meta.get_field(name)
         value = row[name]
         setattr(obj, name, None if value is None and field.null else field.to_python(value))

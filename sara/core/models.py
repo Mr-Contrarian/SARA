@@ -83,6 +83,10 @@ class Site(Timestamped):
     level2_name = models.CharField(max_length=60, blank=True, default="Level")
     level3_name = models.CharField(max_length=60, blank=True, default="Area")
     level4_name = models.CharField(max_length=60, blank=True, default="Room")
+    capture_blank_levels = models.BooleanField(
+        "Capture blank location levels", default=False, db_default=False,
+        help_text="When on, an asset whose location has a blank level this site uses is listed under Capture next "
+                  "visit and the round workbook shades the blank level cell.")
     ref_prefix = models.CharField(
         max_length=10, blank=True, help_text="New assets on this site get the site asset ref prefix + number.")
     next_ref_number = models.PositiveIntegerField(
@@ -473,6 +477,15 @@ class ValueListItem(Timestamped):
 
 SITE_REF_ONE = "Only one field can be the site asset ref."
 SITE_REF_TEXT = "The site asset ref must be a text field for every class."
+# 4a12 A1: which assets a field flagged `Capture on site when blank` asks for
+CAPTURE_EVERY, CAPTURE_REQUIRED = "every", "required"
+CAPTURE_RULES = [(CAPTURE_EVERY, "for every class it applies to"),
+                 (CAPTURE_REQUIRED, "only where the client class code requires it")]
+# The roles the client class code rows can require (barcode, make, model, serial required ticks)
+CAPTURE_REQUIRED_ROLES = ("barcode", "manufacturer", "model", "serial")
+CAPTURE_REQUIRED_WHY = ("Only where the client class code requires it needs a field with the role barcode, "
+                        "manufacturer, model or serial: the class code rows only tick those four details.")
+DEFAULT_CAPTURE_MISSING_TEXT = "Missing: capture on site"
 
 
 class Field(Timestamped):
@@ -521,6 +534,10 @@ class Field(Timestamped):
     capture_on_site = models.BooleanField(
         default=False, db_default=False, help_text="When this is blank for an asset it applies to, the asset is listed under Capture "
         "next visit and the round workbook asks the technician for it.")
+    capture_rule = models.CharField(
+        max_length=10, choices=CAPTURE_RULES, default=CAPTURE_EVERY, db_default=CAPTURE_EVERY,
+        help_text="Which assets are asked for it: every class the field applies to, or only where the client class "
+                  "code requires it (barcode, make, model and serial fields only).")
 
     class Meta:
         ordering = ["order", "key"]
@@ -538,6 +555,8 @@ class Field(Timestamped):
         return self.label
 
     def clean(self):
+        if self.capture_rule == CAPTURE_REQUIRED and self.role not in CAPTURE_REQUIRED_ROLES:
+            raise ValidationError({"capture_rule": CAPTURE_REQUIRED_WHY})
         is_list = self.type == self.Type.LIST
         if is_list and not self.value_list_id and self.role != self.Role.MANUFACTURER:
             raise ValidationError({"value_list": "A list field needs a value list."})
@@ -916,6 +935,10 @@ class CompanyDetails(Timestamped):
     )
     quote_prefix = models.CharField(max_length=10, default="Q-", blank=True)
     quote_validity_days = models.PositiveIntegerField(default=30, validators=[MinValueValidator(1)])
+    capture_missing_text = models.CharField(
+        "Missing-detail comment", max_length=200, default=DEFAULT_CAPTURE_MISSING_TEXT,
+        db_default=DEFAULT_CAPTURE_MISSING_TEXT, blank=True,
+        help_text="The comment on a shaded cell in the round workbook: a detail to capture on site.")
 
     class Meta:
         verbose_name = "company details"

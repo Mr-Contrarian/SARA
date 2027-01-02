@@ -69,7 +69,8 @@ def outstanding(request):
         runs=ImportRun.objects.filter(site=site, held_rows__state=HeldRow.State.HELD).distinct().order_by("-pk"),
         picker=picker.picker_context(subsystems, by_sub, "a", choice["sub_id"], choice["class_id"]),
         class_map=by_sub, choice=choice, list_fields=held.list_fields_open(rows),
-        groups=[(g.pk, g.path()) for g in groups_under(None)],
+        groups=[(g.pk, g.path(), g.path().split(" / ")[0]) for g in groups_under(None)],
+        group_roots=list(dict.fromkeys(g.path().split(" / ")[0] for g in groups_under(None))),
         can_create_class=request.user.has_perm("core.add_assetclass"),
         can_add_item=request.user.has_perm("core.add_valuelistitem"))
     return render(request, "register_import/outstanding.html", ctx)

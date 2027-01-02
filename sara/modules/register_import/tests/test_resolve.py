@@ -28,7 +28,7 @@ def world():
     site = make_site(client=client)
     root = ClassGroup.objects.get(name="CCTV")
     cam = AssetClass.objects.get_or_create(group=root, name="Dome camera")[0]
-    mapping = mp.save_mapping(client, "m", 1, "-", ASSIGN)
+    mapping = mp.save_mapping(client, "m", 1, "-", ASSIGN, repeated_barcodes="refuse")
     return {"client": client, "site": site, "root": root, "cam": cam, "mapping": mapping}
 
 
@@ -374,7 +374,7 @@ def changes(plan):
     return plan.barcode_changes
 
 
-def test_refuse_is_the_default_and_unchanged(world):
+def test_refuse_unchanged(world):
     assert world["mapping"].repeated_barcodes == "refuse" and world["mapping"].substitute_column == ""
     plan = run(world, [row(bc="X"), row(b="B2", bc="x")])
     assert [m for _, _, m in messages(plan)] == ["Barcode x is already on row 2."]
@@ -442,3 +442,24 @@ def test_barcode_required_on_a_group_covers_its_classes(sub):
     ClientClassCode.objects.create(client=sub["client"], class_group=sub["root"], code="G", barcode_required=True)
     plan = run(sub, [row(r="s1")], mapping=sub["mapping"])
     assert [r.values.get("barcode") for r in plan.kept] == ["s1"]
+
+
+# --- 4a12 B1: the third choice, Leave blank, and the default
+
+def test_leave_blank_is_the_default_choice():
+    from sara.modules.register_import.models import BARCODE_CHOICES
+
+    client = make_contract().client
+    assert mp.save_mapping(client, "dflt", 1, "-", ASSIGN).repeated_barcodes == "blank"
+    assert list(BARCODE_CHOICES) == ["blank", "refuse", "substitute"]
+    assert BARCODE_CHOICES["blank"][0] == "Leave blank"
+
+
+def test_leave_blank_keeps_the_first_and_blanks_the_repeats_with_no_error(world):
+    mapping = mp.save_mapping(world["client"], "blank", 1, "-", ASSIGN, repeated_barcodes="blank")
+    rack = AssetClass.objects.get_or_create(group=world["root"], name="Rack")[0]
+    ClientClassCode.objects.create(client=world["client"], asset_class=rack, code="RK", barcode_required=True)
+    plan = run(world, [row(bc="BC1"), row(b="B2", bc="bc1"), row(b="B3", bc="BC1"), row(b="B4"),
+                       row(b="B5", cls="Rack")], mapping=mapping)
+    assert messages(plan) == [] and plan.can_import
+    assert [r.barcode_new for r in plan.rows] == ["BC1", "", "", "", ""]  # a required class is not an error either

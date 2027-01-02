@@ -35,3 +35,16 @@ def test_ignored_columns_fold_away_but_still_post(client, world):  # noqa: F811
     assert all(f'name="heading-{i}"' in html for i in range(len(HEAD)))  # ignored rows are in the form, folded
     shown = client.get(f"/register-import/{run.pk}/map/", {"hide_posted": "1"}).content.decode()
     assert "<details>" not in shown and f'name="target-{len(HEAD) - 1}"' in shown
+
+
+def test_map_screen_offers_three_barcode_choices_with_a_help_line_each_blank_first(client, world):  # noqa: F811
+    """4a12 B2: one line of help per option; a new mapping is pre-set to Leave blank."""
+    client.force_login(user_in("Coordinator"))
+    run = staged(world, [row()])
+    html = client.get(f"/register-import/{run.pk}/map/").content.decode()
+    from sara.modules.register_import.models import BARCODE_CHOICES
+
+    for key, (label, help_line) in BARCODE_CHOICES.items():
+        assert f'<option value="{key}"' in html and f"<strong>{label}:</strong> {help_line}" in html
+    assert html.index('<option value="blank"') < html.index('<option value="refuse"') < html.index('<option value="substitute"')
+    assert '<option value="blank" selected>' in html

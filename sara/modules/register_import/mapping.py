@@ -4,7 +4,7 @@ from django.db import transaction
 
 from sara.core.models import Field
 
-from .models import NEEDS_LEVEL1_AND_CLASS, NEEDS_SUBSTITUTE_COLUMN, SINGLE_TARGETS, ImportColumn, ImportMapping, valid_target
+from .models import BARCODE_CHOICES, NEEDS_LEVEL1_AND_CLASS, NEEDS_SUBSTITUTE_COLUMN, SINGLE_TARGETS, ImportColumn, ImportMapping, valid_target
 
 DEFAULT_TARGET = "ignore"
 TARGET_LABELS = {
@@ -61,9 +61,9 @@ def default_assignments(headings, mapping=None):
 
 @transaction.atomic
 def save_mapping(client, name, heading_row, gap_text, assignments, mapping=None, *,
-                 repeated_barcodes="refuse", substitute_column=""):
+                 repeated_barcodes="blank", substitute_column=""):
     """Create the client's mapping `name`, or update `mapping` (same client). `assignments` is
-    {heading: target}. `repeated_barcodes` is `refuse` or `substitute`; `substitute` needs `substitute_column`,
+    {heading: target}. `repeated_barcodes` is `blank` (4a12 default), `refuse` or `substitute`; `substitute` needs `substitute_column`,
     one of the mapped (not ignored) headings. Raises ValidationError with one message per problem; nothing is
     saved then."""
     name = (name or "").strip()
@@ -90,7 +90,7 @@ def save_mapping(client, name, heading_row, gap_text, assignments, mapping=None,
     if "level1" not in seen or "class" not in seen:
         errors.append(NEEDS_LEVEL1_AND_CLASS)
     substitute_column = (substitute_column or "").strip()
-    if repeated_barcodes not in ("refuse", "substitute"):
+    if repeated_barcodes not in BARCODE_CHOICES:
         errors.append(f"'{repeated_barcodes}' is not a way to treat repeated barcodes.")
     elif repeated_barcodes == "substitute" and (
             not substitute_column or assignments.get(substitute_column, "ignore") == "ignore"):

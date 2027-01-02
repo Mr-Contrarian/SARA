@@ -87,7 +87,8 @@ class CompanyForm(forms.ModelForm):
 
     class Meta:
         model = CompanyDetails
-        fields = ["name", "abn", "address", "phone", "email", "logo", "quote_prefix", "quote_validity_days"]
+        fields = ["name", "abn", "address", "phone", "email", "logo", "quote_prefix", "quote_validity_days",
+                  "capture_missing_text"]
         widgets = {"address": forms.Textarea(attrs={"rows": 3})}
 
     def save(self, commit=True):

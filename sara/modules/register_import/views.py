@@ -20,7 +20,7 @@ from sara.core.roles import require_perm
 from sara.core.templatetags.shell import badge
 
 from . import importer, mapping as mp, picker, reader
-from .models import HeldRow, ImportRun
+from .models import BARCODE_CHOICES, HeldRow, ImportRun
 from .resolve import groups_under
 from .screens import RUN_LIST, register_all
 
@@ -190,7 +190,7 @@ def run_map(request, pk):
             if heading:
                 assignments[heading] = request.POST.get(f"target-{i}", "ignore")
         posted = {"name": request.POST.get("name", ""), "gap_text": request.POST.get("gap_text", ""),
-                  "repeated_barcodes": request.POST.get("repeated_barcodes", "refuse"),
+                  "repeated_barcodes": request.POST.get("repeated_barcodes", "blank"),
                   "substitute_column": request.POST.get("substitute_column", ""), "assignments": assignments}
         update = mapping if mapping is not None and mapping.name.lower() == posted["name"].strip().lower() else None
         try:
@@ -215,12 +215,13 @@ def run_map(request, pk):
     values = {
         "name": posted.get("name", mapping.name if mapping else ""),
         "gap_text": posted.get("gap_text", mapping.gap_text if mapping else "-"),
-        "repeated_barcodes": posted.get("repeated_barcodes", mapping.repeated_barcodes if mapping else "refuse"),
+        "repeated_barcodes": posted.get("repeated_barcodes", mapping.repeated_barcodes if mapping else "blank"),
         "substitute_column": posted.get("substitute_column", mapping.substitute_column if mapping else ""),
     }
     return _page(request, run, "map", "register_import/map.html", sheets=sheets, sheet=sheet, rows=rows, error=error,
                  heading_row=heading_row, mapping=mapping, mappings=run.site.client.import_mappings.all(),
                  targets=mp.target_choices(), errors=errors, values=values,
+                 barcode_choices=[(k, v[0], v[1]) for k, v in BARCODE_CHOICES.items()],
                  hide_ignored=hide_ignored, ignored_rows=ignored_rows,
                  total=len(sd.headings) if sd else 0, all_headings=sd.headings if sd else [])
 
@@ -286,7 +287,9 @@ def _apply_answers(request, run, quiet=False) -> list[str]:
                 continue
             answers.setdefault("subsystems", {})[key] = {"action": "create", "name": text.strip(), "text": text}
     count = _int(post.get("n_makes"), 0)
-    rows = [(post.get(f"m{k}_key", ""), post.get(f"m{k}_text", ""), post.get(f"m{k}_make", "")) for k in range(count)]
+    rows = [(post.get(f"m{k}_key", ""), post.get(f"m{k}_text", ""),
+             post.get(f"m{k}_make", "") if post.get(f"m{k}_alias") else "")  # 4a12 C3: only a ticked Is alias counts
+            for k in range(count)]
     names = {key: text for key, text, _ in rows}
     chosen = {key: choice[2:] for key, _, choice in rows if choice.startswith("n:")}
     kept = {k: a.get("target_key") for k, a in (answers.get("manufacturers") or {}).items()
@@ -349,12 +352,13 @@ def run_resolve(request, pk):
         return back
     if run.mapping_id is None:
         return redirect("register_import:map", run.pk)
-    problems, posted = [], {}
+    problems, posted, posted_makes = [], {}, {}
     picking = request.method == "POST" and request.POST.get("pick")
     if request.method == "POST":
         problems = _apply_answers(request, run, quiet=bool(picking))
         if picking:  # no-script "Show classes": keep what was chosen and fill that row's class list
             posted = {k: v for k, v in request.POST.items() if k.endswith(("_action", "_sub", "_class"))}
+            posted_makes = {k: v for k, v in request.POST.items() if k.startswith("m") and k.endswith(("_alias", "_make"))}
         elif not problems:
             return redirect("register_import:preview" if request.POST.get("next") else "register_import:resolve", run.pk)
     try:
@@ -369,13 +373,15 @@ def run_resolve(request, pk):
         "picker": picker.picker_context(subsystems_all, by_sub, f"c{i}", _int(posted.get(f"c{i}_sub")) or None,
                                         _int(posted.get(f"c{i}_class")) or None),
         "action": posted.get(f"c{i}_action", ""),
-        "groups": [(gid, groups[gid].path()) for gid in entry["group_ids"] if gid in groups],
+        "groups": [(gid, groups[gid].path(), groups[gid].path().split(" / ")[0]) for gid in entry["group_ids"] if gid in groups],
+        "group_roots": list(dict.fromkeys(groups[gid].path().split(" / ")[0] for gid in entry["group_ids"] if gid in groups)),
     } for i, entry in enumerate(plan.pending_classes)]
     pending_items = [{
         **entry, "items": Field.objects.select_related("value_list").get(key=entry["field_key"]).value_list.current_items(),
     } for entry in plan.pending_items]
     return _page(
         request, run, "resolve", "register_import/resolve.html", plan=plan, error="", problems=problems,
+        new_makes=_make_rows(plan, run, posted_makes),
         pending_classes=pending_classes, class_map=by_sub, pending_items=pending_items, manufacturers=Manufacturer.objects.order_by("name"),
         can_create_class=request.user.has_perm("core.add_assetclass"),
         class_apply=[("use", "Use class")] + ([("create", "Create class")] if request.user.has_perm("core.add_assetclass") else []),
@@ -484,3 +490,56 @@ def run_delete(request, pk):
         return redirect("register_import:detail", run.pk)
     messages.success(request, "Run deleted.")
     return redirect("register_import:list")
+
+
+# ---- new manufacturers: "Is alias" and the box it opens (4a12 C3) ----
+
+def _squash(text):
+    """Spelling compared without case or spaces."""
+    return "".join((text or "").lower().split())
+
+
+def edit_distance(a, b):
+    a, b = _squash(a), _squash(b)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def alias_groups(name, others, existing):
+    """The alias box of one new manufacturer as [(group label, [(value, text)])]: first the one closest spelling
+    among the other new names and the existing makes (new names win a tie), then the other new names, then the
+    existing makes. `others` is [(key, name)], `existing` is [(pk, name)]; values are `n:<key>` and `<pk>`."""
+    cands = [(f"n:{k}", f"{n} (new in this file)", n) for k, n in others] + [(str(pk), n, n) for pk, n in existing]
+    closest = min(cands, key=lambda c: edit_distance(name, c[2]), default=None)
+    top = closest[0] if closest else None
+    groups = []
+    if closest is not None:
+        groups.append(("Closest spelling", [(closest[0], closest[1])]))
+    new = [(v, t) for v, t, _ in cands if v.startswith("n:") and v != top]
+    old = [(v, t) for v, t, _ in cands if not v.startswith("n:") and v != top]
+    if new:
+        groups.append(("Other new names in this file", new))
+    if old:
+        groups.append(("Existing manufacturers", old))
+    return groups
+
+
+def _make_rows(plan, run, posted=None):
+    """One dict per new manufacturer for the Resolve table: its fields, the grouped alias box, the chosen value and
+    whether Is alias shows ticked (a posted tick on a reload, else the answer already given)."""
+    posted = posted or {}
+    existing = [(m.pk, m.name) for m in Manufacturer.objects.order_by("name")]
+    given = (run.answers or {}).get("manufacturers", {})
+    rows = []
+    for i, m in enumerate(plan.new_manufacturers):
+        others = [(o["key"], o["name"]) for o in plan.new_manufacturers if o["key"] != m["key"]]
+        answer = given.get(m["key"], {})
+        chosen = posted.get(f"m{i}_make") or (f"n:{answer['target_key']}" if answer.get("action") == "alias_of_new" else "")
+        rows.append({**m, "groups": alias_groups(m["name"], others, existing), "chosen": chosen,
+                     "is_alias": bool(posted.get(f"m{i}_alias")) if posted else bool(answer)})
+    return rows

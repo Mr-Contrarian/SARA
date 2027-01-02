@@ -53,6 +53,10 @@ h2 { font-size: 1.1rem; margin: 1rem 0 .5rem; }
 .inline-form { display: inline; margin: 0; }
 
 .btn, button { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: .35rem; padding: .35em .8em; cursor: pointer; text-decoration: none; display: inline-block; }
+[hidden] { display: none !important; }  /* the attribute must win over every display rule above (4a12 C2) */
+button:disabled, .btn:disabled { opacity: .5; cursor: not-allowed; }  /* a disabled button looks disabled (4a12 C4) */
+.funnel { display: flex; flex-wrap: nowrap; gap: .4rem; align-items: center; min-height: 2.2em; }
+.funnel > span { display: inline-flex; gap: .4rem; align-items: center; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .login-box { max-width: 24rem; margin: 3rem auto; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; padding: 1.5rem; }
 

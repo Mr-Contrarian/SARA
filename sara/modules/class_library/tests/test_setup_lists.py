@@ -183,3 +183,23 @@ def test_field_move_up_and_down_gives_a_distinct_sequence_and_the_layout_follows
     orders = list(Field.objects.values_list("order", flat=True))
     assert len(set(orders)) == len(orders)
     assert list(Field.objects.order_by("order").values_list("pk", flat=True))[:2] == [second, first]
+
+
+def test_capture_rule_is_a_field_setting_and_needs_a_class_code_role(client):
+    """4a12 A1: the second choice of `Capture on site when blank`, refused (with why) for a field with no such role."""
+    from sara.modules.class_library.screens import FIELDS
+
+    login(client)
+    assert "capture_rule" in FIELDS.editable and "capture_rule" in [c.key for c in FIELDS.columns]
+    f = Field.objects.create(key="sl-lens2", label="Lens", type="text", audience="customer")
+    url = "/class-library/fields/"
+    r = client.post(url, {"_action": "cell", "pk": f.pk, "field": "capture_rule", "capture_rule": "required"},
+                    HTTP_X_REQUESTED_WITH="fetch")
+    assert not r.json()["ok"] and "role" in str(r.json())
+    f.refresh_from_db()
+    assert f.capture_rule == "every"
+    barcode = Field.objects.get(role="barcode", active=True)
+    client.post(url, {"_action": "cell", "pk": barcode.pk, "field": "capture_rule", "capture_rule": "required"},
+                HTTP_X_REQUESTED_WITH="fetch")
+    barcode.refresh_from_db()
+    assert barcode.capture_rule == "required"

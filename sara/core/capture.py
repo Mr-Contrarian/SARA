@@ -1,17 +1,21 @@
 """What an asset still needs captured on site (stage 4a9 Part A.1). Worked out, never stored.
 
-An asset needs capture when (a) a detail its client class code row requires is blank, or (b) a field marked
-`Capture on site when blank` that applies to its class is blank, or (c) its location has a blank level where the
-site uses that level. Customer reports (`missing_details`) and the round workbook share rule (a) through here.
+An asset needs capture when (b) a field flagged `Capture on site when blank` that applies to its class is blank
+(the flag's rule is `for every class it applies to`, or `only where the client class code requires it`: the class
+code row's ticked details, matched to the field by its role), or (c) the site setting `Capture blank location
+levels` is on and its location has a blank level where the site uses that level (4a12 Part A). No field is named in
+code. The class code's required ticks alone no longer list an asset; `required_words` still gives the customer
+reports' missing-details text (rule a, unchanged).
 """
 from __future__ import annotations
 
-from .models import ClassGroup, ClientClassCode, Field
+from .models import CAPTURE_REQUIRED, ClassGroup, ClientClassCode, Field
 
 # (word shown by customer reports, asset field role) of the details a client's class code can require
 REQUIRED_ROLES = [("barcode", "barcode"), ("make", "manufacturer"), ("model", "model"), ("serial", "serial")]
 # The kinds of "what is missing", for the screen's filter and per-detail counts
 KIND_DETAIL, KIND_FIELD, KIND_LEVEL = "detail", "field", "level"
+_WORD_OF_ROLE = {role: word for word, role in REQUIRED_ROLES}
 
 
 def required_of(code) -> set:
@@ -95,16 +99,28 @@ class Rules:
                 seen.add(label.lower())
                 out.append((kind, label))
 
-        role_of = dict(REQUIRED_ROLES)
-        for word in self.required_words(asset):
-            add(KIND_DETAIL, self.role_label.get(role_of[word]) or word.capitalize())
+        for f in self._flagged_blank(asset):
+            add(KIND_FIELD, f.label)
+        if asset.site.capture_blank_levels:
+            loc = asset.location
+            for name, value in zip(asset.site.level_names(), (loc.level1, loc.level2, loc.level3, loc.level4)):
+                if (name or "").strip() and not (value or "").strip():
+                    add(KIND_LEVEL, name.strip())
+        return out
+
+    def _flagged_blank(self, asset) -> list:
+        """The flagged fields this asset lacks and is asked for, in field order."""
+        required = None
+        out = []
         for f in self._flagged:
-            if not _text((asset.values or {}).get(f.key)) and self._field_applies(f, asset.asset_class):
-                add(KIND_FIELD, f.label)
-        loc = asset.location
-        for name, value in zip(asset.site.level_names(), (loc.level1, loc.level2, loc.level3, loc.level4)):
-            if (name or "").strip() and not (value or "").strip():
-                add(KIND_LEVEL, name.strip())
+            if _text((asset.values or {}).get(f.key)) or not self._field_applies(f, asset.asset_class):
+                continue
+            if f.capture_rule == CAPTURE_REQUIRED:
+                if required is None:
+                    required = self._required(asset, self.roots[asset.asset_class.group_id])
+                if _WORD_OF_ROLE.get(f.role) not in required:
+                    continue
+            out.append(f)
         return out
 
     def missing(self, asset) -> list[str]:
@@ -113,20 +129,13 @@ class Rules:
 
     def missing_keys(self, asset) -> set[str]:
         """Field keys of the fields that are missing (for the workbook fill); levels have no field key."""
-        keys = set()
-        role_of = dict(REQUIRED_ROLES)
-        for word in self.required_words(asset):
-            k = self.role_key.get(role_of[word])
-            if k:
-                keys.add(k)
-        for f in self._flagged:
-            if not _text((asset.values or {}).get(f.key)) and self._field_applies(f, asset.asset_class):
-                keys.add(f.key)
-        loc = asset.location
-        for i, (name, value) in enumerate(zip(asset.site.level_names(),
-                                              (loc.level1, loc.level2, loc.level3, loc.level4)), start=1):
-            if (name or "").strip() and not (value or "").strip():
-                keys.add(f"level{i}")
+        keys = {f.key for f in self._flagged_blank(asset)}
+        if asset.site.capture_blank_levels:
+            loc = asset.location
+            for i, (name, value) in enumerate(zip(asset.site.level_names(),
+                                                  (loc.level1, loc.level2, loc.level3, loc.level4)), start=1):
+                if (name or "").strip() and not (value or "").strip():
+                    keys.add(f"level{i}")
         return keys
 
 

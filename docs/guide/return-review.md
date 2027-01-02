@@ -20,7 +20,7 @@ Unknown asset: the asset is not on this copy; skip the row. Duplicate row: the a
 
 ## Approving
 
-Approve is refused while any exception is unresolved and shows how many are left. Approval is one all-or-nothing step: accepted new locations are created, new assets are added with their asset refs, changes are applied, results are recorded, work orders are created for the highest matching frequency of each result, defects are raised (marked as needing inspection when the technician said Yes), billing lines are written (see the billing page), removed assets are marked removed, and the copy becomes imported. Approval checks the return again first, so a rate added since is picked up. When every copy of the round is imported, the round is approved. Everything is recorded in the audit log under your name.
+Approve is refused while any exception is unresolved and shows how many are left. Approval is one all-or-nothing step: accepted new locations are created, new assets are added with their asset refs, changes are applied, results are recorded, work orders are created for the highest matching frequency of each result, defects are raised (marked as needing inspection when the technician said Yes), billing lines are written (see the billing page), removed assets are marked removed, and the copy becomes imported. Approval checks the return again first, so a rate added since is picked up. Results, work orders and billing lines are written in blocks, so a return of about 1,400 rows approves in a few seconds. When every copy of the round is imported, the round is approved. Everything is recorded in the audit log under your name.
 
 ## Rejecting and re-uploading
 
