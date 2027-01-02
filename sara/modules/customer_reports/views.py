@@ -67,7 +67,7 @@ def _context(request, source, error="", report=None):
         kind = ""
     scope = scope_from(kind, source) if kind else {}
     client_id = scope_client_id(kind, scope) if scope else None
-    templates = list(CustomerTemplate.objects.filter(client_id=client_id, kind=kind, active=True)) if client_id else []
+    templates = list(CustomerTemplate.objects.filter(client_id=client_id, kind=kind, active=True, layout_report="")) if client_id else []
     ctx = {"kinds": kinds.KIND_CHOICES, "kind": kind, "kind_label": kinds.KIND_LABELS.get(kind, ""),
            "scope": scope, "templates": templates, "template_id": _int(source, "template"), "error": error,
            "report": report, "values": {k: source.get(k, "") for k in (
@@ -109,7 +109,7 @@ def fill(request):
             from django.core.exceptions import PermissionDenied
             raise PermissionDenied
         scope = scope_from(kind, request.POST)
-        template = CustomerTemplate.objects.filter(pk=_int(request.POST, "template"), kind=kind, active=True).first()
+        template = CustomerTemplate.objects.filter(pk=_int(request.POST, "template"), kind=kind, active=True, layout_report="").first()
         if template is None:
             return render(request, "customer_reports/fill.html", _context(
                 request, request.POST, "Choose a customer template."))

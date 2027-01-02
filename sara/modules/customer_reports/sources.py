@@ -8,7 +8,7 @@ from __future__ import annotations
 from sara.core.models import Field, Frequency
 
 from .kinds import (
-    ASSET_REGISTER, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, NON_ASSET_KINDS, QUOTE, ROUND_HANDOVER, SERVICE_SUMMARY,
+    ASSET_REGISTER, ASSURANCE, BILLING, BILLING_KINDS, BILLING_SUMMARY, DEFECTS, NON_ASSET_KINDS, QUOTE, ROUND_HANDOVER, SERVICE_SUMMARY,
 )
 
 ASSET = [
@@ -50,6 +50,13 @@ QUOTE_HEADER = [
     ("quote_issued_on", "Quote issued on"), ("quote_valid_until", "Quote valid until"),
     ("quote_total_ex_gst", "Quote total ex GST"), ("quote_gst", "Quote GST"), ("quote_total", "Quote total"),
 ]
+ASSURANCE_KEYS = [
+    ("site_code", "Site"), ("subsystem", "Subsystem"), ("group", "Group"), ("due", "Due"), ("serviced", "Serviced"),
+    ("not_tested_no_access", "Not tested - no access"), ("not_tested_other", "Not tested - other"),
+    ("not_reported", "Not reported"), ("coverage", "Coverage %"),
+]
+# Sources only an Admin may put in a layout or see in a report (4a8 A4): the internal asset ref.
+ADMIN_ONLY = {"asset_ref"}
 BILLING_KEYS = [
     ("contract_number", "Contract number"), ("client_wo", "Client work order"),
     ("contractor_wo", "Contractor work order"), ("asset_ref", "Asset ref"), ("class", "Class"),
@@ -96,6 +103,8 @@ def _fixed(kind: str) -> list[tuple[str, str, str]]:
         return [(k, label, "Billing summary") for k, label in BILLING_SUMMARY_KEYS]
     if kind == SERVICE_SUMMARY:
         return [(k, label, "Service summary") for k, label in SERVICE_SUMMARY_KEYS]
+    if kind == ASSURANCE:
+        return [(k, label, "Assurance") for k, label in ASSURANCE_KEYS]
     return []
 
 

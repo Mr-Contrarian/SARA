@@ -5,11 +5,14 @@ import re
 
 from django.db import transaction
 
-from . import filler, rows, sources
+from sara.core.models import Field
+
+from . import filler, kinds, rows, sources
 from .errors import FillRefused
 from .models import CustomerTemplate, TemplateFill
 
-__all__ = ["fill", "file_name", "delete_client_templates", "FillRefused"]
+__all__ = ["fill", "file_name", "delete_client_templates", "FillRefused", "layout_sources", "get_layout", "layouts_for",
+           "layout_columns", "save_as_new"]
 
 
 def file_name(template: CustomerTemplate, name_parts: tuple[str, str]) -> str:
@@ -36,6 +39,8 @@ def fill(template_id: int, scope: dict, user=None) -> tuple[bytes, dict]:
     template = CustomerTemplate.objects.select_related("client").filter(pk=template_id).first()
     if template is None:
         raise FillRefused("That template does not exist.")
+    if template.layout_report:
+        raise FillRefused("A report layout has no workbook to fill; it shapes the report page.")
     leave_out = (template.filter_source, template.filter_values) if template.filter_source else None
     data = rows.build(template.kind, scope, leave_out)
     if data.client_id != template.client_id:
@@ -51,6 +56,69 @@ def fill(template_id: int, scope: dict, user=None) -> tuple[bytes, dict]:
             template=template, template_version=template.version, user=user if getattr(user, "pk", None) else None,
             scope=scope, report=report)
     return blob, report
+
+
+# -- report layouts (4a8 A1 to A3) -----------------------------------------------------------------
+def layout_sources(report: str, *, admin: bool = False, customer: bool = False) -> list[tuple[str, str, str]]:
+    """[(key, label, group)] a layout of `report` may use. The internal asset ref is for Admins only, and internal
+    fields never appear in the customer view whatever the layout says (spec 5a.3 audience rule)."""
+    kind = kinds.LAYOUT_KIND[report]
+    return [s for s in sources.sources_for(kind) if _source_allowed(s[0], admin, customer)]
+
+
+def _source_allowed(key: str, admin: bool, customer: bool) -> bool:
+    if key in sources.ADMIN_ONLY and not admin:
+        return False
+    if key.startswith("field:") and customer:
+        return Field.objects.filter(key=key[6:], audience=Field.Audience.CUSTOMER).exists()
+    return True
+
+
+def get_layout(client_id: int, report: str, layout_id: int | None = None) -> CustomerTemplate | None:
+    """The client's default layout of `report`, or the saved copy `layout_id` (which must be the client's)."""
+    qs = CustomerTemplate.objects.filter(client_id=client_id, layout_report=report, active=True)
+    return qs.filter(pk=layout_id).first() if layout_id else qs.filter(is_default=True).first()
+
+
+def layouts_for(client_id: int, report: str = "") -> list[CustomerTemplate]:
+    """The client's layouts, the default first then the copies by name; the Reports list shows the copies."""
+    qs = CustomerTemplate.objects.filter(client_id=client_id, active=True).exclude(layout_report="")
+    if report:
+        qs = qs.filter(layout_report=report)
+    return sorted(qs, key=lambda t: (t.layout_report, not t.is_default, t.name))
+
+
+def layout_columns(template: CustomerTemplate, *, admin: bool = False, customer: bool = False) -> list[dict]:
+    """The layout's columns in order as {key, heading, column} for the report builders. A column whose source the
+    viewer may not see is dropped; a blank heading is the source's label."""
+    out = []
+    for col in template.columns.order_by("pk"):
+        if col.parts is None and not col.source_key and not col.fixed_text:
+            continue
+        if col.source_key and not _source_allowed(col.source_key, admin, customer):
+            continue
+        heading = col.heading or (sources.label_of(template.kind, col.source_key) if col.source_key else col.fixed_text)
+        out.append({"key": col.source_key, "heading": heading, "column": col})
+    return out
+
+
+@transaction.atomic
+def save_as_new(layout_id: int, name: str) -> CustomerTemplate:
+    """Copy a layout and its columns under a new name ("Save as new report"). The copy is never the default."""
+    src = CustomerTemplate.objects.get(pk=layout_id, layout_report__gt="")
+    name = name.strip()
+    if not name:
+        raise FillRefused("Give the new report a name.")
+    if CustomerTemplate.objects.filter(client_id=src.client_id, name=name).exists():
+        raise FillRefused(f"This client already has a report or template called '{name}'.")
+    new = CustomerTemplate.objects.create(
+        client_id=src.client_id, name=name, kind=src.kind, layout_report=src.layout_report, is_default=False,
+        sort=src.sort, group_by=src.group_by, offered_filters=src.offered_filters)
+    for col in src.columns.order_by("pk"):
+        col.pk = None
+        col.template = new
+        col.save()
+    return new
 
 
 def delete_client_templates(client_id: int) -> int:

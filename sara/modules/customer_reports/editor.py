@@ -62,7 +62,7 @@ def template_list(request):
         "name": t.name, "client": t.client.name, "kind": t.get_kind_display(), "sheet": t.sheet_name,
         "version": t.version, "active": badge("Active", "done") if t.active else badge("Inactive", "neutral"),
         "url": reverse("customer_reports:detail", args=[t.pk]),
-    } for t in CustomerTemplate.objects.select_related("client").order_by("client__code", "name")]
+    } for t in CustomerTemplate.objects.select_related("client").filter(layout_report="").order_by("client__code", "name")]
     return screens.render_list(
         request, TEMPLATE_LIST, rows, empty="No customer templates yet. Upload the customer's file to start.",
         actions=[{"label": "Upload template", "url": reverse("customer_reports:new"), "method": "get", "primary": True}],
@@ -107,7 +107,7 @@ def template_new(request):
                     messages.success(request, "Template uploaded. Choose the sheet and the first data row, then map the columns.")
                     return redirect("customer_reports:detail", tpl.pk)
     return render(request, "customer_reports/new.html", {
-        "clients": Client.objects.order_by("code"), "kinds": kinds.KIND_CHOICES, "values": values, "errors": errors,
+        "clients": Client.objects.order_by("code"), "kinds": kinds.UPLOAD_KINDS, "values": values, "errors": errors,
     })
 
 

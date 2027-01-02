@@ -38,7 +38,7 @@ class CustomerTemplate(Timestamped):
     client = models.ForeignKey("core.Client", on_delete=models.PROTECT, related_name="customer_templates")
     name = models.CharField(max_length=150)
     kind = models.CharField(max_length=20, choices=kinds.KIND_CHOICES)
-    file = models.FileField(upload_to="customer_templates/", max_length=300)
+    file = models.FileField(upload_to="customer_templates/", max_length=300, blank=True)
     sheet_name = models.CharField(max_length=100, blank=True)
     first_data_row = models.PositiveIntegerField(default=2)
     active = models.BooleanField(default=True)
@@ -46,10 +46,22 @@ class CustomerTemplate(Timestamped):
     # Row filter (4a5-1b brief 2): rows whose `filter_source` cell equals one of `filter_values` are left out
     filter_source = models.CharField(max_length=80, blank=True)
     filter_values = models.JSONField(default=list, blank=True)
+    # Report layout (4a8 A1): a template with no workbook, shaping one of SARA's own reports. `layout_report` is the
+    # report key (kinds.LAYOUT_REPORTS); blank = an uploaded customer template. The columns are the same TemplateColumn
+    # rows (letter = position, `heading` = the shown label). Copies ("Save as new report") have is_default False.
+    layout_report = models.CharField(max_length=20, blank=True, default="")
+    is_default = models.BooleanField(default=False)
+    sort = models.JSONField(default=list, blank=True)  # [{"source": key, "desc": bool}], up to kinds.MAX_SORT
+    group_by = models.CharField(max_length=80, blank=True, default="")  # a column source key, or ""
+    offered_filters = models.JSONField(default=list, blank=True)  # filter keys the report offers (kinds.LAYOUT_FILTERS)
 
     class Meta:
         ordering = ["client__code", "name"]
-        constraints = [models.UniqueConstraint(fields=["client", "name"], name="uniq_customer_template_name")]
+        constraints = [
+            models.UniqueConstraint(fields=["client", "name"], name="uniq_customer_template_name"),
+            models.UniqueConstraint(fields=["client", "layout_report"], condition=models.Q(is_default=True),
+                                    name="uniq_default_layout"),
+        ]
 
     def __str__(self):
         return f"{self.name} (v{self.version})"
@@ -58,6 +70,7 @@ class CustomerTemplate(Timestamped):
         errors = {}
         if self.first_data_row is not None and self.first_data_row < 2:
             errors["first_data_row"] = "The first data row must be 2 or more."
+        errors.update(self._layout_errors())
         if self.file:
             try:
                 names = check_workbook(read_file(self.file))
@@ -69,6 +82,41 @@ class CustomerTemplate(Timestamped):
         errors.update(self._filter_errors())
         if errors:
             raise ValidationError(errors)
+
+    @property
+    def is_layout(self) -> bool:
+        return bool(self.layout_report)
+
+    def _layout_errors(self) -> dict:
+        """A layout has no workbook and its kind follows its report; an upload needs its workbook (4a8 A1, A2)."""
+        if not self.layout_report:
+            if self.is_default or self.sort or self.group_by or self.offered_filters:
+                return {"layout_report": "Only a layout has a default flag, sort, group by or filters."}
+            if self.kind == kinds.ASSURANCE:
+                return {"kind": "Assurance is a report layout only."}
+            return {} if self.file else {"file": "Upload the customer's template as an .xlsx file."}
+        if self.layout_report not in kinds.LAYOUT_REPORT_LABELS:
+            return {"layout_report": f"'{self.layout_report}' is not a report that takes a layout."}
+        errors = {}
+        if self.file:
+            errors["file"] = "A layout has no workbook."
+        if self.kind != kinds.LAYOUT_KIND[self.layout_report]:
+            errors["kind"] = f"The {kinds.LAYOUT_REPORT_LABELS[self.layout_report]} layout is of kind {kinds.LAYOUT_KIND[self.layout_report]}."
+            return errors
+        sort = self.sort if isinstance(self.sort, list) else []
+        if len(sort) > kinds.MAX_SORT:
+            errors["sort"] = f"Sort by at most {kinds.MAX_SORT} columns."
+        for item in sort:
+            if not isinstance(item, dict) or not sources.is_source(self.kind, str(item.get("source", ""))):
+                errors["sort"] = f"'{item.get('source', '') if isinstance(item, dict) else item}' is not a source of this report."
+        if self.group_by and not sources.is_source(self.kind, self.group_by):
+            errors["group_by"] = f"'{self.group_by}' is not a source of this report."
+        offered = self.offered_filters if isinstance(self.offered_filters, list) else []
+        allowed = {k for k, _ in kinds.LAYOUT_FILTERS.get(self.layout_report, [])}
+        bad = [f for f in offered if f not in allowed and not (f.startswith("field:") and sources.is_source(self.kind, f))]
+        if bad:
+            errors["offered_filters"] = f"'{bad[0]}' is not a filter of this report."
+        return errors
 
     def _filter_errors(self) -> dict:
         """Tidy `filter_values` (trimmed, empties and case-insensitive duplicates dropped, order kept) and check
@@ -96,7 +144,7 @@ class CustomerTemplate(Timestamped):
 
     def save(self, *args, **kwargs):
         self.full_clean(validate_unique=False)  # the file is read and checked at every save
-        if self.pk:  # a replaced file is a new version
+        if self.pk and self.file:  # a replaced file is a new version
             old = CustomerTemplate.objects.filter(pk=self.pk).values_list("file", flat=True).first()
             if old is not None and old != self.file.name:
                 self.version += 1
@@ -172,6 +220,7 @@ class TemplateColumn(JoinRules, Timestamped):
     letter = models.CharField(max_length=3)
     source_key = models.CharField(max_length=80, blank=True)
     fixed_text = models.CharField(max_length=500, blank=True)
+    heading = models.CharField(max_length=100, blank=True, default="")  # a layout's shown label; blank = the source's label
     value_map = models.JSONField(default=dict, blank=True)
     output_type = models.CharField(max_length=10, choices=kinds.OUTPUT_TYPES, default="text")
     path_include_site = models.BooleanField(default=True)
