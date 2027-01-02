@@ -122,3 +122,5 @@ def test_build_wheels_zip(tmp_path, monkeypatch):
     monkeypatch.setattr(mod.subprocess, "run", lambda c, check: cmd.extend(c))
     mod.download_wheels(tmp_path / "w2")
     assert "win_amd64" in cmd and "3.12" in cmd and "--only-binary=:all:" in cmd
+    assert "tzdata" in cmd  # Django needs it on Windows; the marker on Django's pin is not followed when building elsewhere
+    assert cmd.index("tzdata") < cmd.index("-d")  # a requirement, not the value of an option

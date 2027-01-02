@@ -232,6 +232,13 @@ def build_manifest(db, media_root, now):
     }
 
 
+def private(path):
+    """A backup holds every row and document: readable by its owner only (0600). On Windows the install folder's
+    user-only ACL (set by install.ps1) does that job, and chmod there only toggles read-only, so it is skipped."""
+    if os.name != "nt":
+        os.chmod(path, 0o600)
+
+
 def create_backup(to=None, keep=None, db=None, media_root=None, now=None, apply_retention=True):
     """Write one backup file and return its Path. The zip gets a temporary name and is renamed when complete, so
     a half backup never looks like a backup. Then the newest `keep` backups stay (`.sarabackup` files only)."""
@@ -263,6 +270,7 @@ def create_backup(to=None, keep=None, db=None, media_root=None, now=None, apply_
             zf.write(dump, DUMP, compress_type=zipfile.ZIP_STORED)
             for rel, path in media_files(media_root):
                 zf.write(path, f"{MEDIA_DIR}/{rel}")
+        private(partial)
         os.replace(partial, target)
     except BackupError:
         raise

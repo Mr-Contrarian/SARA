@@ -2053,7 +2053,10 @@ def test_24_backup_and_move(world, tmp_path, settings):
     from sara.modules.reports import data
     from sara.modules.rounds.models import WorkbookCopy
 
-    if not (shutil.which("pg_dump") and shutil.which("pg_restore")):
+    try:
+        backup.find_tool("pg_dump")
+        backup.find_tool("pg_restore")
+    except backup.BackupError:
         pytest.skip("pg_dump / pg_restore are not installed here")
     rid, copy_id = world["round_id"], world["copy_id"]
     site = Site.objects.get(code="DEMO-S1")

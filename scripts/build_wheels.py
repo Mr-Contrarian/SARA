@@ -20,11 +20,21 @@ def version():
     return re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "sara" / "__init__.py").read_text()).group(1)
 
 
+# Packages that only a Windows install needs. pip download for win_amd64 does not follow the environment markers of
+# the pins (Django requires `tzdata; sys_platform == "win32"`, and the build machine is not Windows), so they are named
+# here. Django's zoneinfo has no system time zone database on Windows without tzdata.
+WINDOWS_ONLY = ("tzdata",)
+
+
+def download_command(target):
+    return [sys.executable, "-m", "pip", "download", "-r", str(ROOT / "requirements.txt"), *WINDOWS_ONLY,
+            "-d", str(target), "--platform", "win_amd64", "--python-version", "3.12", "--implementation", "cp",
+            "--only-binary=:all:"]
+
+
 def download_wheels(target):
     target.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, "-m", "pip", "download", "-r", str(ROOT / "requirements.txt"), "-d", str(target),
-           "--platform", "win_amd64", "--python-version", "3.12", "--implementation", "cp", "--only-binary=:all:"]
-    subprocess.run(cmd, check=True)
+    subprocess.run(download_command(target), check=True)
 
 
 def app_files(root=ROOT):
