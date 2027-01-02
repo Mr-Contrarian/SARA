@@ -53,6 +53,9 @@ def defect_action(request, pk, action):
             raise Http404
     except defects.DefectError as e:
         messages.error(request, str(e))
+    back = post.get("next", "")
+    if back and url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        return HttpResponseRedirect(back)
     return redirect("defect_record", pk=pk)
 
 

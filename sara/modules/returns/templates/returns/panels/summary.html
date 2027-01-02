@@ -20,3 +20,13 @@
 <h3>Still missing after this return</h3>
 <ul>{% for m in data.still_missing %}<li>{{ m.asset_ref }} ({{ m.location }}): {{ m.missing }}</li>{% endfor %}</ul>
 {% endif %}
+{% if staged and data.failed_again %}
+<h3>Rectified defect failed again</h3>
+<table class="grid"><tbody>{% for m in data.failed_again %}<tr><td><a href="{% url 'defect_record' m.id %}">{{ m.number }}</a></td><td>{{ m.asset_ref }}</td><td>{{ m.description }}</td>
+<td><form method="post" action="{% url 'defect_action' m.id 'close' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="text" name="reason" value="Closed at return review" aria-label="Reason to close {{ m.number }}"><button type="submit" class="btn btn-small">Close</button></form>
+<form method="post" action="{% url 'defect_action' m.id 'reopen' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="text" name="reason" value="Failed again" aria-label="Reason to reopen {{ m.number }}"><button type="submit" class="btn btn-small">Reopen</button></form></td></tr>{% endfor %}</tbody></table>
+{% endif %}
+{% if staged and data.passed_open %}
+<h3>Passed with open defects</h3>
+<ul>{% for m in data.passed_open %}<li><a href="{% url 'defect_record' m.id %}">{{ m.number }}</a> {{ m.asset_ref }} ({{ m.status }}): {{ m.description }}</li>{% endfor %}</ul>
+{% endif %}
