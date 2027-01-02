@@ -330,6 +330,8 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
     frequencies = list(Frequency.objects.values_list("pk", flat=True))
     wos = rules_api.asset_work_orders(site.pk, _wo_items(assets), frequencies, date.today())
     served = returns_api.last_serviced([a.pk for a in assets])
+    source = registry.data_source(kinds.QUOTE)  # defects on a live quote (4a8 A4); quotes is never imported
+    quoted = source["defect_quotes"](list(found)) if source and source.get("defect_quotes") else {}
     round_wos: dict[int, dict[str, list[str]]] = {}
     rows = []
     for pk in ids:
@@ -358,6 +360,7 @@ def _defect_data(site, ids, filters, leave_out, extra=None) -> Data:
             "material_required": d.material_required, "plant_required": d.plant_required,
             "raised_date": d.created_at.date(), "round_period": rnd.period_label if rnd else "",
             "round_work_orders": list(wo_list),
+            "defect_quote": quoted.get(pk, ("", ""))[0], "defect_quote_status": quoted.get(pk, ("", ""))[1],
             "contract_number": rnd.contract.number if rnd else "", "contract_name": rnd.contract.name if rnd else "",
         })
         row["_wos"] = wo_list

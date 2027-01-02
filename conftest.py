@@ -34,6 +34,24 @@ def pytest_runtest_teardown(item, nextitem):
                 rebuild_database()
 
 
+@pytest.fixture(autouse=True)
+def _no_default_layouts(request):
+    """A new client gets its default report layouts (4a8 A4). Most tests build clients and expect to start with no
+    templates, so the receiver is off unless the test is marked `default_layouts`."""
+    if request.node.get_closest_marker("default_layouts"):
+        yield
+        return
+    from django.db.models.signals import post_save
+
+    from sara.modules.customer_reports import receivers
+
+    post_save.disconnect(receivers.client_created, sender="core.Client", dispatch_uid="customer_reports_client_layouts")
+    try:
+        yield
+    finally:
+        post_save.connect(receivers.client_created, sender="core.Client", dispatch_uid="customer_reports_client_layouts")
+
+
 @pytest.fixture
 def update_golden(request):
     return request.config.getoption("--update-golden")

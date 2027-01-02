@@ -116,7 +116,8 @@ def data_source(kind):
             if entry["kind"] == kind:
                 lister = entry.get("list")
                 return {"build": import_string(entry["build"]), "list": import_string(lister) if lister else None,
-                        "client": import_string(entry["client"]) if entry.get("client") else None}
+                        "client": import_string(entry["client"]) if entry.get("client") else None,
+                        "defect_quotes": import_string(entry["defect_quotes"]) if entry.get("defect_quotes") else None}
     return None
 
 

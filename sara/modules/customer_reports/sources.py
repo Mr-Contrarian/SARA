@@ -35,6 +35,7 @@ DEFECT = [
     ("material_required", "Material required"), ("plant_required", "Plant required"),
     ("raised_date", "Raised date"), ("round_period", "Round period"), ("round_work_orders", "Round work orders"),
     ("contract_number", "Contract number"), ("contract_name", "Contract name"),
+    ("defect_quote", "Quote number"), ("defect_quote_status", "Quote status"),
 ]
 QUOTE_KEYS = [
     ("quote_labour_hours", "Quote: labour hours (as charged)"), ("quote_labour_rate", "Quote: labour rate per hour"),
@@ -57,6 +58,8 @@ ASSURANCE_KEYS = [
 ]
 # Sources only an Admin may put in a layout or see in a report (4a8 A4): the internal asset ref.
 ADMIN_ONLY = {"asset_ref"}
+# Sources that never show in the customer view, whatever a layout lists (spec 5a.3 audience rule).
+INTERNAL_ONLY = {"labour_required", "material_required", "plant_required"}
 BILLING_KEYS = [
     ("contract_number", "Contract number"), ("client_wo", "Client work order"),
     ("contractor_wo", "Contractor work order"), ("asset_ref", "Asset ref"), ("class", "Class"),

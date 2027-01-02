@@ -7,12 +7,12 @@ from django.db import transaction
 
 from sara.core.models import Field
 
-from . import filler, kinds, rows, sources
+from . import defaults, filler, kinds, rows, sources
 from .errors import FillRefused
 from .models import CustomerTemplate, TemplateFill
 
 __all__ = ["fill", "file_name", "delete_client_templates", "FillRefused", "layout_sources", "get_layout", "layouts_for",
-           "layout_columns", "save_as_new"]
+           "layout_columns", "save_as_new", "ensure_default_layouts"]
 
 
 def file_name(template: CustomerTemplate, name_parts: tuple[str, str]) -> str:
@@ -67,6 +67,8 @@ def layout_sources(report: str, *, admin: bool = False, customer: bool = False) 
 
 
 def _source_allowed(key: str, admin: bool, customer: bool) -> bool:
+    if customer and key in sources.INTERNAL_ONLY:
+        return False
     if key in sources.ADMIN_ONLY and not admin:
         return False
     if key.startswith("field:") and customer:
@@ -100,6 +102,13 @@ def layout_columns(template: CustomerTemplate, *, admin: bool = False, customer:
         heading = col.heading or (sources.label_of(template.kind, col.source_key) if col.source_key else col.fixed_text)
         out.append({"key": col.source_key, "heading": heading, "column": col})
     return out
+
+
+def ensure_default_layouts(client_id: int) -> int:
+    """Create the client's missing default layouts from the active fields; returns how many were made."""
+    from .models import TemplateColumn
+
+    return defaults.create_defaults(CustomerTemplate, TemplateColumn, Field, client_id)
 
 
 @transaction.atomic

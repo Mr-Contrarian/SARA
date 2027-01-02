@@ -12,6 +12,7 @@ class QuotesConfig(AppConfig):
         "report_providers": [],
         "data_sources": [{"kind": "quote", "build": "sara.modules.quotes.datasource.quote_rows",
                           "list": "sara.modules.quotes.datasource.fillable_quotes",
-                          "client": "sara.modules.quotes.datasource.quote_client"}],
+                          "client": "sara.modules.quotes.datasource.quote_client",
+                          "defect_quotes": "sara.modules.quotes.api.defect_quotes"}],
         "exception_providers": [],
     }
